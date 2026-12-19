@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from .chart import LEVELS
 from .gameplay import BRUSHES
+from .navigation import Navigation
 from .session import FEATURES, Settings
 
 THEME = """
@@ -191,6 +192,23 @@ class Overview(QWidget):
                 p.setClipRect(first, 0, right - first, self.height())
                 p.drawPixmap(0, 0, layer)
         p.setClipping(False)
+        marks = e.navigation.state
+        p.setPen(QPen(QColor("#ffbf86"), 2))
+        for ms, _ in marks.bookmarks:
+            point = round(ms / 1000 * scale)
+            p.drawLine(point, 0, point, 8)
+        for ms in (marks.a, marks.b):
+            if ms is not None:
+                point = round(ms / 1000 * scale)
+                p.drawLine(point, 6, point, 63)
+        if marks.span:
+            p.fillRect(
+                round(marks.a / 1000 * scale),
+                63,
+                max(1, round((marks.b - marks.a) / 1000 * scale)),
+                4,
+                QColor("#ffbf86"),
+            )
         p.setPen(QColor("white"))
         p.drawLine(x, 1, x, 67)
         p.end()
@@ -378,6 +396,7 @@ def build(e, track):
         star.valueChanged.connect(e.mark)
     e.style_box.activated.connect(e.mark)
     e.density.valueChanged.connect(e.mark)
+    e.navigation = Navigation(e, page("定位"))
     right = QVBoxLayout()
     columns.addLayout(right, 1)
     right.setSpacing(11)

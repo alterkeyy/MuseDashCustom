@@ -310,8 +310,10 @@ class Editor(QWidget):
         self.loop.toggled.connect(self.update_loop)
 
     def update_loop(self):
+        segment = self.navigation.state.span
+        self.loop.setText("循环 A/B" if segment else "循环")
         if self.player:
-            self.player.setLoops(-1 if self.loop.isChecked() else 1)
+            self.player.setLoops(-1 if self.loop.isChecked() and not segment else 1)
 
     def analysis_options(self):
         dialog = QDialog(self)
@@ -627,6 +629,7 @@ class Editor(QWidget):
         self.last_ms = 0
         self.seek.setRange(0, int(self.project.duration * 1000))
         self.seek.setValue(0)
+        self.navigation.restore(self.project.markers)
         self.show_cover()
         self.body.setEnabled(True)
         if self.project.saved is None:
@@ -819,13 +822,32 @@ class Editor(QWidget):
                 QUrl.fromLocalFile(str(self.project.folder / "music.ogg"))
             )
             self.player.setPosition(start)
-        self.player.setLoops(-1 if self.loop.isChecked() else 1)
+        self.update_loop()
         if self.player.isPlaying():
             self.player.pause()
         else:
+            span = self.navigation.state.span
+            if (
+                self.loop.isChecked()
+                and span
+                and not span[0] <= self.seek.value() < span[1]
+            ):
+                self.player.setPosition(span[0])
             self.player.play()
 
     def position(self, ms):
+        span = self.navigation.state.span
+        if (
+            span
+            and self.loop.isChecked()
+            and self.player
+            and self.player.isPlaying()
+            and ms >= span[1]
+            and not self.seek.isSliderDown()
+        ):
+            self.last_ms = span[0]
+            self.player.setPosition(span[0])
+            return
         if (
             self.hit.isChecked()
             and self.player

@@ -16,6 +16,7 @@ from .archive import copy_assets, opened, read_json
 from .audio import RATE, analyze, decode, render_song, samples_for, tags
 from .chart import LEVELS, SLOTS, arrange, bms, clipped
 from .gameplay import check, summary, sustains
+from .markers import Markers
 from .session import Settings, read_session
 from .tasks import checkpoint
 from .timing import BeatGrid
@@ -150,13 +151,14 @@ class Project:
         self.folder = Path(folder)
         self.saved = None
         self.grids = {}
+        self.markers = Markers()
         self._estimated = None
         if any((self.folder / name).exists() for name in ("music.ogg", "cover.png")):
             raise FileExistsError("工作目录已包含媒体，请使用新的临时目录")
         kind = self.source.suffix.lower()
         if kind in (".mdc", ".mdm"):
             if kind == ".mdc":
-                settings, self.saved, self.events = read_session(
+                settings, self.saved, self.events, self.markers = read_session(
                     self.source, self.folder, self.grids
                 )
                 samples = samples_for(self.folder / "music.ogg")
@@ -205,6 +207,7 @@ class Project:
                 )
             self.duration = len(samples) / RATE
             settings.check(self.duration, draft=kind == ".mdc")
+            self.markers.checked(int(self.duration * 1000))
             self.settings = settings
             self.title, self.author, self.bpm = (
                 settings.title,

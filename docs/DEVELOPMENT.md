@@ -71,3 +71,7 @@ gameplay.py 统一处理对象分组、双押、持续段、冲突检查、整�
 verify.yml 在 Linux 的 Python 3.11、3.12、3.14 和 Windows 的 3.12 上执行校验，原生构建目标使用 3.12。保留已解析包名版本清单。Linux 3.12 任务向 pip-audit 提交第三方包名与版本检查公告，排除本地项目名。若网络或服务异常请单独检查任务日志，禁止把未完成的审计记为通过。
 
 Actions 固定到提交。CI 从 GitHub 获取连续构建发布中的 AppImage 工具和运行时，逐个核对 GitHub 提供的 SHA-256 后再调用。缺少摘要、下载不一致均会失败。该校验不提供跨时间版本锁定或独立签名保证。仅测试过资源校验器的本地模拟分支。
+
+### 长曲定位设计
+
+对照 [osu! 编辑器的对象时间轴和书签](https://osu.ppy.sh/wiki/lv/Client/Beatmap_editor/Compose) 与 [Audacity 的播放导航](https://manual.audacityteam.org/man/navigation_tips.html)，现有流程在校准长段落时反复拖动成本较高。采用工程内命名书签和非破坏性区间试听。标记按原始转码音频的毫秒存储，不能改变剪辑起点或实际谱面。QMediaPlayer 的位置通知存在设备相关误差，不能据此承诺采样级循环精度。

@@ -279,3 +279,52 @@ def test_pending_chart_edits_and_preflight(monkeypatch):
     assert "裁剪" in editor.status.text()
     editor.dirty = False
     editor.close()
+
+
+def test_bookmarks_loop_and_save(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from musedashcustom.album import Project
+
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.show()
+    editor.try_demo()
+    deadline = time.monotonic() + 30
+    while editor.worker and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    nav = editor.navigation
+    editor.seek.setValue(1000)
+    nav.endpoint("a")
+    nav.label.setText("段落")
+    nav.add()
+    editor.seek.setValue(1100)
+    nav.endpoint("b")
+    assert not nav.state.span and "0.25" in editor.status.text()
+    editor.seek.setValue(3000)
+    nav.endpoint("b")
+    assert editor.loop.isChecked() and editor.seek.value() == 1000
+    jumps = []
+    editor.player = SimpleNamespace(
+        isPlaying=lambda: True, setPosition=jumps.append, setLoops=lambda _: None
+    )
+    editor.position(3001)
+    assert jumps == [1000]
+    editor.loop.setChecked(False)
+    editor.position(3100)
+    assert jumps == [1000]
+    editor.player = None
+    nav.step(1)
+    assert editor.seek.value() == 1000
+    assert editor.dirty
+    target = tmp_path / "with-markers.mdc"
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", lambda *a, **kw: (str(target), "")
+    )
+    assert editor.save_project()
+    loaded = Project(target, tmp_path)
+    assert loaded.markers == nav.state
+    nav.clear()
+    assert not nav.state.span and nav.state.bookmarks == ((1000, "段落"),)
+    editor.dirty = False
+    assert editor.close()

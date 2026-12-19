@@ -43,6 +43,21 @@ def main():
     shot("audio")
     editor.findChild(QTabWidget).setCurrentIndex(2)
     shot("chart")
+    editor.findChild(QTabWidget).setCurrentIndex(3)
+    for ms, name in [
+        (4000, "长按入口"),
+        (10000, "跨轨练习"),
+        (18000, "第二段"),
+        (26000, "尾奏"),
+    ]:
+        editor.seek.setValue(ms)
+        editor.navigation.label.setText(name)
+        editor.navigation.add()
+    editor.seek.setValue(10000)
+    editor.navigation.endpoint("a")
+    editor.seek.setValue(13000)
+    editor.navigation.endpoint("b")
+    shot("navigation")
     editor.dirty = False
     editor.close()
 

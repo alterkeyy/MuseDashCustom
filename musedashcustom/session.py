@@ -11,6 +11,7 @@ from pathlib import Path
 from .archive import copy_assets, opened, read_json
 from .chart import LEVELS
 from .gameplay import check
+from .markers import parse_markers
 from .timing import read_grids
 
 FEATURES = {
@@ -141,6 +142,7 @@ def save_session(path, project, settings, charts, *, cover=None, before_publish=
         settings=asdict(settings),
         charts=charts,
         events=project.events,
+        markers=asdict(project.markers),
         grids={
             level: dict(bpm=grid.bpm, changes=grid.changes)
             for level, grid in project.grids.items()
@@ -222,7 +224,7 @@ def parse_session(z, grids=None):
     saved = read_grids(data.get("grids", {}))
     if grids is not None:
         grids.update(saved)
-    return settings, charts, events
+    return settings, charts, events, parse_markers(data.get("markers", {}))
 
 
 def read_session(path, folder, grids=None):
