@@ -6,6 +6,17 @@ from math import isfinite
 
 from .tasks import checkpoint
 
+FEATURES = {
+    "holds": "延音长按",
+    "cross": "长按跨轨",
+    "doubles": "双押",
+    "mash": "密集连打",
+    "gears": "齿轮",
+    "items": "爱心与音符",
+    "variants": "幽灵与变体",
+}
+
+
 BRUSHES = {
     "01": "单击",
     "04": "重击",

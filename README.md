@@ -45,6 +45,12 @@ py -3.12 -m venv .venv
 
 只需命令行时可将安装目标改为 `.`。本地交付的 wheel 也可以用 `python -m pip install "dist/musedashcustom-0.4.0-py3-none-any.whl[gui]"` 安装。wheel 不包含 Python、FFmpeg 和第三方依赖。
 
+## 环境检查
+
+在项目根目录执行 python launch.py doctor。即使缺失 NumPy 或 Pillow，也可查看核心依赖和 FFmpeg 的 Vorbis 编解码结果。--gui 同时要求 PySide6，--audio 在独立进程检查默认音频设备，不播放声音。--json 输出不含用户名、路径和设备名称的结构化结果。退出码 1 表示至少一项必要条件未满足，可选工具缺失不影响基础转换。
+
+首次播放会在后台探测音频设备。若超时，请检查系统默认输出、Qt Multimedia 和音频服务，修复后再点播放。编辑和导出不会等待音频服务。处理过程中可按 Esc 请求取消。
+
 ## 制作第一首歌
 
 1. 点击「体验示例曲」，或选择并拖入音频、视频、.mdc 工程或本工具生成的 .mdm。分析完成后检查曲名、作者、场景和自动生成的波形封面。

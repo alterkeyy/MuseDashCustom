@@ -53,12 +53,14 @@ jobs:
         if: matrix.python == '3.12'
         shell: bash
         run: |
+          ./dist/MuseDashCustom/MuseDashCustom doctor --gui
           python examples/demo.py
           ./dist/MuseDashCustom/MuseDashCustom generate Orbit.wav --features all --style phrases
           ./dist/MuseDashCustom/MuseDashCustom check Orbit.mdm
       - name: Verify portable archive
         run: |
           python scripts/build_portable.py
+          python dist/MuseDashCustom.pyz doctor --gui
           python dist/MuseDashCustom.pyz check dist/Orbit.mdm
       - name: Fetch pinned CustomAlbums parser sources
         if: runner.os == 'Linux' && matrix.python == '3.12'

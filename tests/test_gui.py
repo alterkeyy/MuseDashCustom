@@ -354,3 +354,28 @@ def test_retry_keeps_names_and_skips_success(tmp_path):
     assert (tmp_path / "track.wav.mdm").read_bytes() == existing
     assert validate(tmp_path / "track.flac.mdm")
     app.processEvents()
+
+
+def test_audio_backend_failure_does_not_block_editing(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.show()
+    editor.try_demo()
+
+    def wait():
+        limit = time.monotonic() + 30
+        while editor.worker and time.monotonic() < limit:
+            app.processEvents()
+            time.sleep(0.01)
+        assert not editor.worker
+
+    wait()
+    monkeypatch.setattr(
+        "musedashcustom.gui.audio_status", lambda: (False, "无法初始化音频")
+    )
+    editor.toggle()
+    wait()
+    assert not editor.player and editor.body.isEnabled()
+    assert "仍可编辑和导出" in editor.status.text()
+    editor.seek.setValue(1000)
+    assert editor.seek.value() == 1000 and editor.close()

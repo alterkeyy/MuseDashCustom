@@ -27,6 +27,7 @@ from .audio import render_song
 from .batch import BatchDialog
 from .chart import LEVELS
 from .demo import synthesize
+from .doctor import audio_status
 from .gameplay import BRUSHES, RANGES, change, objects_at, summary
 from .recovery import Recovery
 from .session import FEATURES, save_session
@@ -85,6 +86,18 @@ class Exporter(MediaWorker):
             charts=self.charts,
             overwrite=self.replace,
         )
+
+
+class AudioProbe(MediaWorker):
+    def __init__(self, preview=None):
+        super().__init__()
+        self.preview = preview
+
+    def process(self):
+        available, detail = audio_status()
+        if not available:
+            raise RuntimeError(detail)
+        checkpoint()
 
 
 class Preview(MediaWorker):
@@ -298,6 +311,7 @@ class Editor(QWidget):
         self.history = []
         self.dirty = False
         self.player = None
+        self.audio_verified = False
         self.last_offset = 0
         self.future = []
         self.demo_tmp = None
@@ -470,7 +484,21 @@ class Editor(QWidget):
             return
         self.play_demo(job.file)
 
+    def audio_ready(self):
+        job = self.finish()
+        if job.error:
+            self.status.setText(job.error + " · 仍可编辑和导出")
+            return
+        self.audio_verified = True
+        if job.preview:
+            self.play_demo(job.preview)
+        else:
+            self.toggle()
+
     def play_demo(self, file):
+        if not self.audio_verified:
+            self.begin(AudioProbe(file), self.audio_ready, "正在探测默认音频输出…")
+            return
         if not getattr(self, "demo_player", None):
             self.demo_player = QMediaPlayer(self)
             self.demo_audio = QAudioOutput(self)
@@ -788,6 +816,11 @@ class Editor(QWidget):
             self.refresh()
 
     def toggle(self):
+        if not self.project or self.worker:
+            return
+        if not self.audio_verified:
+            self.begin(AudioProbe(), self.audio_ready, "正在探测默认音频输出…")
+            return
         if getattr(self, "demo_player", None):
             self.demo_player.stop()
         if self.player is None:

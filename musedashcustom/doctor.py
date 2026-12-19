@@ -1,0 +1,176 @@
+"""Privacy-preserving local diagnostics. Works even without the core dependencies."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+from .tasks import run_tool
+
+
+def executable(name):
+    binary = Path(sys.executable).with_name(
+        name + ".exe" if sys.platform == "win32" else name
+    )
+    return str(binary) if binary.is_file() else shutil.which(name)
+
+
+def audio_child():
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtMultimedia import QAudioOutput, QMediaDevices, QMediaPlayer
+
+    app = QGuiApplication([])
+    player = QMediaPlayer()
+    output = QAudioOutput()
+    player.setAudioOutput(output)
+    app.processEvents()
+    return 0 if QMediaDevices.audioOutputs() and player.isAvailable() else 1
+
+
+def audio_status(timeout=8):
+    if getattr(sys, "frozen", False):
+        command = [sys.executable, "--probe-audio-backend"]
+    else:
+        entry = Path(sys.argv[0])
+        if entry.suffix.lower() == ".pyz":
+            command = [sys.executable, str(entry.resolve()), "--probe-audio-backend"]
+        else:
+            command = [
+                sys.executable,
+                "-c",
+                "from musedashcustom.doctor import audio_child;raise SystemExit(audio_child())",
+            ]
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    # Source launchers may have been started from outside the repository.
+    if not getattr(sys, "frozen", False):
+        env["PYTHONPATH"] = os.pathsep.join(
+            [str(Path(__file__).resolve().parent.parent), env.get("PYTHONPATH", "")]
+        )
+    try:
+        result = run_tool(
+            command,
+            env=env,
+            timeout=timeout,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired:
+        return False, "音频后端启动超时，请检查默认输出设备和系统音频服务"
+    except OSError:
+        return False, "无法启动音频检查进程"
+    if result.returncode:
+        return False, "没有可用的 Qt 音频输出，请检查 Qt Multimedia 和默认设备"
+    return True, "检测到音频输出设备，未播放声音"
+
+
+def vorbis_status():
+    ffmpeg = executable("ffmpeg")
+    if not ffmpeg:
+        return False, "未找到 FFmpeg，请将其加入 PATH"
+    try:
+        data = bytes(4410 * 2)
+        flags = dict(
+            stderr=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            timeout=12,
+            check=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        base = [ffmpeg, "-nostdin", "-loglevel", "error"]
+        encoded = subprocess.run(
+            [
+                *base,
+                "-f",
+                "s16le",
+                "-ar",
+                "44100",
+                "-ac",
+                "1",
+                "-i",
+                "pipe:0",
+                "-c:a",
+                "libvorbis",
+                "-f",
+                "ogg",
+                "pipe:1",
+            ],
+            input=data,
+            **flags,
+        )
+        pcm = subprocess.run(
+            [*base, "-f", "ogg", "-i", "pipe:0", "-f", "s16le", "pipe:1"],
+            input=encoded.stdout,
+            **flags,
+        )
+        if encoded.stdout.startswith(b"OggS") and pcm.stdout:
+            return True, "OGG Vorbis 编码及解码通过"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return False, "FFmpeg 转换失败，请使用带 libvorbis 的版本"
+
+
+def inspect_environment(audio=False, gui=False):
+    from .steam import locations
+
+    checks = []
+
+    def add(name, required, ok, detail):
+        checks.append(dict(name=name, required=required, ok=ok, detail=detail))
+
+    add("Python", True, sys.version_info >= (3, 11), sys.version.split()[0])
+    try:
+        import numpy
+
+        numpy.fft.rfft(numpy.ones(8))
+        add("NumPy", True, True, numpy.__version__)
+    except (ImportError, OSError, RuntimeError):
+        add("NumPy", True, False, "请安装 numpy")
+    try:
+        import PIL
+        from PIL import Image
+
+        Image.new("RGB", (1, 1))
+        add("Pillow", True, True, PIL.__version__)
+    except (ImportError, OSError, RuntimeError):
+        add("Pillow", True, False, "请安装 Pillow")
+    add("FFmpeg", True, *vorbis_status())
+    try:
+        import PySide6
+        from PySide6.QtMultimedia import QMediaPlayer
+        from PySide6.QtWidgets import QApplication
+
+        add(
+            "PySide6",
+            gui or audio,
+            bool(QApplication and QMediaPlayer),
+            PySide6.__version__,
+        )
+    except (ImportError, OSError, RuntimeError):
+        add("PySide6", gui or audio, False, "请安装 PySide6 和 Qt Multimedia 运行库")
+    if audio:
+        add("Qt audio", True, *audio_status())
+    for name, reason in [("ffprobe", "读取标签"), ("demucs", "可选分轨，未测试模型")]:
+        found = bool(executable(name) if name == "ffprobe" else shutil.which(name))
+        add(name, False, found, reason)
+    try:
+        count = len(list(locations()))
+    except (OSError, RuntimeError):
+        count = 0
+    add("Custom_Albums", False, count > 0, f"自动发现 {count} 个目录，可手动另存为")
+    return dict(ok=all(x["ok"] or not x["required"] for x in checks), checks=checks)
+
+
+def report(args):
+    result = inspect_environment(args.audio, args.gui)
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        for row in result["checks"]:
+            status = (
+                "通过" if row["ok"] else "缺失" if row["required"] else "可选未发现"
+            )
+            print(f"[{status}] {row['name']}  {row['detail']}")
+    return 0 if result["ok"] else 1

@@ -3,15 +3,24 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .album import Project, validate
+from .gameplay import FEATURES
 from .outputs import plan
-from .session import FEATURES, Settings
 
 
 def main(argv=None):
+    if argv is None and sys.argv[1:] == ["--probe-audio-backend"]:
+        from .doctor import audio_child
+
+        return audio_child()
     parser = argparse.ArgumentParser(description="MuseDashCustom · 本地制谱")
     modes = parser.add_subparsers(dest="mode")
-    modes.add_parser("gui")
+    modes.add_parser("gui", help="打开桌面编辑器")
+    doctor = modes.add_parser("doctor", help="检查本地转换依赖与可选工具")
+    doctor.add_argument("--json", action="store_true")
+    doctor.add_argument("--gui", action="store_true", help="要求桌面依赖")
+    doctor.add_argument(
+        "--audio", action="store_true", help="在独立进程探测 Qt 音频设备"
+    )
     modes.add_parser("check").add_argument("file", type=Path)
     for mode in ("generate", "batch"):
         p = modes.add_parser(mode)
@@ -50,6 +59,15 @@ def main(argv=None):
         p.add_argument("--special", action="store_true", help="实验性长按、齿轮")
         p.add_argument("--force", action="store_true")
     a = parser.parse_args(argv)
+    if a.mode == "doctor":
+        from .doctor import report
+
+        return report(a)
+    try:
+        from .album import Project, validate
+        from .session import Settings
+    except (ImportError, OSError) as exc:
+        parser.error(f"缺少核心依赖，请运行 doctor 检查环境 · {exc}")
     if a.mode in (None, "gui"):
         try:
             from .gui import run

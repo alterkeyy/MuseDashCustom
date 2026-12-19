@@ -1,25 +1,17 @@
 """Decode once to a common clock, then derive previews and onset features."""
 
 import json
-import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 
+from .doctor import executable
 from .tasks import checkpoint, run_tool
 
 RATE = 11025
 HOP = 110
 MAX_SECONDS = 1200
-
-
-def executable(name):
-    binary = Path(sys.executable).with_name(
-        name + ".exe" if sys.platform == "win32" else name
-    )
-    return str(binary) if binary.is_file() else shutil.which(name)
 
 
 def tags(source):

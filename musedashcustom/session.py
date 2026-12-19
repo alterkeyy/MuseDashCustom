@@ -10,19 +10,9 @@ from pathlib import Path
 
 from .archive import copy_assets, opened, read_json
 from .chart import LEVELS
-from .gameplay import check
+from .gameplay import check, FEATURES
 from .markers import parse_markers
 from .timing import read_grids
-
-FEATURES = {
-    "holds": "延音长按",
-    "cross": "长按跨轨",
-    "doubles": "双押",
-    "mash": "密集连打",
-    "gears": "齿轮",
-    "items": "爱心与音符",
-    "variants": "幽灵与变体",
-}
 
 
 @dataclass
