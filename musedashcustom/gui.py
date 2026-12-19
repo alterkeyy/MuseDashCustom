@@ -25,11 +25,11 @@ from .album import Project, artwork
 from .analysis import sections, tempo_map
 from .audio import render_song
 from .batch import BatchDialog
-from .chart import LEVELS, arrange
+from .chart import LEVELS
 from .demo import synthesize
 from .gameplay import BRUSHES, RANGES, change, objects_at, summary
 from .session import FEATURES, save_session
-from .studio import STYLES, build, current, restore
+from .studio import build, current, restore
 from .tasks import checkpoint, controlled
 from .timeline import Timeline
 from .timing import BeatGrid
@@ -289,6 +289,7 @@ class Editor(QWidget):
         super().__init__()
         self.setWindowTitle("MuseDashCustom   /   制谱工作室[*]")
         self.document_path = None
+        self.applied = None
         self.resize(940, 610)
         self.setAcceptDrops(True)
         self.project = self.worker = self.session = None
@@ -425,7 +426,9 @@ class Editor(QWidget):
                 != QMessageBox.StandardButton.Yes
             ):
                 return False
-            save_session(path, self.project, current(self), self.charts)
+            cfg = current(self)
+            cfg.unapplied = self.pending()
+            save_session(path, self.project, cfg, self.charts)
         except Exception as exc:
             self.status.setText(f"工程未保存 · {exc}")
             return False
@@ -526,8 +529,23 @@ class Editor(QWidget):
             widget.setEnabled(not busy)
         self.save_file.setEnabled(not busy and self.project is not None)
 
+    def signature(self):
+        cfg = current(self)
+        return cfg.style, cfg.density, cfg.features
+
+    def pending(self):
+        return self.applied is not None and self.applied != self.signature()
+
+    def show_pending(self):
+        pending = self.pending()
+        self.apply_button.setText(
+            "应用待生效设置并重新生成" if pending else "应用风格并重新生成"
+        )
+        self.apply_hint.setVisible(pending)
+
     def mark(self, *args):
         self.dirty = True
+        self.show_pending()
 
     def confirm(self):
         if not self.dirty:
@@ -603,6 +621,7 @@ class Editor(QWidget):
             self.generate()
         else:
             self.charts = self.project.saved.copy()
+            self.applied = () if self.project.settings.unapplied else self.signature()
             self.refresh()
             self.status.setText(
                 "已读入谱包，未包含的难度将自动生成并默认排除"
@@ -636,21 +655,8 @@ class Editor(QWidget):
 
     def generate(self):
         cfg = current(self)
-        self.charts = {
-            i: arrange(
-                self.project.events,
-                self.project.duration,
-                i,
-                self.offset.value(),
-                False,
-                self.density.value(),
-                STYLES[self.style_box.currentIndex()],
-                features=cfg.features,
-                spans=self.project.spans,
-                bpm=cfg.bpm,
-            )
-            for i in LEVELS
-        }
+        self.charts = {i: self.project.compose(cfg, i) for i in LEVELS}
+        self.applied = self.signature()
         self.history.clear()
         self.future.clear()
         self.status.setText(
@@ -686,6 +692,7 @@ class Editor(QWidget):
         return self.charts.get(self.level.currentIndex() + 1, [])
 
     def refresh(self):
+        self.show_pending()
         self.track.timeline = Timeline(self.notes())
         self.count.setText(summary(self.notes()))
         self.count.setToolTip("双押、长按与连打均按一组统计")
@@ -831,7 +838,39 @@ class Editor(QWidget):
         self.track.update()
         self.clock.setText(f"{ms / 1000:.2f} s")
 
+    def preflight(self):
+        cfg = current(self)
+        try:
+            _, _, report = self.project.prepare(cfg, self.charts)
+        except ValueError as exc:
+            self.status.setText(f"无法导出 · {exc}")
+            return
+        text = f"导出时长 {cfg.check(self.project.duration):.2f} 秒   ·   {cfg.bpm:g} BPM   ·   {cfg.scene}"
+        if self.pending():
+            report.append("有未应用的制谱设置。导出将使用时间轴上的谱面。")
+        QMessageBox.information(self, "导出预检", text + "\n\n" + "\n".join(report))
+
     def export(self):
+        if self.worker or not self.project:
+            return
+        try:
+            current(self).check(self.project.duration)
+        except ValueError as exc:
+            self.status.setText(f"无法导出 · {exc}")
+            return
+        if self.pending():
+            button = QMessageBox.StandardButton
+            if (
+                QMessageBox.question(
+                    self,
+                    "制谱设置尚未应用",
+                    "继续导出当前手动谱面？选择取消后可在制谱页应用新设置。",
+                    button.Yes | button.Cancel,
+                    button.Cancel,
+                )
+                != button.Yes
+            ):
+                return
         path = self.base().with_suffix(".mdm")
         if self.destination.currentIndex():
             path = Path(self.destination.currentText()) / path.name

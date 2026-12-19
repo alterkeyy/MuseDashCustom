@@ -39,6 +39,7 @@ class Settings:
     features: tuple = ()
     special: bool = False
     variable: bool = False
+    unapplied: bool = False
     start: float = 0
     end: float = 0
     gain: float = 0
@@ -48,7 +49,7 @@ class Settings:
     stars: tuple = (3, 6, 9)
     levels: tuple = (1, 2, 3)
 
-    def check(self, duration):
+    def check(self, duration, *, draft=False):
         for key, default in asdict(Settings()).items():
             val = getattr(self, key)
             if isinstance(default, str) and (
@@ -60,7 +61,8 @@ class Settings:
             ):
                 raise ValueError("数值无效")
         if (
-            type(self.variable) is not bool
+            type(self.unapplied) is not bool
+            or type(self.variable) is not bool
             or type(self.special) is not bool
             or type(self.offset) is not int
             or type(self.density) is not int
@@ -84,7 +86,7 @@ class Settings:
         ):
             raise ValueError("星级应在 1–12 之间")
         if (
-            not self.levels
+            (not draft and not self.levels)
             or not all(type(x) is int for x in self.levels)
             or not set(self.levels) <= set(LEVELS)
             or len(set(self.levels)) != len(self.levels)
@@ -102,6 +104,17 @@ class Settings:
             or not set(self.features) <= FEATURES.keys()
         ):
             raise ValueError("未知玩法")
+        if draft:
+            if not (
+                0 <= self.start <= 1200
+                and 0 <= self.end <= 1200
+                and -24 <= self.gain <= 12
+                and 0 <= self.fade <= 10
+                and -1 <= self.preview <= 1200
+                and 1 <= self.length <= 60
+            ):
+                raise ValueError("工程音频参数超过编辑范围")
+            return
         stop = self.end or duration
         if not 0 <= self.start <= stop - 3 or stop > duration + 0.001:
             raise ValueError("裁剪范围必须在歌曲内且至少 3 秒")
@@ -120,7 +133,7 @@ def save_session(path, project, settings, charts):
     path = Path(path)
     if path.suffix.lower() != ".mdc":
         raise ValueError("请选择 .mdc 工程")
-    settings.check(project.duration)
+    settings.check(project.duration, draft=True)
     for notes in charts.values():
         check(notes)
     data = dict(

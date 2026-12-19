@@ -351,7 +351,12 @@ def build(e, track):
     e.variable.clicked.connect(e.mark)
     chart.addRow(e.variable)
     e.special.clicked.connect(e.reset)
-    chart.addRow(action("应用风格并重新生成", e.reset))
+    e.apply_button = action("应用风格并重新生成", e.reset)
+    chart.addRow(e.apply_button)
+    e.apply_hint = label("新设置尚未应用，导出使用当前时间轴。")
+    e.apply_hint.setWordWrap(True)
+    e.apply_hint.hide()
+    chart.addRow(e.apply_hint)
     chart.addRow(label("导出难度与星级"))
     e.level_checks = []
     e.stars = []
@@ -432,7 +437,8 @@ def build(e, track):
     )
     e.destination.setMinimumContentsLength(10)
     e.save = action("导出 .mdm   ↗", e.export, "primary", "Ctrl+E")
-    line(right, "输出", e.destination, e.save).setStretch(1, 1)
+    e.inspect_button = action("预检", e.preflight, "", "Ctrl+Shift+E")
+    line(right, "输出", e.destination, e.inspect_button, e.save).setStretch(1, 1)
     e.status = label("就绪   ·   支持 MP3、FLAC、WAV、OGG、MP4、MKV 等本地媒体")
     e.status.setWordWrap(True)
     e.status.setMaximumHeight(42)

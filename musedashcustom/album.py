@@ -15,7 +15,7 @@ from .analysis import stem_events, tempo_map
 from .archive import copy_assets, opened, read_json
 from .audio import RATE, analyze, decode, render_song, samples_for, tags
 from .chart import LEVELS, SLOTS, arrange, bms, clipped
-from .gameplay import check, sustains
+from .gameplay import check, summary, sustains
 from .session import Settings, read_session
 from .tasks import checkpoint
 from .timing import BeatGrid
@@ -204,7 +204,7 @@ class Project:
                     ),
                 )
             self.duration = len(samples) / RATE
-            settings.check(self.duration)
+            settings.check(self.duration, draft=kind == ".mdc")
             self.settings = settings
             self.title, self.author, self.bpm = (
                 settings.title,
@@ -260,6 +260,64 @@ class Project:
         self._estimated = key, grid
         return grid
 
+    def compose(self, cfg, level):
+        return arrange(
+            self.events,
+            self.duration,
+            level,
+            cfg.offset,
+            cfg.special,
+            cfg.density,
+            cfg.style,
+            features=cfg.features,
+            spans=self.spans,
+            bpm=cfg.bpm,
+        )
+
+    def prepare(self, cfg, charts=None):
+        """Compile and check selected levels before starting audio conversion."""
+        cfg.check(self.duration)
+        info = dict(
+            name=clean(cfg.title) or self.title,
+            author=clean(cfg.author) or self.author or "Unknown",
+            levelDesigner=clean(cfg.designer) or "MuseDashCustom",
+            name_romanized=clean(cfg.romanized),
+            searchTags=[
+                clean(k) for k in cfg.keywords.replace("，", ",").split(",") if clean(k)
+            ],
+            scene=cfg.scene,
+            bpm=str(cfg.bpm),
+        )
+        sheets = {}
+        report = []
+        for level in cfg.levels:
+            name = LEVELS[level][0]
+            checkpoint(f"正在检查{name}谱面…")
+            info[f"difficulty{level}"] = str(cfg.stars[level - 1])
+            original = (
+                charts.get(level, [])
+                if charts is not None
+                else self.compose(cfg, level)
+            )
+            try:
+                notes = clipped(original, cfg.start, cfg.end or self.duration)
+                if not notes:
+                    raise ValueError("选中范围内没有音符，请调整裁剪或取消此难度")
+                if len(notes) > 32766:
+                    raise ValueError("事件过多，请降低密度或缩短歌曲")
+                grid = self.grid(cfg, level)
+                sheets[level] = bms(info, notes, level, grid.changes)
+                trimmed = len(original) - len(notes)
+                line = f"{name}   ★{cfg.stars[level - 1]}   {summary(notes)}"
+                if trimmed:
+                    line += f"   ·   范围外 {trimmed} 个事件"
+                if grid.changes:
+                    line += f"   ·   变速 {len(grid.changes)} 次"
+                report.append(line)
+            except ValueError as exc:
+                raise ValueError(f"{name} · {exc}") from exc
+        return info, sheets, report
+
     def export(
         self,
         target,
@@ -289,18 +347,7 @@ class Project:
             special=special,
             offset=offset,
         )
-        cfg.check(self.duration)
-        info = dict(
-            name=clean(cfg.title) or self.title,
-            author=clean(cfg.author) or self.author or "Unknown",
-            levelDesigner=clean(cfg.designer) or "MuseDashCustom",
-            name_romanized=clean(cfg.romanized),
-            searchTags=[
-                clean(k) for k in cfg.keywords.replace("，", ",").split(",") if clean(k)
-            ],
-            scene=cfg.scene,
-            bpm=str(cfg.bpm),
-        )
+        info, sheets, _ = self.prepare(cfg, charts)
         target.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
             archive = Path(tmp) / "album.mdm"
@@ -309,31 +356,8 @@ class Project:
                 z.write(music, "music.ogg")
                 z.write(demo, "demo.ogg")
                 z.write(self.folder / "cover.png", "cover.png")
-                for level in cfg.levels:
-                    checkpoint(f"正在生成{LEVELS[level][0]}谱面…")
-                    info[f"difficulty{level}"] = str(cfg.stars[level - 1])
-                    notes = (
-                        charts[level]
-                        if charts is not None
-                        else arrange(
-                            self.events,
-                            self.duration,
-                            level,
-                            cfg.offset,
-                            cfg.special,
-                            cfg.density,
-                            cfg.style,
-                            features=cfg.features,
-                            spans=self.spans,
-                            bpm=cfg.bpm,
-                        )
-                    )
-                    notes = clipped(notes, cfg.start, cfg.end or self.duration)
-                    z.writestr(
-                        f"map{level}.bms",
-                        bms(info, notes, level, self.grid(cfg, level).changes),
-                        zipfile.ZIP_DEFLATED,
-                    )
+                for level, text in sheets.items():
+                    z.writestr(f"map{level}.bms", text, zipfile.ZIP_DEFLATED)
                 z.writestr("info.json", json.dumps(info, ensure_ascii=False, indent=2))
             checkpoint("正在校验谱包…")
             counts = validate(archive)

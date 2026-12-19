@@ -247,3 +247,35 @@ def test_preview_and_cancel(tmp_path, monkeypatch):
     assert "取消" in editor.status.text()
     assert editor.cancel_button.isHidden()
     assert editor.close()
+
+
+def test_pending_chart_edits_and_preflight(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.show()
+    editor.try_demo()
+    deadline = time.monotonic() + 30
+    while editor.worker and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert editor.project and not editor.pending()
+    editor.density.setValue(70)
+    assert editor.pending() and not editor.apply_hint.isHidden()
+    report = []
+    monkeypatch.setattr(
+        QMessageBox, "information", lambda w, title, text: report.append(text)
+    )
+    editor.preflight()
+    assert "未应用" in report[0] and "大师" in report[0]
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Cancel
+    )
+    editor.export()
+    assert not editor.worker and editor.dirty
+    editor.reset()
+    assert not editor.pending()
+    editor.end.setValue(1)
+    editor.export()
+    assert "裁剪" in editor.status.text()
+    editor.dirty = False
+    editor.close()

@@ -369,3 +369,36 @@ def test_cancel_before_publish_preserves_old_output(project, tmp_path):
         project.export(output, overwrite=True)
     assert output.read_bytes() == b"existing"
     assert list(tmp_path.iterdir()) == [output]
+
+
+def test_draft_can_be_saved_before_export_ready(project, tmp_path, monkeypatch):
+    from musedashcustom.session import Settings, save_session
+
+    draft = Settings(start=23, end=12, levels=(), unapplied=True)
+    charts = {1: [], 2: [], 3: []}
+    file = tmp_path / "unfinished.mdc"
+    save_session(file, project, draft, charts)
+    p = Project(file, tmp_path)
+    assert p.settings.unapplied and p.settings.start == 23 and not p.settings.levels
+    monkeypatch.setattr(
+        "musedashcustom.album.render_song",
+        lambda *args: pytest.fail("audio ran before chart validation"),
+    )
+    with pytest.raises(ValueError, match="导出难度"):
+        p.export(tmp_path / "bad.mdm", settings=p.settings, charts=p.saved)
+    with pytest.raises(ValueError, match="简单"):
+        p.export(tmp_path / "empty.mdm", charts=p.saved)
+    assert not list(tmp_path.glob("*.mdm"))
+
+
+def test_preflight_exact_body(project, tmp_path):
+    from musedashcustom.session import Settings
+
+    cfg = Settings(start=2.5, end=10, levels=(2,), style="phrases")
+    info, texts, rows = project.prepare(cfg)
+    path = tmp_path / "preflight.mdm"
+    project.export(path, settings=cfg)
+    assert "困难" in rows[0] and "范围外" in rows[0]
+    with zipfile.ZipFile(path) as z:
+        assert z.read("map2.bms").decode() == texts[2]
+        assert json.loads(z.read("info.json")) == info
