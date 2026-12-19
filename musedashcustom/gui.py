@@ -33,6 +33,7 @@ from .doctor import audio_status
 from .gameplay import BRUSHES, change, summary
 from .outputs import fingerprint
 from .recovery import Recovery
+from .review import Review
 from .session import FEATURES, save_session
 from .studio import build, current, restore
 from .tasks import checkpoint, controlled
@@ -826,14 +827,15 @@ class Editor(QWidget):
     def preflight(self):
         cfg = current(self)
         try:
-            _, _, report = self.project.prepare(cfg, self.charts)
+            profiles = {}
+            _, _, report = self.project.prepare(cfg, self.charts, profiles=profiles)
         except ValueError as exc:
             self.status.setText(f"无法导出 · {exc}")
             return
         text = f"导出时长 {cfg.check(self.project.duration):.2f} 秒   ·   {cfg.bpm:g} BPM   ·   {cfg.scene}"
         if self.pending():
             report.append("有未应用的制谱设置。导出将使用时间轴上的谱面。")
-        QMessageBox.information(self, "导出预检", text + "\n\n" + "\n".join(report))
+        Review(self, text, report, profiles, cfg.start).exec()
 
     def export(self):
         if self.worker or not self.project:

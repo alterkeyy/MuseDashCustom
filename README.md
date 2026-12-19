@@ -164,3 +164,9 @@ python launch.py generate --help
 - [格式依据和游戏验收](docs/COMPATIBILITY.md)
 - [本地验证记录](docs/VERIFICATION.md)
 - [协作规则](AGENTS.md)
+
+### 定位需要复听的位置
+
+![导出预检](docs/images/review.png)
+
+预检从裁剪后保留的谱面计算连续两秒内最密集的操作组和最长内部空档。双押计一组，长按与连打的持续时间不算空档。点击对应按钮会暂停主播放、定位到该难度在原曲中的位置，方便复核。此统计用于定位，不直接给出难度评分。CLI 的 --dry-run --json 和 check --json 也返回 peak_groups、peak_at、gap_seconds 和 gap_at，时间以裁剪后的音乐起点为零。

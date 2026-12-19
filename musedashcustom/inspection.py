@@ -1,14 +1,14 @@
 """Read-only post-export verification. Optional decoding never starts playback."""
 
-from collections import Counter
-from pathlib import Path
 import shutil
 import tempfile
+from collections import Counter
+from pathlib import Path
 
 from .album import validate
 from .archive import opened, read_json
-from .audio import ffmpeg, MAX_SECONDS
-from .gameplay import groups
+from .audio import MAX_SECONDS, ffmpeg
+from .gameplay import groups, profile
 
 
 def decoded_duration(z, name, folder):
@@ -76,6 +76,7 @@ def inspect_album(path, deep=False):
             events=counts[level],
             objects=sum(histogram.values()),
             types=dict(sorted(histogram.items())),
+            **profile(notes),
             tempo_changes=len(changes),
             first_seconds=round(notes[0][0], 5),
             last_seconds=round(notes[-1][0], 5),

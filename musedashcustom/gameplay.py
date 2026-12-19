@@ -331,3 +331,32 @@ def enrich(selected, duration, level, bpm, features, spans, offset, style):
     notes.sort()
     check(notes)
     return notes
+
+
+def profile(notes):
+    """Find the busiest half-open two-second window and longest interior rest."""
+    objects = sorted(groups(notes), key=lambda obj: obj[0][0])
+    lanes = {"air": 0, "ground": 0, "both": 0}
+    peak = 0
+    peak_at = gap = gap_at = 0.0
+    covered = None
+    first = 0
+    for i, obj in enumerate(objects):
+        start, lane, code = obj[0]
+        lanes["both" if code == "0E" else "air" if lane == 11 else "ground"] += 1
+        while objects[first][0][0] <= start - 2 + 1e-10:
+            first += 1
+        if i - first + 1 > peak:
+            peak = i - first + 1
+            peak_at = objects[first][0][0]
+        if covered is not None and start - covered > gap:
+            gap = start - covered
+            gap_at = covered
+        covered = max(covered if covered is not None else start, obj[-1][0])
+    return dict(
+        lanes=lanes,
+        peak_groups=peak,
+        peak_at=round(peak_at, 5),
+        gap_seconds=round(gap, 5),
+        gap_at=round(gap_at, 5),
+    )

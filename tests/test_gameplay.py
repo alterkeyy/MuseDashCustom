@@ -75,3 +75,24 @@ def test_interleaved_endpoints_do_not_change_old_hold(start, end, kind):
     with pytest.raises(ValueError):
         change(notes, start, 11, kind, 4, end)
     assert notes == [(1, 11, kind), (2, 11, kind)]
+
+
+def test_density_profile_counts_groups_and_intervals():
+    from musedashcustom.gameplay import profile
+
+    notes = [
+        (1, 11, "0F"),
+        (1.4, 12, "01"),
+        (1.6, 12, "04"),
+        (4, 11, "0F"),
+        (7, 11, "0E"),
+        (7, 12, "0E"),
+        (9, 12, "0G"),
+        (12, 12, "0G"),
+    ]
+    result = profile(notes)
+    assert result["lanes"] == {"air": 1, "ground": 3, "both": 1}
+    assert (result["peak_groups"], result["peak_at"]) == (3, 1)
+    assert (result["gap_seconds"], result["gap_at"]) == (3, 4)
+    assert profile([(0, 11, "04"), (2, 11, "04")])["peak_groups"] == 1
+    assert profile([(5, 11, "04")])["gap_seconds"] == 0

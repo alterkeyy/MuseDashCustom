@@ -210,7 +210,10 @@ def main(argv=None):
                     cover_fallback=project.cover_fallback,
                 )
                 if a.dry_run:
-                    _, _, details = project.prepare(cfg, project.saved)
+                    result["profiles"] = {}
+                    _, _, details = project.prepare(
+                        cfg, project.saved, profiles=result["profiles"]
+                    )
                     result["report"] = details
                 else:
                     counts = project.export(

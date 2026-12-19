@@ -12,6 +12,7 @@ sys.path.insert(0, str(root))
 
 def main():
     from PySide6.QtWidgets import QTabWidget
+    from PySide6.QtCore import QTimer
 
     from musedashcustom.gui import Editor, QApplication
 
@@ -39,6 +40,18 @@ def main():
     editor.level.setCurrentIndex(2)
     editor.author.setText("MuseDashCustom")
     shot("editor")
+    captured = []
+
+    def grab_report():
+        review = app.activeModalWidget()
+        captured.append(review.grab().save(str(root / "docs/images/review.png")))
+        review.accept()
+
+    QTimer.singleShot(50, grab_report)
+    editor.preflight()
+    if not captured or not captured[0]:
+        raise OSError("review")
+
     editor.findChild(QTabWidget).setCurrentIndex(1)
     shot("audio")
     editor.findChild(QTabWidget).setCurrentIndex(2)

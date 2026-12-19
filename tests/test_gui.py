@@ -261,12 +261,20 @@ def test_pending_chart_edits_and_preflight(monkeypatch):
     assert editor.project and not editor.pending()
     editor.density.setValue(70)
     assert editor.pending() and not editor.apply_hint.isHidden()
+    from musedashcustom.review import Review
+    from PySide6.QtWidgets import QLabel
+
     report = []
-    monkeypatch.setattr(
-        QMessageBox, "information", lambda w, title, text: report.append(text)
-    )
+
+    def inspect(dialog):
+        report.append(" ".join(w.text() for w in dialog.findChildren(QLabel)))
+        dialog.targets[-2].click()
+
+    monkeypatch.setattr(Review, "exec", inspect)
+    editor.start.setValue(0.5)
     editor.preflight()
     assert "未应用" in report[0] and "大师" in report[0]
+    assert editor.level.currentIndex() == 2 and editor.seek.value() >= 500
     monkeypatch.setattr(
         QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Cancel
     )

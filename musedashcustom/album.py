@@ -13,7 +13,7 @@ from .archive import copy_assets, opened, read_json
 from .artwork import attachment, picture, replace_cover, waveform_cover
 from .audio import RATE, analyze, decode, render_song, samples_for, tags
 from .chart import LEVELS, SLOTS, arrange, bms, clipped
-from .gameplay import check, summary, sustains
+from .gameplay import check, profile, summary, sustains
 from .markers import Markers
 from .outputs import AUTO, fingerprint, publish, unchanged
 from .session import Settings, read_session
@@ -291,7 +291,7 @@ class Project:
             bpm=cfg.bpm,
         )
 
-    def prepare(self, cfg, charts=None):
+    def prepare(self, cfg, charts=None, *, profiles=None):
         """Compile and check selected levels before starting audio conversion."""
         cfg.check(self.duration)
         info = dict(
@@ -324,6 +324,8 @@ class Project:
                     raise ValueError("事件过多，请降低密度或缩短歌曲")
                 grid = self.grid(cfg, level)
                 sheets[level] = bms(info, notes, level, grid.changes)
+                if profiles is not None:
+                    profiles[level] = profile(notes)
                 trimmed = len(original) - len(notes)
                 line = f"{name}   ★{cfg.stars[level - 1]}   {summary(notes)}"
                 if trimmed:
