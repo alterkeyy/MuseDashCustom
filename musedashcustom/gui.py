@@ -7,7 +7,7 @@ import wave
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import Qt, QThread, QUrl, Signal
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QPixmap, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QSoundEffect
 from PySide6.QtWidgets import (
@@ -24,145 +24,23 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .album import Project
 from .analysis import sections, tempo_map
-from .artwork import attachment, picture, replace_cover
-from .audio import render_preview
 from .batch import BatchDialog
 from .chart import LEVELS
 from .demo import synthesize
-from .doctor import audio_status
 from .feedback import CheckBox
 from .gameplay import BRUSHES, change, summary
-from .guide import export_guide
 from .imports import collect, excerpt
 from .outputs import fingerprint, portable_stem
 from .recovery import Recovery
 from .review import Review
 from .session import FEATURES, save_session
 from .studio import build, current, resize_layout, restore
-from .tasks import checkpoint, controlled
+from .tasks import explain
 from .timeline import Timeline
 from .timing import BeatGrid, TapTempo
 from .track import Track
-
-
-class MediaWorker(QThread):
-    progress = Signal(str)
-
-    def __init__(self):
-        super().__init__()
-        self.error = ""
-
-    def run(self):
-        try:
-            with controlled(self.isInterruptionRequested, self.progress.emit):
-                self.process()
-        except Exception as exc:
-            self.error = str(exc) or type(exc).__name__
-
-    def process(self):
-        raise NotImplementedError
-
-
-class Loader(MediaWorker):
-    def __init__(self, file, stem, device, manual_bpm, track=1, window=None):
-        super().__init__()
-        self.file = file
-        self.input_track = track
-        self.window = window
-        self.manual_bpm = manual_bpm
-        self.stem, self.device = stem, device
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        self.project = None
-
-    def process(self):
-        self.project = Project(
-            self.file,
-            self.tmp.name,
-            stem=self.stem,
-            device=self.device,
-            manual_bpm=self.manual_bpm,
-            track=self.input_track,
-            window=self.window,
-        )
-        checkpoint()
-
-
-class Exporter(MediaWorker):
-    def __init__(self, project, path, settings, charts, expected, guide_level=None):
-        super().__init__()
-        self.project = project
-        self.path = path
-        self.settings = settings
-        self.charts = charts
-        self.expected = expected
-        self.guide_level = guide_level
-
-    def process(self):
-        if self.guide_level is not None:
-            export_guide(
-                self.project,
-                self.path,
-                self.settings,
-                self.charts,
-                self.guide_level,
-                overwrite=self.expected is not None,
-                expected=self.expected,
-            )
-            return
-        self.project.export(
-            self.path,
-            settings=self.settings,
-            charts=self.charts,
-            overwrite=self.expected is not None,
-            expected=self.expected,
-        )
-
-
-class CoverChange(MediaWorker):
-    def __init__(self, project, path):
-        super().__init__()
-        self.project = project
-        self.path = path
-
-    def process(self):
-        checkpoint("正在处理封面…")
-        if self.path == "embedded":
-            data = attachment(self.project.source, self.project.cover_index)
-        elif self.path == "wave":
-            data = self.project.wave_cover
-        else:
-            data = picture(self.path)
-        replace_cover(self.project.folder, data)
-
-
-class AudioProbe(MediaWorker):
-    def __init__(self, preview=None):
-        super().__init__()
-        self.preview = preview
-
-    def process(self):
-        available, detail = audio_status()
-        if not available:
-            raise RuntimeError(detail)
-        checkpoint()
-
-
-class Preview(MediaWorker):
-    def __init__(self, project, settings):
-        super().__init__()
-        self.project = project
-        self.settings = settings
-        self.file = project.folder / "listen.ogg"
-
-    def process(self):
-        with tempfile.TemporaryDirectory(dir=self.project.folder) as tmp:
-            demo = render_preview(
-                self.project.folder, Path(tmp), self.settings, self.project.duration
-            )
-            checkpoint()
-            demo.replace(self.file)
+from .workers import AudioProbe, CoverChange, Exporter, Loader, Preview
 
 
 class Editor(QWidget):
@@ -347,17 +225,18 @@ class Editor(QWidget):
             BatchDialog(self, files, folder, current(self)).exec()
 
     def try_demo(self):
-        if not self.demo_tmp:
-            self.demo_tmp = tempfile.TemporaryDirectory()
-        path = Path(self.demo_tmp.name) / "Orbit.wav"
-        if not path.exists():
-            try:
+        try:
+            if not self.demo_tmp:
+                self.demo_tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+            path = Path(self.demo_tmp.name) / "Orbit.wav"
+            if not path.exists():
                 synthesize(path)
-            except OSError as exc:
-                self.status.setText("示例创建失败 · " + str(exc))
+        except OSError as exc:
+            self.status.setText("示例创建失败 · " + explain(exc))
+            if self.demo_tmp:
                 self.demo_tmp.cleanup()
-                self.demo_tmp = None
-                return
+            self.demo_tmp = None
+            return
         self.load(str(path), track=1, window=None)
 
     def base(self):
@@ -514,7 +393,8 @@ class Editor(QWidget):
         if self.player:
             self.player.setPlaybackRate(0.5 + self.rate.currentIndex() * 0.25)
             self.output.setVolume(self.volume.value() / 100)
-            self.tick.setVolume(self.volume.value() / 150)
+            if self.tick:
+                self.tick.setVolume(self.volume.value() / 150)
 
     def begin(self, worker, done, message):
         self.worker = worker
@@ -659,7 +539,8 @@ class Editor(QWidget):
         if job.error:
             self.status.setText(job.error)
             self.body.setEnabled(bool(self.project))
-            job.tmp.cleanup()
+            if job.tmp is not None:
+                job.tmp.cleanup()
             return
         if self.player:
             self.player.setSource(QUrl())
@@ -922,6 +803,25 @@ class Editor(QWidget):
         self.play.setText("Ⅱ  暂停" if self.player.isPlaying() else "▶  播放")
         self.play.setShortcut("Space")
 
+    def setup_click(self):
+        try:
+            self.sound_tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+            click = Path(self.sound_tmp.name) / "hit.wav"
+            t = np.arange(1800) / 44100
+            with wave.open(str(click), "wb") as f:
+                f.setparams((1, 2, 44100, 0, "NONE", ""))
+                f.writeframes(
+                    (26000 * np.sin(2 * np.pi * 1200 * t) * np.exp(-95 * t))
+                    .astype("<i2")
+                    .tobytes()
+                )
+            self.tick = QSoundEffect(self)
+            self.tick.setSource(QUrl.fromLocalFile(str(click)))
+        except OSError as exc:
+            self.hit.setChecked(False)
+            self.hit.setEnabled(False)
+            self.status.setText("打击音不可用，仍可播放音乐 · " + explain(exc))
+
     def toggle(self):
         if not self.project or self.worker:
             return
@@ -934,18 +834,7 @@ class Editor(QWidget):
             self.player = QMediaPlayer(self)
             self.output = QAudioOutput(self)
             self.player.setAudioOutput(self.output)
-            self.tick = QSoundEffect(self)
-            self.sound_tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-            click = Path(self.sound_tmp.name) / "hit.wav"
-            t = np.arange(1800) / 44100
-            with wave.open(str(click), "wb") as f:
-                f.setparams((1, 2, 44100, 0, "NONE", ""))
-                f.writeframes(
-                    (26000 * np.sin(2 * np.pi * 1200 * t) * np.exp(-95 * t))
-                    .astype("<i2")
-                    .tobytes()
-                )
-            self.tick.setSource(QUrl.fromLocalFile(str(click)))
+            self.setup_click()
             self.playback_options()
             self.player.playbackStateChanged.connect(self.playback_state)
             self.player.positionChanged.connect(self.position)
@@ -986,6 +875,7 @@ class Editor(QWidget):
             return
         if (
             self.hit.isChecked()
+            and self.tick
             and self.player
             and self.player.isPlaying()
             and 0 < ms - self.last_ms < 200
@@ -1115,6 +1005,12 @@ class Editor(QWidget):
         if getattr(self, "demo_player", None):
             self.demo_player.setSource(QUrl())
         self.recovery.reset()
+        if self.tick:
+            self.tick.setSource(QUrl())
+        if getattr(self, "sound_tmp", None):
+            self.sound_tmp.cleanup()
+        if self.demo_tmp:
+            self.demo_tmp.cleanup()
         if self.session:
             self.session.cleanup()
         event.accept()

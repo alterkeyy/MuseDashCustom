@@ -5,20 +5,20 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QThread, Signal, Qt
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QDialog,
+    QHBoxLayout,
+    QLabel,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QVBoxLayout,
-    QHBoxLayout,
-    QLabel,
 )
 
 from .album import Project
 from .outputs import plan
-from .tasks import controlled, Cancelled
+from .tasks import Cancelled, controlled, explain
 
 
 class Queue(QThread):
@@ -104,7 +104,7 @@ class Queue(QThread):
                 if isinstance(exc, FileExistsError) and target.exists():
                     state, detail = "跳过", "目标已存在"
                 else:
-                    state, detail = "失败", str(exc) or type(exc).__name__
+                    state, detail = "失败", explain(exc)
             if state in ("失败", "取消"):
                 self.remaining.append((source, target))
             self.results[state] += 1

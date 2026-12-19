@@ -1,5 +1,6 @@
 """Optional worker controls. Core code remains usable without a Qt event loop."""
 
+import errno
 import os
 import subprocess
 import sys
@@ -76,3 +77,19 @@ def run_tool(command, *, timeout, **options):
                 child.kill()
             child.communicate()
             raise
+
+
+def explain(error):
+    """Give users a corrective action without throwing away diagnostic details."""
+    detail = str(error) or type(error).__name__
+    if isinstance(error, OSError):
+        action = {
+            errno.ENOSPC: "空间不足，请清理磁盘或更换目录",
+            errno.EACCES: "无访问权限，请检查文件权限或更换目录",
+            errno.EROFS: "目标只读，请选择可写目录",
+            errno.ENOENT: "文件或目录不存在，请检查位置",
+            errno.ENAMETOOLONG: "文件路径过长，请缩短名称或更换目录",
+        }.get(error.errno)
+        if action:
+            return action + "\n" + detail
+    return detail

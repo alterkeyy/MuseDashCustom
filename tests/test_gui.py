@@ -238,7 +238,7 @@ def test_preview_and_cancel(tmp_path, monkeypatch):
         checkpoint()
         raise AssertionError("cancelled load continued")
 
-    monkeypatch.setattr("musedashcustom.gui.Project", delayed)
+    monkeypatch.setattr("musedashcustom.workers.Project", delayed)
     editor.load(tmp_path / "slow.wav")
     editor.cancel_button.click()
     gate.set()
@@ -379,7 +379,7 @@ def test_audio_backend_failure_does_not_block_editing(monkeypatch):
 
     wait()
     monkeypatch.setattr(
-        "musedashcustom.gui.audio_status", lambda: (False, "无法初始化音频")
+        "musedashcustom.workers.audio_status", lambda: (False, "无法初始化音频")
     )
     editor.toggle()
     wait()
@@ -838,3 +838,40 @@ def test_dependent_controls_keep_choices_without_enabling_impossible_combination
     e.level_checks[1].setChecked(False)
     assert not e.stars[1].isEnabled() and e.stars[1].value() == 6
     e.close()
+
+
+def test_temp_creation_failure_recovers_without_losing_edits(monkeypatch):
+    import errno
+
+    app = QApplication.instance() or QApplication([])
+    e = Editor()
+    e.show()
+    e.try_demo()
+
+    def settle():
+        end = time.monotonic() + 30
+        while e.worker and time.monotonic() < end:
+            app.processEvents()
+            time.sleep(0.01)
+        assert not e.worker
+
+    settle()
+    source = e.project
+    assert source
+
+    def full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "full")
+
+    monkeypatch.setattr("musedashcustom.workers.workspace", full)
+    e.load(source.source)
+    settle()
+    assert e.project is source and e.body.isEnabled()
+    assert "空间不足" in e.status.text()
+    assert e.details.isVisible()
+    monkeypatch.setattr("musedashcustom.gui.tempfile.TemporaryDirectory", full)
+    e.setup_click()
+    assert not e.hit.isEnabled()
+    temp = source.folder
+    demo = source.source
+    e.close()
+    assert not temp.exists() and not demo.exists()
