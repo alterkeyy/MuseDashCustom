@@ -141,9 +141,85 @@ def samples_for(music):
     return samples
 
 
+def _localize(samples, peaks, strength):
+    """Confirm spectral peaks using the waveform around the analysis window.
+
+    A new transient raises positive spectral flux before the FFT centre reaches
+    it. Track the first plausible rise, excluding abrupt fades into silence.
+    """
+    peak_indices = []
+    times = []
+    for group in range(0, len(peaks), 512):
+        checkpoint()
+        for i in peaks[group : group + 512]:
+            start = i * HOP
+            frame = np.abs(samples[start : start + 640])
+            before = frame[:140].max()
+            after = frame[160:].max()
+            if after < 1e-7 or (
+                before > 0 and frame[460:].max() < before * 0.1 and after < before * 1.5
+            ):
+                continue
+            if start == 0 and before > after * 0.3:
+                point = int(np.argmax(frame > frame.max() * 0.05))
+            elif after > before * 1.32:
+                threshold = max(before * 1.2, after * 0.05)
+                point = 160 + int(np.argmax(frame[160:] >= threshold))
+                if point > 505:
+                    continue
+            else:
+                # Spectral changes can also be real onsets over a loud backing.
+                point = 320
+            seconds = (start + point) / RATE
+            if times and seconds - times[-1] < 0.065:
+                if strength[i] > strength[peak_indices[-1]]:
+                    peak_indices[-1] = i
+                continue
+            peak_indices.append(i)
+            times.append(seconds)
+    return np.array(peak_indices, dtype=int), np.array(times)
+
+
+def _steady_tempo(times):
+    """Prefer the shortest stable pulse when octave-related scores tie."""
+    intervals = np.diff(times)
+    if len(intervals) < 4:
+        return None
+    period = np.median(intervals)
+    if not 60 / 188 <= period <= 60 / 70:
+        return None
+    good = np.abs(intervals - period) < min(0.025, period * 0.06)
+    if good.mean() < 0.8:
+        return None
+    if good.all():
+        period = (times[-1] - times[0]) / len(intervals)
+    else:
+        period = intervals[good].mean()
+    return float(60 / period)
+
+
+def _steady_tone(samples):
+    """Guard against Hann-window leakage on unmodulated sustained test tones."""
+    count = min(96, len(samples) // 4096)
+    if count < 2:
+        return False
+    starts = np.linspace(0, len(samples) - 4096, count, dtype=int)
+    frames = np.lib.stride_tricks.sliding_window_view(samples, 4096)[starts]
+    power = np.abs(np.fft.rfft(frames * np.hanning(4096))) ** 2
+    modes = power.argmax(axis=1)
+    if modes.min() != modes.max():
+        return False
+    dominant = int(modes[0])
+    total = power.sum(axis=1)
+    main = power[:, max(0, dominant - 2) : dominant + 3].sum(axis=1)
+    return bool(np.all(main >= total * 0.995) and total.min() >= total.max() * 0.97)
+
+
 def analyze(samples):
     # Positive spectral flux in overlapping windows. Keep FFT memory bounded.
     checkpoint("正在分析节拍和音符强度…")
+    if len(samples) < RATE * 3 or _steady_tone(samples):
+        raise ValueError("音频静音或持续单音，缺少可用节拍")
     windows = np.lib.stride_tricks.sliding_window_view(samples, 512)[::HOP]
     bands = []
     previous = np.zeros(257)
@@ -166,6 +242,7 @@ def analyze(samples):
         & (strength > np.roll(strength, 1))
         & (strength >= np.roll(strength, -1))
     )[0]
+    peaks, times = _localize(samples, peaks, strength)
     if len(peaks) < 3:
         raise ValueError("瞬态太少，无法可靠生成谱面")
     # Autocorrelation tempo estimate; actual placements follow measured timestamps.
@@ -184,15 +261,15 @@ def analyze(samples):
         if corr[best] > 0.2 * corr[lag]:
             periods.append(best / n)
     period = np.median(periods) if periods else lag
-    estimate = 60 * RATE / HOP / period
+    estimate = _steady_tempo(times) or 60 * RATE / HOP / period
     bpm = (
         round(estimate) if abs(estimate - round(estimate)) < 0.2 else round(estimate, 1)
     )
     balance = high[peaks] / (low[peaks] + 1e-8)
     split = np.median(balance)
     events = [
-        (float((i * HOP + 170) / RATE), float(strength[i]), 11 if ratio > split else 12)
-        for i, ratio in zip(peaks, balance)
+        (float(t), float(strength[i]), 11 if ratio > split else 12)
+        for i, ratio, t in zip(peaks, balance, times)
     ]
     return float(bpm), events
 
