@@ -403,6 +403,7 @@ def build(e, track):
     e.recovery_info.setWordWrap(True)
     song.addRow(e.recover)
     song.addRow(e.recovery_info)
+    song.addRow(action("工程另存为…", lambda: e.save_project(save_as=True)))
     audio = e.audio_form = page("音频")
     e.input_selector = choices([])
     e.input_selector.setSizeAdjustPolicy(

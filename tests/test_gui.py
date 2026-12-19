@@ -752,3 +752,65 @@ def test_measure_editor_scope_and_cancel():
     panel.reject()
     w.close()
     app.processEvents()
+
+
+def test_save_shortcut_survives_caption_change_and_protects_external_edits(
+    tmp_path, monkeypatch
+):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from types import SimpleNamespace
+    from musedashcustom.album import Project
+
+    app = QApplication.instance() or QApplication([])
+    w = Editor()
+    w.show()
+    w.activateWindow()
+    w.try_demo()
+    deadline = time.monotonic() + 30
+    while w.worker and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    first = tmp_path / "save.mdc"
+    second = tmp_path / "new.mdc"
+    calls = []
+
+    def save(*a, **kw):
+        calls.append(a[2])
+        return str(first if len(calls) == 1 else second), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", save)
+    for title in ("第一次", "第二次"):
+        w.title.setText(title)
+        w.mark()
+        w.title.setFocus()
+        app.processEvents()
+        assert not w.save_file.shortcut().isEmpty()
+        QTest.keyClick(w.title, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+        deadline = time.monotonic() + 2
+        while w.dirty and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.005)
+        assert not w.dirty and w.document_path == first, (calls, w.status.text())
+    assert len(calls) == 1
+    work = tmp_path / "load"
+    work.mkdir()
+    assert Project(first, work).title == "第二次"
+    first.write_bytes(b"some other app")
+    w.mark()
+    assert not w.save_project() and w.dirty
+    assert first.read_bytes() == b"some other app"
+    QTest.keyClick(
+        w.title,
+        Qt.Key.Key_S,
+        Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+    app.processEvents()
+    assert second.exists() and len(calls) == 2
+    assert not w.dirty
+    for state in [True, False]:
+        w.player = SimpleNamespace(isPlaying=lambda: state)
+        w.playback_state()
+        assert not w.play.shortcut().isEmpty()
+    w.player = None
+    w.close()

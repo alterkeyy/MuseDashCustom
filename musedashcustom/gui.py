@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QPixmap, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QSoundEffect
 from PySide6.QtWidgets import (
     QApplication,
@@ -165,6 +165,7 @@ class Editor(QWidget):
         super().__init__()
         self.setWindowTitle("MuseDashCustom   /   制谱工作室[*]")
         self.document_path = None
+        self.document_token = None
         self.applied = None
         self.resize(940, 610)
         self.setAcceptDrops(True)
@@ -186,6 +187,9 @@ class Editor(QWidget):
         self.device = "auto"
         build(self, Track)
         self.recovery = Recovery(self)
+        self.save_copy = QShortcut("Ctrl+Shift+S", self.body)
+        self.save_copy.activated.connect(lambda: self.save_project(save_as=True))
+        self.save_file.setToolTip("Ctrl+S 保存 · Ctrl+Shift+S 另存为")
         self.loop.toggled.connect(self.update_loop)
 
     def resizeEvent(self, event):
@@ -327,43 +331,56 @@ class Editor(QWidget):
     def dirty(self, modified):
         self.setWindowModified(modified)
         if hasattr(self, "save_file"):
-            self.save_file.setText("保存工程 •" if modified else "保存工程")
+            caption = "保存工程 •" if modified else "保存工程"
+            if self.save_file.text() != caption:
+                self.save_file.setText(caption)
+                self.save_file.setShortcut("Ctrl+S")
 
     def draft_settings(self):
         cfg = current(self)
         cfg.unapplied = self.pending()
         return cfg
 
-    def save_project(self):
-        """Return success so a cancelled or failed save always aborts navigation."""
+    def save_project(self, *, save_as=False):
+        """Save to a confirmed path or ask once. Never navigate after a failed save."""
         if self.worker or self.project is None:
             return False
-        name = QFileDialog.getSaveFileName(
-            self,
-            "保存便携工程",
-            str(self.document_path or self.base().with_suffix(".mdc")),
-            "MuseDashCustom (*.mdc)",
-            options=QFileDialog.Option.DontConfirmOverwrite,
-        )[0]
-        if not name:
-            return False
         try:
-            path = Path(name)
-            if path.suffix.lower() != ".mdc":
-                path = Path(name + ".mdc")
-            expected = fingerprint(path)
-            if (
-                expected is not None
-                and QMessageBox.question(
+            if self.document_token is not None and self.document_path and not save_as:
+                path = self.document_path
+                expected = self.document_token
+                if fingerprint(path) != expected:
+                    self.status.setText("工程已被外部修改，请按 Ctrl+Shift+S 另存为")
+                    return False
+            else:
+                suggestion = self.document_path or self.base().with_suffix(".mdc")
+                if save_as and self.document_path:
+                    suggestion = suggestion.with_name(suggestion.stem + "-copy.mdc")
+                name = QFileDialog.getSaveFileName(
                     self,
-                    "确认覆盖工程",
-                    f"替换 {path}？",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
-                )
-                != QMessageBox.StandardButton.Yes
-            ):
-                return False
+                    "保存便携工程",
+                    str(suggestion),
+                    "MuseDashCustom (*.mdc)",
+                    options=QFileDialog.Option.DontConfirmOverwrite,
+                )[0]
+                if not name:
+                    return False
+                path = Path(name)
+                if path.suffix.lower() != ".mdc":
+                    path = Path(name + ".mdc")
+                expected = fingerprint(path)
+                if (
+                    expected is not None
+                    and QMessageBox.question(
+                        self,
+                        "确认覆盖工程",
+                        f"替换 {path}？",
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No,
+                    )
+                    != QMessageBox.StandardButton.Yes
+                ):
+                    return False
             if self.recovery.path and path.resolve() == self.recovery.path.resolve():
                 raise ValueError("请选择独立于恢复副本的工程路径")
             save_session(
@@ -373,10 +390,12 @@ class Editor(QWidget):
                 self.charts,
                 expected=expected,
             )
+            self.document_token = fingerprint(path)
         except Exception as exc:
             self.status.setText(f"工程未保存 · {exc}")
             return False
         self.document_path = path
+        self.setWindowTitle(f"{path.name}[*]   ·   MuseDashCustom")
         self.status.setText(f"工程已保存   ·   {path}")
         self.dirty = False
         return True
@@ -599,6 +618,8 @@ class Editor(QWidget):
         self.recovery.reset()
         self.session = job.tmp
         self.project = job.project
+        self.document_token = None
+        self.setWindowTitle(f"{self.project.source.name}[*]   ·   MuseDashCustom")
         self.document_path = (
             self.project.source
             if self.project.source.suffix.lower() == ".mdc"
@@ -847,6 +868,10 @@ class Editor(QWidget):
     def redo(self):
         self.restore_edit(self.future, self.history)
 
+    def playback_state(self, *_):
+        self.play.setText("Ⅱ  暂停" if self.player.isPlaying() else "▶  播放")
+        self.play.setShortcut("Space")
+
     def toggle(self):
         if not self.project or self.worker:
             return
@@ -872,11 +897,7 @@ class Editor(QWidget):
                 )
             self.tick.setSource(QUrl.fromLocalFile(str(click)))
             self.playback_options()
-            self.player.playbackStateChanged.connect(
-                lambda *_: self.play.setText(
-                    "Ⅱ  暂停" if self.player.isPlaying() else "▶  播放"
-                )
-            )
+            self.player.playbackStateChanged.connect(self.playback_state)
             self.player.positionChanged.connect(self.position)
             self.player.errorOccurred.connect(
                 lambda *_: self.status.setText(self.player.errorString())
