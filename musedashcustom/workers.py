@@ -36,9 +36,12 @@ class MediaWorker(QThread):
 
 
 class Loader(MediaWorker):
-    def __init__(self, file, stem, device, manual_bpm, track=1, window=None):
+    def __init__(
+        self, file, stem, device, manual_bpm, track=1, window=None, member=None
+    ):
         super().__init__()
         self.file = file
+        self.member = member
         self.input_track = track
         self.window = window
         self.manual_bpm = manual_bpm
@@ -48,8 +51,15 @@ class Loader(MediaWorker):
 
     def process(self):
         self.tmp = workspace()
+        source = self.file
+        if self.member:
+            from .packs import extract_member
+
+            checkpoint("正在读取曲包中的单曲…")
+            source = Path(self.tmp.name) / "selected.mdm"
+            extract_member(self.file, self.member, source)
         self.project = Project(
-            self.file,
+            source,
             self.tmp.name,
             stem=self.stem,
             device=self.device,
@@ -57,6 +67,8 @@ class Loader(MediaWorker):
             track=self.input_track,
             window=self.window,
         )
+        if self.member:
+            self.project.pack_origin = (Path(self.file), self.member)
         checkpoint()
 
 

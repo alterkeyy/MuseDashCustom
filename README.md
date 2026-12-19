@@ -128,11 +128,14 @@ py -3.12 -m venv .venv
 
 点击「组曲包」或按 Ctrl+M 添加已导出的 .mdm 文件。也可以拖入多个 .mdm，或在批量任务结束后选择「收录成功项」。填写曲包标题、选择标题色、拖动调整顺序，再选择新的输出路径。文件名重复时请先改成不同的名称。移出列表不会删除源文件。
 
+重新打开本工具的 .mdp 可选择其中一首继续编辑。导出时默认生成带 -edit 后缀的独立谱包。若需要修改合集，请在新目录还原所有歌曲，再按需重组。unpack 只接受尚不存在的目标目录。
+
 输出 .mdp 可放到游戏的 Custom_Albums 目录。建议只安装一种副本，避免重复展示。标题和内部谱包文件名参与模组的登记标识，改名可能影响成绩关联。曲包保留完整音乐和图片，请确认使用权限。
 
 ```bash
 python launch.py pack first.mdm second.mdm --title "我的歌单" --color "#b9a7ff" -o list.mdp
 python launch.py check list.mdp --deep --json
+python launch.py unpack list.mdp -o extracted-songs
 ```
 
 ## 命令行

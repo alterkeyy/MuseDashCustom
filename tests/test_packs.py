@@ -142,3 +142,54 @@ def test_collection_editor_order_and_background_export(library, tmp_path, monkey
     assert inspect_pack(result)["pack"]["title"] == "测试曲包"
     editor.dirty = False
     editor.close()
+
+
+def test_unpack_only_to_fresh_directory(library, tmp_path):
+    a, b = library
+    packed = tmp_path / "set.mdp"
+    create_pack(library, packed, "set")
+    out = tmp_path / "songs"
+    assert main(["unpack", str(packed), "-o", str(out)]) == 0
+    assert (out / "甲.mdm").read_bytes() == a.read_bytes()
+    assert (out / "Blue.mdm").read_bytes() == b.read_bytes()
+    (out / "Blue.mdm").write_bytes(b"my changes")
+    assert main(["unpack", str(packed), "-o", str(out)]) == 1
+    assert (out / "Blue.mdm").read_bytes() == b"my changes"
+
+
+def test_unpack_rolls_back_if_second_member_is_invalid(library, tmp_path):
+    packed = tmp_path / "damaged.mdp"
+    with zipfile.ZipFile(packed, "w") as z:
+        z.writestr("pack.json", '{"title":"sample"}')
+        z.write(library[0], "a.mdm")
+        z.writestr("b.mdm", b"bad data")
+    folder = tmp_path / "out"
+    assert main(["unpack", str(packed), "-o", str(folder)]) == 1
+    assert not folder.exists()
+
+
+def test_open_selected_song_preserves_entire_pack(library, tmp_path, monkeypatch):
+    import time
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from musedashcustom.gui import QApplication, Editor, QInputDialog
+
+    app = QApplication.instance() or QApplication([])
+    file = tmp_path / "songs.mdp"
+    create_pack(library, file, "sample")
+    original = file.read_bytes()
+    editor = Editor()
+    editor.show()
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *a: ("Blue.mdm", True))
+    editor.load(file)
+    deadline = time.monotonic() + 30
+    while editor.worker and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert editor.project and editor.project.title == "B", editor.status.text()
+    assert editor.base() == tmp_path / "Blue-edit.mdm"
+    assert editor.project.settings.levels == (2, 3)
+    assert editor.close()
+    assert file.read_bytes() == original

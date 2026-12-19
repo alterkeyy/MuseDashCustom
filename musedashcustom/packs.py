@@ -1,6 +1,8 @@
 """Create one portable CustomAlbums collection without re-encoding its charts."""
 
 import json
+import os
+from contextlib import contextmanager
 import re
 import tempfile
 import zipfile
@@ -76,7 +78,8 @@ def transfer(src, dst, limit):
     return total
 
 
-def inspect_pack(path, deep=False):
+@contextmanager
+def open_pack(path):
     with zipfile.ZipFile(path) as z:
         entries = z.infolist()
         names = [f.filename for f in entries]
@@ -109,6 +112,51 @@ def inspect_pack(path, deep=False):
             info.get("longTextScroll", False),
         )
         files = [name for name in names if name != "pack.json"]
+        yield z, clean, files
+
+
+def members(path):
+    try:
+        with open_pack(path) as (_, info, names):
+            return info, names
+    except zipfile.BadZipFile as exc:
+        raise ValueError("MDP 曲包损坏，无法打开") from exc
+
+
+def extract_member(path, member, output):
+    """Extract only to a caller-owned fresh path, never directly to a user folder."""
+    with open_pack(path) as (z, _, names):
+        if member not in names:
+            raise ValueError("所选曲目已不存在")
+        with z.open(member) as src, output.open("xb") as dst:
+            transfer(src, dst, MAX_ALBUM)
+
+
+def unpack(path, destination):
+    """Expand a collection into a new directory. Never merge into existing files."""
+    destination = Path(destination)
+    if os.path.lexists(destination):
+        raise FileExistsError("输出目录已存在，请选择新的目录")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+        stage = Path(tmp) / "songs"
+        stage.mkdir()
+        with open_pack(path) as (z, _, names):
+            for name in names:
+                file = stage / name
+                if file.parent != stage:
+                    raise ValueError("不支持嵌套路径")
+                with z.open(name) as src, file.open("xb") as dst:
+                    transfer(src, dst, MAX_ALBUM)
+                inspect_album(file)
+        if os.path.lexists(destination):
+            raise FileExistsError("输出目录已存在")
+        stage.rename(destination)
+        return names
+
+
+def inspect_pack(path, deep=False):
+    with open_pack(path) as (z, clean, files):
         reports = []
         # Never use member names as filesystem paths. Only one inner archive
         # is staged at a time, and the same reader is used for individual MDM.

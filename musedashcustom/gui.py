@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -290,6 +291,9 @@ class Editor(QWidget):
         self.load(str(path), track=1, window=None)
 
     def base(self):
+        if not self.document_path and getattr(self.project, "pack_origin", None):
+            package, name = self.project.pack_origin
+            return package.with_name(portable_stem(Path(name).stem) + "-edit.mdm")
         source = self.document_path or self.project.source
         directory = source.parent
         if self.demo_tmp and directory == Path(self.demo_tmp.name):
@@ -529,9 +533,7 @@ class Editor(QWidget):
         return answer == button.Discard
 
     def choose(self):
-        file = QFileDialog.getOpenFileName(
-            self, "打开媒体、.mdc 工程或本工具生成的 .mdm"
-        )[0]
+        file = QFileDialog.getOpenFileName(self, "打开媒体、.mdc 工程、.mdm 或 .mdp")[0]
         if file:
             self.load(file)
 
@@ -566,7 +568,28 @@ class Editor(QWidget):
         if self.recovery.worker:
             self.status.setText("恢复副本正在写入，请稍后再打开文件")
             return
-        if self.worker or not self.confirm():
+        if self.worker:
+            return
+        member = None
+        if Path(file).suffix.lower() == ".mdp":
+            from .packs import members
+
+            try:
+                _, names = members(file)
+            except (OSError, ValueError) as exc:
+                self.status.setText(str(exc))
+                return
+            member, ok = QInputDialog.getItem(
+                self,
+                "打开曲包内的单曲",
+                "选择要单独编辑的曲目，原曲包不会被改写",
+                names,
+                0,
+                False,
+            )
+            if not ok:
+                return
+        if not self.confirm():
             return
         if self.player:
             self.player.stop()
@@ -579,6 +602,7 @@ class Editor(QWidget):
                 self.device,
                 self.manual_bpm,
                 track=track or self.input_track,
+                member=member,
                 window=self.source_window if window is ... else window,
             ),
             self.ready,
@@ -601,7 +625,12 @@ class Editor(QWidget):
         self.session = job.tmp
         self.project = job.project
         self.document_token = None
-        self.setWindowTitle(f"{self.project.source.name}[*]   ·   MuseDashCustom")
+        label = (
+            self.project.pack_origin[1]
+            if getattr(self.project, "pack_origin", None)
+            else self.project.source.name
+        )
+        self.setWindowTitle(f"{label}[*]   ·   MuseDashCustom")
         self.document_path = (
             self.project.source
             if self.project.source.suffix.lower() == ".mdc"

@@ -57,6 +57,9 @@ def main(argv=None):
     guide.add_argument("-o", "--output", type=Path, help="输出 .ogg 文件路径")
     guide.add_argument("--difficulty", type=int, choices=(1, 2, 3), default=3)
     guide.add_argument("--force", action="store_true")
+    unpack = modes.add_parser("unpack", help="将 MDP 曲包还原到全新目录")
+    unpack.add_argument("source", type=Path)
+    unpack.add_argument("-o", "--output", type=Path, required=True)
     collection = modes.add_parser(
         "pack", help="将多首 MDM 组合成一个 CustomAlbums MDP 曲包"
     )
@@ -210,6 +213,16 @@ def main(argv=None):
                         **item
                     )
                 )
+        return 0
+    if a.mode == "unpack":
+        from .packs import unpack
+
+        try:
+            files = unpack(a.source, a.output)
+        except Exception as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        print(a.output, "已还原", len(files), "首")
         return 0
     if a.mode == "pack":
         from .packs import create_pack
