@@ -8,15 +8,8 @@ from uuid import uuid4
 from PySide6.QtCore import QObject, QThread, QTimer
 from PySide6.QtWidgets import QApplication, QFileDialog
 
+from .outputs import fingerprint
 from .session import save_session
-
-
-def fingerprint(path):
-    try:
-        stat = path.lstat()
-    except FileNotFoundError:
-        return None
-    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
 class Snapshot(QThread):
@@ -45,7 +38,7 @@ class Snapshot(QThread):
                 self.settings,
                 self.charts,
                 cover=self.cover,
-                before_publish=self.unchanged,
+                expected=self.expected,
             )
             self.saved = fingerprint(self.path)
         except Exception as exc:

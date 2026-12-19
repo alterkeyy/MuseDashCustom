@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 from .gameplay import FEATURES
-from .outputs import plan
+from .outputs import fingerprint, plan
 
 
 def main(argv=None):
@@ -115,7 +115,8 @@ def main(argv=None):
     failed = False
     for source, target in plan(files, a.output):
         try:
-            if target.exists() and not a.force:
+            expected = fingerprint(target)
+            if expected is not None and not a.force:
                 raise FileExistsError(f"文件已存在 {target}")
             with tempfile.TemporaryDirectory() as tmp:
                 project = Project(
@@ -164,7 +165,11 @@ def main(argv=None):
                 if project.saved is not None:
                     cfg = project.settings
                 counts = project.export(
-                    target, settings=cfg, charts=project.saved, overwrite=a.force
+                    target,
+                    settings=cfg,
+                    charts=project.saved,
+                    overwrite=a.force,
+                    expected=expected,
                 )
                 print(target, "BPM", cfg.bpm, "事件数", counts)
         except Exception as e:

@@ -2,7 +2,6 @@
 
 import json
 import math
-import os
 import tempfile
 import zipfile
 from dataclasses import asdict, dataclass
@@ -10,8 +9,9 @@ from pathlib import Path
 
 from .archive import copy_assets, opened, read_json
 from .chart import LEVELS
-from .gameplay import check, FEATURES
+from .gameplay import FEATURES, check
 from .markers import parse_markers
+from .outputs import AUTO, fingerprint, publish, unchanged
 from .timing import read_grids
 
 
@@ -128,10 +128,15 @@ class Settings:
         return stop - self.start
 
 
-def save_session(path, project, settings, charts, *, cover=None, before_publish=None):
+def save_session(
+    path, project, settings, charts, *, cover=None, before_publish=None, expected=AUTO
+):
     path = Path(path)
     if path.suffix.lower() != ".mdc":
         raise ValueError("请选择 .mdc 工程")
+    if expected is AUTO:
+        expected = fingerprint(path)
+    unchanged(path, expected)
     settings.check(project.duration, draft=True)
     for notes in charts.values():
         check(notes)
@@ -166,7 +171,7 @@ def save_session(path, project, settings, charts, *, cover=None, before_publish=
                 raise ValueError("工程文件完整性检查失败")
         if before_publish:
             before_publish()
-        os.replace(file, path)
+        publish(file, path, expected)
 
 
 def _triples(rows, *, chart):

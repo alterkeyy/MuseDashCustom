@@ -192,7 +192,7 @@ def test_failed_save_aborts_switch_and_keeps_source(tmp_path, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", lambda *a: next(answers))
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: (str(old), ""))
 
-    def full(*a):
+    def full(*a, **kw):
         raise OSError("disk full")
 
     monkeypatch.setattr("musedashcustom.gui.save_session", full)

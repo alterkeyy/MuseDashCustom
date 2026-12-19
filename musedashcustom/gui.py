@@ -31,6 +31,7 @@ from .chart import LEVELS
 from .demo import synthesize
 from .doctor import audio_status
 from .gameplay import BRUSHES, change, summary
+from .outputs import fingerprint
 from .recovery import Recovery
 from .session import FEATURES, save_session
 from .studio import build, current, restore
@@ -79,20 +80,21 @@ class Loader(MediaWorker):
 
 
 class Exporter(MediaWorker):
-    def __init__(self, project, path, settings, charts, replace):
+    def __init__(self, project, path, settings, charts, expected):
         super().__init__()
         self.project = project
         self.path = path
         self.settings = settings
         self.charts = charts
-        self.replace = replace
+        self.expected = expected
 
     def process(self):
         self.project.export(
             self.path,
             settings=self.settings,
             charts=self.charts,
-            overwrite=self.replace,
+            overwrite=self.expected is not None,
+            expected=self.expected,
         )
 
 
@@ -295,8 +297,9 @@ class Editor(QWidget):
             path = Path(name)
             if path.suffix.lower() != ".mdc":
                 path = Path(name + ".mdc")
+            expected = fingerprint(path)
             if (
-                path.exists()
+                expected is not None
                 and QMessageBox.question(
                     self,
                     "确认覆盖工程",
@@ -309,7 +312,13 @@ class Editor(QWidget):
                 return False
             if self.recovery.path and path.resolve() == self.recovery.path.resolve():
                 raise ValueError("请选择独立于恢复副本的工程路径")
-            save_session(path, self.project, self.draft_settings(), self.charts)
+            save_session(
+                path,
+                self.project,
+                self.draft_settings(),
+                self.charts,
+                expected=expected,
+            )
         except Exception as exc:
             self.status.setText(f"工程未保存 · {exc}")
             return False
@@ -847,18 +856,30 @@ class Editor(QWidget):
             )[0]
             if not name:
                 return
-            path = Path(name).with_suffix(".mdm")
-        replace = path.exists()
+            path = Path(name)
+            if path.suffix.lower() != ".mdm":
+                path = Path(name + ".mdm")
+        try:
+            expected = fingerprint(path)
+        except (OSError, ValueError) as exc:
+            self.status.setText(str(exc))
+            return
         if (
-            replace
-            and QMessageBox.question(self, "确认覆盖", f"覆盖 {path}？")
+            expected is not None
+            and QMessageBox.question(
+                self,
+                "确认覆盖",
+                f"覆盖 {path}？",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
             != QMessageBox.StandardButton.Yes
         ):
             return
         if self.player:
             self.player.pause()
         self.begin(
-            Exporter(self.project, path, current(self), self.charts, replace),
+            Exporter(self.project, path, current(self), self.charts, expected),
             self.exported,
             "正在准备导出…",
         )

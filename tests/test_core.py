@@ -164,7 +164,7 @@ def test_tags_and_fat_fallback(source, tmp_path, monkeypatch):
     def unsupported(*args):
         raise OSError("no hardlinks")
 
-    monkeypatch.setattr("musedashcustom.album.os.link", unsupported)
+    monkeypatch.setattr("musedashcustom.outputs.os.link", unsupported)
     target = tmp_path / "fat.mdm"
     assert project.export(target) == validate(target)
 

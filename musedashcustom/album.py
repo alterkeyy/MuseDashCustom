@@ -1,9 +1,7 @@
 """Build and independently check the subset of MDM emitted here."""
 
 import json
-import os
 import re
-import shutil
 import tempfile
 import zipfile
 from pathlib import Path
@@ -17,6 +15,7 @@ from .audio import RATE, analyze, decode, render_song, samples_for, tags
 from .chart import LEVELS, SLOTS, arrange, bms, clipped
 from .gameplay import check, summary, sustains
 from .markers import Markers
+from .outputs import AUTO, fingerprint, publish, unchanged
 from .session import Settings, read_session
 from .tasks import checkpoint
 from .timing import BeatGrid, PlaybackClock, pulses
@@ -348,13 +347,17 @@ class Project:
         special=False,
         levels=(1, 2, 3),
         overwrite=False,
+        expected=AUTO,
         charts=None,
         settings=None,
     ):
         target = Path(target)
         if target.suffix.lower() != ".mdm" or target.resolve() == self.source.resolve():
             raise ValueError("输出须为独立 .mdm 文件")
-        if target.exists() and not overwrite:
+        if expected is AUTO:
+            expected = fingerprint(target)
+        unchanged(target, expected)
+        if expected is not None and not overwrite:
             raise FileExistsError(f"文件已存在 {target}")
         cfg = settings or Settings(
             title=title,
@@ -380,20 +383,5 @@ class Project:
             checkpoint("正在校验谱包…")
             counts = validate(archive)
             checkpoint()
-            if overwrite:
-                os.replace(archive, target)
-            else:
-                try:
-                    os.link(archive, target)
-                except FileExistsError:
-                    raise
-                except OSError:
-                    # FAT and some shared folders cannot create hard links.
-                    with archive.open("rb") as src, target.open("xb") as dst:
-                        try:
-                            shutil.copyfileobj(src, dst)
-                        except OSError:
-                            dst.close()
-                            target.unlink(missing_ok=True)
-                            raise
+            publish(archive, target, expected)
             return counts

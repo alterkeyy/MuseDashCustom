@@ -73,3 +73,24 @@ def test_failed_publish_leaves_previous_snapshot_intact(tmp_path):
     with pytest.raises(InterruptedError):
         save_session(old, project, project.settings, charts, before_publish=interrupt)
     assert old.read_bytes() == content
+
+
+def test_race_at_last_checkpoint(tmp_path):
+    from musedashcustom.demo import synthesize
+    from musedashcustom.session import save_session
+
+    source = tmp_path / "song.wav"
+    synthesize(source)
+    p = Project(source, tmp_path)
+    charts = {i: p.compose(p.settings, i) for i in (1, 2, 3)}
+    path = tmp_path / "race.mdc"
+    path.write_bytes(b"original")
+    with pytest.raises(FileExistsError, match="外部修改"):
+        save_session(
+            path,
+            p,
+            p.settings,
+            charts,
+            before_publish=lambda: path.write_bytes(b"other editor"),
+        )
+    assert path.read_bytes() == b"other editor"

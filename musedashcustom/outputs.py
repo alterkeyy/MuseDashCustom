@@ -1,5 +1,8 @@
 """Plan the entire queue once. Retries must use the same destinations."""
 
+import os
+import shutil
+import stat
 from collections import Counter
 from pathlib import Path
 from unicodedata import normalize
@@ -27,3 +30,49 @@ def plan(files, folder=None):
         occupied.add(_key(target.absolute()))
         jobs.append((src, target))
     return jobs
+
+
+# None represents an absent target. AUTO captures its state at operation start.
+AUTO = object()
+
+
+def fingerprint(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"输出必须为普通文件，请更换路径 · {path.name}")
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def unchanged(path, expected):
+    if fingerprint(path) != expected:
+        raise FileExistsError(f"目标已被外部修改，未覆盖 · {path.name}")
+
+
+def publish(staged, target, expected):
+    """Recheck existing files; for new paths use exclusive creation, even on FAT."""
+    unchanged(target, expected)
+    if expected is not None:
+        os.replace(staged, target)
+        return
+    try:
+        os.link(staged, target)
+    except FileExistsError:
+        raise
+    except OSError:
+        # A new destination might have appeared since the last check.
+        created = None
+        try:
+            with staged.open("rb") as src, target.open("xb") as dst:
+                created = os.fstat(dst.fileno())
+                shutil.copyfileobj(src, dst)
+        except (OSError, KeyboardInterrupt):
+            if created is not None:
+                try:
+                    if os.path.samestat(created, target.lstat()):
+                        target.unlink()
+                except FileNotFoundError:
+                    pass
+            raise
