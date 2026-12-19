@@ -42,12 +42,16 @@ def main(argv=None):
         "--deep", action="store_true", help="实际解码两份音频并核对曲尾"
     )
 
+    tracks = modes.add_parser("tracks", help="列出文件中的可选音轨，需要 ffprobe")
+    tracks.add_argument("source", type=Path)
+    tracks.add_argument("--json", action="store_true")
     for mode in ("generate", "batch"):
         p = modes.add_parser(
             mode, help="转换单个文件" if mode == "generate" else "批量转换媒体目录"
         )
         p.add_argument("source", type=Path)
         p.add_argument("-o", "--output", type=Path, help="输出目录")
+        p.add_argument("--track", type=int, default=1, help="输入音轨序号，从 1 开始")
         p.add_argument("--designer", default="MuseDashCustom")
         p.add_argument("--romanized", default="")
         p.add_argument("--keywords", default="")
@@ -114,6 +118,30 @@ def main(argv=None):
         except ImportError as e:
             parser.error(f"请安装 GUI 依赖 pip install '.[gui]' — {e}")
         return run(getattr(a, "files", []))
+    if a.mode == "tracks":
+        from .audio import tags
+
+        try:
+            tracks = tags(a.source).get("tracks")
+            if tracks is None:
+                raise ValueError("无法读取音轨，请检查 ffprobe 和输入文件")
+            if not tracks:
+                raise ValueError("文件不含音轨")
+        except (OSError, ValueError) as exc:
+            if a.json:
+                print(json.dumps(dict(ok=False, error=str(exc)), ensure_ascii=False))
+                return 2
+            parser.error(str(exc))
+        if a.json:
+            print(json.dumps(dict(ok=True, tracks=tracks), ensure_ascii=False))
+        else:
+            for item in tracks:
+                print(
+                    "{number} · {codec} · {channels} 声道 · {rate} Hz  {language} {title}".format(
+                        **item
+                    )
+                )
+        return 0
     if a.mode == "check":
         try:
             from .inspection import inspect_album
@@ -136,6 +164,8 @@ def main(argv=None):
                     f"音频解码通过 · 主音轨 {result['duration_seconds']:.3f} 秒 · 试听 {result['preview_seconds']:.3f} 秒"
                 )
         return 0
+    if a.track < 1:
+        parser.error("--track 从 1 开始")
     if a.pulse and (a.bpm is None or a.stem != "mix" or a.variable):
         parser.error("人工铺拍需要 --bpm，不能与分轨或变速同时启用")
     if a.first and not a.pulse:
@@ -166,6 +196,7 @@ def main(argv=None):
                     a.device,
                     manual_bpm=a.bpm,
                     embedded=a.embedded_cover,
+                    track=a.track,
                 )
                 if project.cover_fallback and not a.json:
                     print("未找到可用内嵌封面，已生成波形封面", file=sys.stderr)
@@ -209,6 +240,7 @@ def main(argv=None):
                     target=str(target),
                     bpm=cfg.bpm,
                     seconds=round(project.duration, 4),
+                    track=project.input_track,
                     dry_run=a.dry_run,
                     exists=expected is not None,
                     cover_fallback=project.cover_fallback,

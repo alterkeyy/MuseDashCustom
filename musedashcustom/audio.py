@@ -14,8 +14,11 @@ HOP = 110
 MAX_SECONDS = 1200
 
 
-def tags(source):
+def tags(source, track=1):
     """Metadata is optional. Never let a missing ffprobe block conversion."""
+    source = Path(source).resolve()
+    if not source.is_file():
+        raise ValueError("请选择本地音视频文件")
     probe = executable("ffprobe")
     if not probe:
         return {}
@@ -28,7 +31,7 @@ def tags(source):
                 "-protocol_whitelist",
                 "file,pipe",
                 "-show_entries",
-                "format_tags=title,artist:stream_tags=title,artist:stream=index,codec_type,codec_name:stream_disposition=attached_pic",
+                "format_tags=title,artist:stream_tags=title,artist,language:stream=index,codec_type,codec_name,channels,sample_rate:stream_disposition=attached_pic",
                 "-of",
                 "json",
                 str(source),
@@ -52,10 +55,34 @@ def tags(source):
             ):
                 values["cover_stream"] = stream["index"]
                 break
-        audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
-        for group in [audio, data.get("format", {})]:
+        streams = [s for s in streams if s.get("codec_type") == "audio"]
+        values["tracks"] = []
+        for i, stream in enumerate(streams, 1):
+            labels = {
+                k.lower(): " ".join(v.split())[:120]
+                for k, v in stream.get("tags", {}).items()
+                if isinstance(v, str)
+            }
+            values["tracks"].append(
+                dict(
+                    number=i,
+                    codec=stream.get("codec_name", "?"),
+                    channels=stream.get("channels", 0),
+                    rate=stream.get("sample_rate", "?"),
+                    title=labels.get("title", ""),
+                    language=labels.get("language", ""),
+                )
+            )
+        audio = streams[track - 1] if 1 <= track <= len(streams) else {}
+        for group in (data.get("format", {}), audio):
             values.update(
-                {k.lower(): v for k, v in group.get("tags", {}).items() if v.strip()}
+                {
+                    k.lower(): v
+                    for k, v in group.get("tags", {}).items()
+                    if k.lower() in ("title", "artist")
+                    and isinstance(v, str)
+                    and v.strip()
+                }
             )
         return values
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -94,17 +121,19 @@ def ffmpeg(*args, timeout=600):
     return result.stdout
 
 
-def decode(source, folder):
+def decode(source, folder, track=1):
     source = Path(source).resolve(strict=True)
     if not source.is_file():
         raise ValueError("请选择本地媒体文件")
-    checkpoint("正在转换第一条音轨…")
+    if type(track) is not int or track < 1:
+        raise ValueError("音轨编号从 1 开始")
+    checkpoint(f"正在转换第 {track} 条音轨…")
     music = folder / "music.ogg"
     ffmpeg(
         "-i",
         source,
         "-map",
-        "0:a:0",
+        f"0:a:{track - 1}",
         "-map_metadata",
         "-1",
         "-t",

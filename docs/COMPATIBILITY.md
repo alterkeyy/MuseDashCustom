@@ -7,7 +7,7 @@
 | Albums/ArchiveAlbum.cs | .mdm 为 ZIP，根目录直接放 info.json、cover.png 和曲谱，名称区分大小写 |
 | Data/AlbumInfo.cs、Utilities/Json.cs | name、author、levelDesigner、scene、bpm、difficulty1 至 difficulty3。BPM 与星级保存为字符串 |
 | Data/Album.cs | 每个非零难度映射到对应的 map1.bms、map2.bms 或 map3.bms |
-| Managers/AudioManager.cs | music.ogg 和 demo.ogg，统一使用 Vorbis。试听片段最长 20 秒 |
+| Managers/AudioManager.cs | music.ogg 和 demo.ogg，统一使用 Vorbis。试听默认 20 秒，可配置 1 至 60 秒，受裁剪后剩余时长限制 |
 | BmsLoader.cs | 以 GENRE 指定场景，BPM 决定每小节秒数，PLAYER 设置初速 |
 | Data/Bms.cs | 11 空中、12 地面、15 事件。01 小型、04 中型、0F 成对长按、0H 齿轮、10 音乐 |
 

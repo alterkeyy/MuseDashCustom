@@ -35,8 +35,10 @@ class Queue(QThread):
         *,
         jobs=None,
         manual_bpm=120,
+        track=1,
     ):
         super().__init__()
+        self.track = track
         self.manual_bpm = manual_bpm
         self.jobs = plan(files, folder) if jobs is None else list(jobs)
         self.cfg = cfg
@@ -58,6 +60,7 @@ class Queue(QThread):
                 stem=self.stem,
                 device=self.device,
                 manual_bpm=self.manual_bpm,
+                track=self.track,
             )
             cfg = replace(
                 self.cfg,
@@ -110,6 +113,7 @@ class BatchDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("批量制谱")
         self.resize(660, 420)
+        self.track = parent.input_track
         self.manual_bpm = parent.manual_bpm
         self.folder = Path(folder)
         self.cfg = cfg
@@ -153,6 +157,7 @@ class BatchDialog(QDialog):
             self.device,
             jobs=jobs,
             manual_bpm=self.manual_bpm,
+            track=self.track,
         )
         self.job.progress.connect(self.update_result)
         self.job.phase.connect(self.phase.setText)

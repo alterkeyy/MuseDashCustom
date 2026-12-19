@@ -62,9 +62,10 @@ class MediaWorker(QThread):
 
 
 class Loader(MediaWorker):
-    def __init__(self, file, stem, device, manual_bpm):
+    def __init__(self, file, stem, device, manual_bpm, track=1):
         super().__init__()
         self.file = file
+        self.input_track = track
         self.manual_bpm = manual_bpm
         self.stem, self.device = stem, device
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -77,6 +78,7 @@ class Loader(MediaWorker):
             stem=self.stem,
             device=self.device,
             manual_bpm=self.manual_bpm,
+            track=self.input_track,
         )
         checkpoint()
 
@@ -164,6 +166,7 @@ class Editor(QWidget):
         self.demo_tmp = None
         self.tick = None
         self.last_ms = 0
+        self.input_track = 1
         self.manual_bpm = 120
         self.tapper = TapTempo()
         self.stem = "mix"
@@ -204,10 +207,12 @@ class Editor(QWidget):
         devices.addItems(["自动", "CPU", "CUDA"])
         stems.setCurrentIndex(keys.index(self.stem))
         devices.setCurrentIndex(backends.index(self.device))
-        form.addRow("分析音轨", stems)
-        form.addRow("Demucs 设备", devices)
         from .studio import box
 
+        number = box(1, 99, self.input_track)
+        form.addRow("输入音轨序号", number)
+        form.addRow("分析声部", stems)
+        form.addRow("Demucs 设备", devices)
         manual = box(40, 300, self.manual_bpm, " BPM", True)
 
         def mode():
@@ -247,6 +252,7 @@ class Editor(QWidget):
             self.stem = keys[stems.currentIndex()]
             self.device = backends[devices.currentIndex()]
             self.manual_bpm = manual.value()
+            self.input_track = number.value()
             self.status.setText("下次导入使用 " + stems.currentText())
 
     def batch(self):
@@ -283,7 +289,7 @@ class Editor(QWidget):
             self.demo_tmp = tempfile.TemporaryDirectory()
         path = Path(self.demo_tmp.name) / "Orbit.wav"
         synthesize(path)
-        self.load(str(path))
+        self.load(str(path), track=1)
 
     def base(self):
         source = self.project.source
@@ -530,7 +536,13 @@ class Editor(QWidget):
         event.acceptProposedAction()
         self.open_inputs(paths)
 
-    def load(self, file):
+    def switch_input(self, index):
+        project = self.project
+        self.input_selector.setCurrentIndex(project.input_track - 1)
+        if index + 1 != project.input_track:
+            self.load(project.source, track=index + 1)
+
+    def load(self, file, *, track=None):
         if self.recovery.worker:
             self.status.setText("恢复副本正在写入，请稍后再打开文件")
             return
@@ -541,7 +553,13 @@ class Editor(QWidget):
         if getattr(self, "demo_player", None):
             self.demo_player.setSource(QUrl())
         self.begin(
-            Loader(file, self.stem, self.device, self.manual_bpm),
+            Loader(
+                file,
+                self.stem,
+                self.device,
+                self.manual_bpm,
+                track=track or self.input_track,
+            ),
             self.ready,
             "正在读取媒体…",
         )
@@ -570,6 +588,16 @@ class Editor(QWidget):
         if self.project.saved is None:
             self.project.settings.features = tuple(FEATURES)
             self.project.settings.style = "phrases"
+        self.input_selector.clear()
+        for item in self.project.tracks:
+            self.input_selector.addItem(
+                "{number} · {language} {title} ({codec})".format(**item)
+            )
+        self.input_selector.setCurrentIndex(self.project.input_track - 1)
+        self.audio_form.setRowVisible(self.input_selector, len(self.project.tracks) > 1)
+        self.input_selector.setToolTip(
+            "切换将重新分析原文件。已保存的工程只含选定音轨。"
+        )
         restore(self, self.project.settings)
         self.future.clear()
         self.history.clear()

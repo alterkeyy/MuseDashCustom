@@ -401,7 +401,15 @@ def build(e, track):
     e.recovery_info.setWordWrap(True)
     song.addRow(e.recover)
     song.addRow(e.recovery_info)
-    audio = page("音频")
+    audio = e.audio_form = page("音频")
+    e.input_selector = choices([])
+    e.input_selector.setSizeAdjustPolicy(
+        QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+    )
+    e.input_selector.setMinimumContentsLength(8)
+    e.input_selector.activated.connect(e.switch_input)
+    audio.addRow("切换音轨", e.input_selector)
+    audio.setRowVisible(e.input_selector, False)
     for key, name, lo, hi, val, unit, zero in [
         ("start", "裁剪起点", 0, 1200, 0, " s", "歌曲开头"),
         ("end", "裁剪终点", 0, 1200, 0, " s", "歌曲结尾"),
@@ -649,4 +657,11 @@ def restore(e, cfg):
     for i, star in enumerate(e.stars):
         star.setValue(cfg.stars[i])
         e.level_checks[i].setChecked(i + 1 in cfg.levels)
-    e.duration_label.setText(f"{e.project.duration:.2f} 秒   ·   OGG")
+    e.duration_label.setText(
+        f"{e.project.duration:.2f} 秒   ·   "
+        + (
+            f"音轨 {e.project.input_track}/{len(e.project.tracks)}"
+            if len(e.project.tracks) > 1
+            else "OGG"
+        )
+    )

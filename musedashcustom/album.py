@@ -134,11 +134,14 @@ class Project:
         device="auto",
         manual_bpm=120,
         embedded=False,
+        track=1,
     ):
         self.source = Path(source)
         self.folder = Path(folder)
         self.saved = None
         self.cover_index = None
+        self.input_track = track
+        self.tracks = []
         self.cover_fallback = False
         self.grids = {}
         self.markers = Markers()
@@ -147,6 +150,7 @@ class Project:
             raise FileExistsError("工作目录已包含媒体，请使用新的临时目录")
         kind = self.source.suffix.lower()
         if kind in (".mdc", ".mdm"):
+            self.input_track = 1
             if kind == ".mdc":
                 settings, self.saved, self.events, self.markers = read_session(
                     self.source, self.folder, self.grids
@@ -205,8 +209,13 @@ class Project:
                 settings.bpm,
             )
         else:
-            samples = decode(source, self.folder)
-            metadata = tags(self.source.resolve())
+            metadata = tags(self.source, track)
+            self.tracks = metadata.get("tracks", [])
+            if "tracks" in metadata and track > len(self.tracks):
+                raise ValueError(
+                    f"该文件只有 {len(self.tracks)} 条音轨，无法读取第 {track} 条"
+                )
+            samples = decode(source, self.folder, track)
             self.title = clean(metadata.get("title", "")) or clean(self.source.stem)
             self.author = clean(metadata.get("artist", ""))
             self.duration = len(samples) / RATE

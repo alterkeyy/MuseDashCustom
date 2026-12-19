@@ -10,7 +10,7 @@
 
 ## 快速开始
 
-需要 Python 3.11+，建议 3.12。安装带 libvorbis 编码器的 FFmpeg，将 ffmpeg 和 ffprobe 加入 PATH。ffprobe 用于读取曲名和作者，可选。支持本地 FFmpeg 可解码的常规媒体文件，取第一条音轨。仅处理有使用权的音频和图片。
+需要 Python 3.11+，建议 3.12。安装带 libvorbis 编码器的 FFmpeg，将 ffmpeg 和 ffprobe 加入 PATH。ffprobe 用于读取曲名和作者，可选。支持本地 FFmpeg 可解码的常规媒体文件，默认取第一条音轨。仅处理有使用权的音频和图片。
 
 ### Linux
 
@@ -82,6 +82,10 @@ py -3.12 -m venv .venv
 
 裁剪和偏移仅影响导出时间范围，跨越边界的长按整组移除。建议先保存工程再导出，尤其在仅导出部分难度时。若裁剪后某档为空，调整起止时间或取消该档。工程含可播放音频，请留意分享范围。
 
+### 多音轨视频
+
+默认读取第一条音轨。若第一条是静音或解说，在「分析选项 → 输入音轨序号」预先指定，编号从 1 开始，同样适用于批量转换。安装 ffprobe 后，多音轨文件的音频页会列出语言、标题和编码，切换时重新分析原文件。失败后保留当前谱面与选中的音轨。工程和谱包只保存最终使用的混音，无法从中恢复其他音轨。
+
 ### 封面来源
 
 默认使用波形封面。点击「更换封面」可选择本地 PNG、JPEG、WebP 或 BMP 静态图，还能随时恢复波形。图片限制为 32 MiB、2500 万像素，居中裁剪为 512×512 并去掉原始图片附带的元数据。更换失败时保留现有封面。
@@ -110,6 +114,8 @@ python launch.py gui Orbit.wav
 python launch.py gui ./Music
 python launch.py generate Orbit.wav -o output --author MuseDashCustom
 python launch.py check output/Orbit.mdm --deep --json
+python launch.py tracks concert.mkv --json
+python launch.py generate concert.mkv --track 2
 python launch.py generate "song.mp4" --cover art.png --difficulty 2 --offset 35 --scene scene_02
 python launch.py batch ./Music -o ./Charts
 python launch.py generate song.flac --designer Alice --keywords "pop,live" --stars 2 5 8 --style alternate --density 110 --variable
