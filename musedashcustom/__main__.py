@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 from .album import Project, validate
+from .outputs import plan
 from .session import FEATURES, Settings
 
 
@@ -76,15 +77,10 @@ def main(argv=None):
     else:
         files = [a.source]
     failed = False
-    from collections import Counter
-
-    stems = Counter(f.stem.casefold() for f in files)
-    for source in files:
-        name = source.name if stems[source.stem.casefold()] > 1 else source.stem
-        if source.suffix.lower() == ".mdm":
-            name += "-edit"
-        target = (a.output or source.parent) / (name + ".mdm")
+    for source, target in plan(files, a.output):
         try:
+            if target.exists() and not a.force:
+                raise FileExistsError(f"文件已存在 {target}")
             with tempfile.TemporaryDirectory() as tmp:
                 project = Project(source, tmp, a.cover, a.stem, a.device)
                 cfg = Settings(

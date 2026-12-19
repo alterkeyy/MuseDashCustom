@@ -1,101 +1,173 @@
-"""Sequential job queue allows cancellation between songs."""
+"""Background conversion queue. Failed jobs retain their original output names."""
 
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtWidgets import (
     QDialog,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QVBoxLayout,
+    QHBoxLayout,
+    QLabel,
 )
 
 from .album import Project
+from .outputs import plan
+from .tasks import controlled, Cancelled
 
 
 class Queue(QThread):
     progress = Signal(int, str)
+    phase = Signal(str)
 
-    def __init__(self, files, folder, cfg, stem="mix", device="auto"):
+    def __init__(self, files, folder, cfg, stem="mix", device="auto", *, jobs=None):
         super().__init__()
-        self.files = list(map(Path, files))
-        self.folder = Path(folder)
+        self.jobs = plan(files, folder) if jobs is None else list(jobs)
         self.cfg = cfg
         self.stem, self.device = stem, device
+        self.results = Counter()
+        self.remaining = []
+        self.stop_after_current = False
+
+    def convert(self, source, target):
+        if target.exists():
+            return "跳过", "目标已存在"
+        with (
+            TemporaryDirectory() as tmp,
+            controlled(self.isInterruptionRequested, self.phase.emit),
+        ):
+            project = Project(source, tmp, stem=self.stem, device=self.device)
+            cfg = replace(
+                self.cfg,
+                title=project.title,
+                author=project.author,
+                bpm=project.bpm,
+                start=0,
+                end=0,
+                preview=-1,
+                romanized="",
+                keywords="",
+                offset=0,
+                fade=0,
+                gain=0,
+            )
+            project.export(
+                target,
+                settings=project.settings if project.saved else cfg,
+                charts=project.saved,
+            )
+        return "完成", target.name
 
     def run(self):
-        stems = Counter(f.stem.casefold() for f in self.files)
-        for index, source in enumerate(self.files):
-            if self.isInterruptionRequested():
+        for index, (source, target) in enumerate(self.jobs):
+            if self.isInterruptionRequested() or self.stop_after_current:
+                self.remaining.extend(self.jobs[index:])
+                self.results["未处理"] += len(self.jobs) - index
                 self.progress.emit(index, "已停止队列")
                 return
-            name = source.name if stems[source.stem.casefold()] > 1 else source.stem
+            self.phase.emit(f"读取 {source.name}")
             try:
-                target = self.folder / (name + ".mdm")
-                if target.exists():
-                    raise FileExistsError("已存在，跳过")
-                with TemporaryDirectory() as tmp:
-                    project = Project(source, tmp, stem=self.stem, device=self.device)
-                    cfg = replace(
-                        self.cfg,
-                        title=project.title,
-                        author=project.author,
-                        bpm=project.bpm,
-                        start=0,
-                        end=0,
-                        preview=-1,
-                        romanized="",
-                        keywords="",
-                        offset=0,
-                        fade=0,
-                        gain=0,
-                    )
-                    project.export(
-                        target,
-                        settings=project.settings if project.saved else cfg,
-                        charts=project.saved,
-                    )
-                result = "完成"
+                state, detail = self.convert(source, target)
+            except Cancelled:
+                state, detail = "取消", "已停止当前转换"
             except Exception as exc:
-                result = str(exc)
-            self.progress.emit(index + 1, f"{source.name}  ·  {result}")
+                if isinstance(exc, FileExistsError) and target.exists():
+                    state, detail = "跳过", "目标已存在"
+                else:
+                    state, detail = "失败", str(exc) or type(exc).__name__
+            if state in ("失败", "取消"):
+                self.remaining.append((source, target))
+            self.results[state] += 1
+            self.progress.emit(index + 1, f"{state}  ·  {source.name}  →  {detail}")
 
 
 class BatchDialog(QDialog):
     def __init__(self, parent, files, folder, cfg):
         super().__init__(parent)
         self.setWindowTitle("批量制谱")
-        self.resize(560, 340)
-        v = QVBoxLayout(self)
-        bar = QProgressBar()
-        bar.setRange(0, len(files))
-        log = QPlainTextEdit()
-        log.setReadOnly(True)
-        log.appendPlainText(
-            "使用当前风格、密度、场景、谱师及难度。保留每首歌的原始音频与标签。"
+        self.resize(660, 420)
+        self.folder = Path(folder)
+        self.cfg = cfg
+        self.stem, self.device = parent.stem, parent.device
+        layout = QVBoxLayout(self)
+        self.phase = QLabel()
+        self.phase.setTextFormat(Qt.TextFormat.PlainText)
+        self.phase.setWordWrap(True)
+        self.bar = QProgressBar()
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.appendPlainText(
+            "套用风格、密度、场景、谱师和难度。保留每首歌的原始音频与标签。"
         )
-        stop = QPushButton("完成当前歌曲后停止")
-        for item in (bar, log, stop):
-            v.addWidget(item)
-        self.job = Queue(files, folder, cfg, parent.stem, parent.device)
-        self.job.progress.connect(
-            lambda i, t: (bar.setValue(i), log.appendPlainText(t))
-        )
-        self.job.finished.connect(lambda: stop.setText("关闭"))
-        stop.clicked.connect(self.reject)
+        for item in (self.phase, self.bar, self.log):
+            layout.addWidget(item)
+        controls = QHBoxLayout()
+        layout.addLayout(controls)
+        self.retry = QPushButton("重试失败项 / 继续")
+        self.after = QPushButton("当前曲完成后停止")
+        self.stop = QPushButton("立即取消")
+        for button in (self.retry, self.after, self.stop):
+            controls.addWidget(button)
+        self.stop.clicked.connect(self.reject)
+        self.after.clicked.connect(self.stop_after)
+        self.retry.clicked.connect(self.retry_pending)
+        self.start(plan(files, self.folder))
+
+    def start(self, jobs):
+        self.bar.setRange(0, len(jobs))
+        self.bar.setValue(0)
+        self.retry.setEnabled(False)
+        self.after.setEnabled(True)
+        self.stop.setEnabled(True)
+        self.stop.setText("立即取消")
+        self.job = Queue([], self.folder, self.cfg, self.stem, self.device, jobs=jobs)
+        self.job.progress.connect(self.update_result)
+        self.job.phase.connect(self.phase.setText)
+        self.job.finished.connect(self.finished_queue)
         self.job.start()
+
+    def update_result(self, index, text):
+        self.bar.setValue(index)
+        self.log.appendPlainText(text)
+
+    def finished_queue(self):
+        self.after.setEnabled(False)
+        self.stop.setEnabled(True)
+        self.stop.setText("关闭")
+        self.retry.setEnabled(bool(self.job.remaining))
+        text = "   ·   ".join(
+            f"{state} {self.job.results[state]}"
+            for state in ("完成", "跳过", "失败", "取消", "未处理")
+        )
+        self.phase.setText(text)
+        self.log.appendPlainText(text)
+
+    def retry_pending(self):
+        if not self.job.isRunning() and self.job.remaining:
+            self.start(self.job.remaining)
+
+    def stop_after(self):
+        self.job.stop_after_current = True
+        self.after.setEnabled(False)
+        self.log.appendPlainText("等待当前歌曲完成…")
 
     def reject(self):
         if self.job.isRunning():
             self.job.requestInterruption()
+            self.stop.setEnabled(False)
+            self.after.setEnabled(False)
+            self.log.appendPlainText("正在取消…")
         else:
             super().reject()
 
     def closeEvent(self, event):
         if self.job.isRunning():
-            self.job.requestInterruption()
+            self.reject()
             event.ignore()
+        else:
+            super().closeEvent(event)

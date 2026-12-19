@@ -328,3 +328,29 @@ def test_bookmarks_loop_and_save(tmp_path, monkeypatch):
     assert not nav.state.span and nav.state.bookmarks == ((1000, "段落"),)
     editor.dirty = False
     assert editor.close()
+
+
+def test_retry_keeps_names_and_skips_success(tmp_path):
+    from musedashcustom.batch import Queue
+    from musedashcustom.session import Settings
+
+    app = QApplication.instance() or QApplication([])
+    source = tmp_path / "track.wav"
+    missing = tmp_path / "track.flac"
+    synthesize(source)
+    queue = Queue([source, missing], tmp_path, Settings())
+    queue.start()
+    assert queue.wait(30000)
+    assert queue.results == {"完成": 1, "失败": 1}
+    assert queue.remaining == [(missing, tmp_path / "track.flac.mdm")]
+    existing = (tmp_path / "track.wav.mdm").read_bytes()
+    from musedashcustom.audio import ffmpeg
+
+    ffmpeg("-i", source, missing)
+    retry = Queue([], tmp_path, Settings(), jobs=queue.remaining)
+    retry.start()
+    assert retry.wait(30000)
+    assert retry.results == {"完成": 1} and not retry.remaining
+    assert (tmp_path / "track.wav.mdm").read_bytes() == existing
+    assert validate(tmp_path / "track.flac.mdm")
+    app.processEvents()
