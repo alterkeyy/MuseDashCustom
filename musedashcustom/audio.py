@@ -105,24 +105,27 @@ def decode(source, folder):
         5,
         music,
     )
-    raw = ffmpeg("-i", music, "-ac", 1, "-ar", RATE, "-f", "f32le", "pipe:1")
+    return samples_for(music)
+
+
+def samples_for(music):
+    raw = ffmpeg(
+        "-t",
+        MAX_SECONDS + 1,
+        "-i",
+        music,
+        "-ac",
+        1,
+        "-ar",
+        RATE,
+        "-f",
+        "f32le",
+        "pipe:1",
+    )
     samples = np.frombuffer(raw, dtype="<f4")
     duration = len(samples) / RATE
     if not 3 <= duration <= MAX_SECONDS:
         raise ValueError("支持 3 秒至 20 分钟的歌曲")
-    ffmpeg(
-        "-i",
-        music,
-        "-ss",
-        max(0, min(duration * 0.33, duration - 20)),
-        "-t",
-        20,
-        "-c:a",
-        "libvorbis",
-        "-q:a",
-        4,
-        folder / "demo.ogg",
-    )
     return samples
 
 
@@ -177,4 +180,55 @@ def analyze(samples):
         (float((i * HOP + 170) / RATE), float(strength[i]), 11 if ratio > split else 12)
         for i, ratio in zip(peaks, balance)
     ]
-    return bpm, events
+    return float(bpm), events
+
+
+def render_song(folder, output, settings, duration):
+    length = settings.check(duration)
+    original = folder / "music.ogg"
+    music = original
+    if settings.start or settings.end or settings.gain or settings.fade:
+        music = output / "music.ogg"
+        filters = [f"volume={settings.gain}dB"]
+        if settings.fade:
+            filters.extend(
+                [
+                    f"afade=t=in:d={settings.fade}",
+                    f"afade=t=out:st={length - settings.fade}:d={settings.fade}",
+                ]
+            )
+        ffmpeg(
+            "-ss",
+            settings.start,
+            "-i",
+            original,
+            "-t",
+            length,
+            "-af",
+            ",".join(filters),
+            "-c:a",
+            "libvorbis",
+            "-q:a",
+            5,
+            music,
+        )
+    preview = (
+        settings.preview
+        if settings.preview >= 0
+        else max(0, min(length * 0.33, length - settings.length))
+    )
+    demo = output / "demo.ogg"
+    ffmpeg(
+        "-i",
+        music,
+        "-ss",
+        preview,
+        "-t",
+        settings.length,
+        "-c:a",
+        "libvorbis",
+        "-q:a",
+        4,
+        demo,
+    )
+    return music, demo

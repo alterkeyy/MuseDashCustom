@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 from .album import Project, validate
+from .session import Settings
 
 
 def main(argv=None):
@@ -15,6 +16,20 @@ def main(argv=None):
         p = modes.add_parser(mode)
         p.add_argument("source", type=Path)
         p.add_argument("-o", "--output", type=Path, help="输出目录")
+        p.add_argument("--designer", default="MuseDashCustom")
+        p.add_argument("--romanized", default="")
+        p.add_argument("--keywords", default="")
+        p.add_argument("--stars", nargs=3, type=int, default=[3, 6, 9])
+        p.add_argument(
+            "--style",
+            choices=["balanced", "alternate", "mirror", "bass", "treble"],
+            default="balanced",
+        )
+        p.add_argument("--density", type=int, default=100)
+        for key, default in dict(
+            start=0, end=0, preview=-1, length=20, gain=0, fade=0
+        ).items():
+            p.add_argument("--" + key, type=float, default=default)
         p.add_argument("--author", default="")
         if mode == "generate":
             p.add_argument("--title", default="")
@@ -64,18 +79,38 @@ def main(argv=None):
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 project = Project(source, tmp, a.cover)
-                counts = project.export(
-                    target,
+                cfg = Settings(
+                    **{
+                        key: getattr(a, key)
+                        for key in (
+                            "designer",
+                            "romanized",
+                            "keywords",
+                            "stars",
+                            "style",
+                            "density",
+                            "start",
+                            "end",
+                            "preview",
+                            "length",
+                            "gain",
+                            "fade",
+                        )
+                    },
                     title=getattr(a, "title", ""),
                     author=a.author,
-                    bpm=a.bpm,
+                    bpm=a.bpm if a.bpm is not None else project.bpm,
                     scene=a.scene,
                     offset=a.offset,
                     special=a.special,
-                    overwrite=a.force,
                     levels=(1, 2, 3) if a.difficulty == "all" else [int(a.difficulty)],
                 )
-                print(target, "BPM", a.bpm or project.bpm, "事件数", counts)
+                if project.saved is not None:
+                    cfg = project.settings
+                counts = project.export(
+                    target, settings=cfg, charts=project.saved, overwrite=a.force
+                )
+                print(target, "BPM", cfg.bpm, "事件数", counts)
         except Exception as e:
             print(source, e, file=sys.stderr)
             failed = True

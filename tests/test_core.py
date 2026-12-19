@@ -55,9 +55,10 @@ def test_export(project, tmp_path):
         assert "#BPM 5" not in chart
         assert "#00115:10" in chart
         for name in ("music", "demo"):
+            (tmp_path / (name + ".ogg")).write_bytes(z.read(name + ".ogg"))
             raw = ffmpeg(
                 "-i",
-                project.folder / (name + ".ogg"),
+                tmp_path / (name + ".ogg"),
                 "-ac",
                 1,
                 "-ar",
@@ -174,3 +175,89 @@ def test_same_stem_batch(source, tmp_path):
     assert main(["batch", str(tmp_path), "--force"]) == 0
     for ext in ("mp3", "ogg"):
         assert len(validate(tmp_path / f"mix.{ext}.mdm")) == 3
+
+
+def test_session_and_trim(project, tmp_path):
+    from musedashcustom.session import Settings, save_session
+
+    cfg = Settings(
+        title="晨光",
+        author="音轨",
+        designer="Alice",
+        romanized="Chenguang",
+        keywords="a，b",
+        levels=[1, 3],
+        stars=[2, 5, 8],
+        start=2,
+        end=13,
+        preview=2,
+        length=4,
+        gain=-3,
+        fade=0.5,
+        style="alternate",
+    )
+    charts = {
+        i: arrange(project.events, project.duration, i, style=cfg.style) for i in LEVELS
+    }
+    charts[1].pop()
+    saved = tmp_path / "copy.mdc"
+    save_session(saved, project, cfg, charts)
+    work = tmp_path / "new"
+    work.mkdir()
+    p = Project(saved, work)
+    assert p.saved == charts and p.settings == cfg
+    path = tmp_path / "out.mdm"
+    assert list(p.export(path, charts=p.saved, settings=p.settings)) == [1, 3]
+    with zipfile.ZipFile(path) as z:
+        info = json.loads(z.read("info.json"))
+        assert info["searchTags"] == ["a", "b"] and info["difficulty3"] == "8"
+        chart = z.read("map3.bms").decode()
+        assert "#LEVELDESIGN Alice" in chart
+        timings = []
+        for line in chart.splitlines():
+            if line[1:4].isdigit() and line[4:6] in ("11", "12"):
+                timings += [
+                    (int(line[1:4]) - 1 + j / 192) * 2
+                    for j in range(192)
+                    if line[7 + 2 * j : 9 + 2 * j] != "00"
+                ]
+        assert sorted(timings) == pytest.approx(
+            [t - 2 for t, _, _ in charts[3] if 2 <= t < 13], abs=0.006
+        )
+        for name, seconds in [("music.ogg", 11), ("demo.ogg", 4)]:
+            file = tmp_path / name
+            file.write_bytes(z.read(name))
+            raw = ffmpeg("-i", file, "-ac", 1, "-ar", RATE, "-f", "f32le", "pipe:1")
+            assert len(raw) / 4 / RATE == pytest.approx(seconds, abs=0.05)
+
+
+def test_clip_holds():
+    from musedashcustom.chart import clipped
+
+    notes = [(1, 11, "0F"), (2, 11, "0F"), (3, 11, "01"), (4, 12, "0F"), (5, 12, "0F")]
+    assert clipped(notes, 1.5, 4.5) == [(1.5, 11, "01")]
+    assert clipped(notes, 1, 6) == [(t - 1, lane, c) for t, lane, c in notes]
+
+
+def test_styles():
+    events = [(i * 0.2, i + 1, 12) for i in range(50)]
+    dense = arrange(events, 11, 2, density=175, style="alternate")
+    assert len(dense) > len(arrange(events, 11, 2, density=50))
+    assert all(n[1] == 12 - i % 2 for i, n in enumerate(dense))
+    assert all(n[1] == 11 for n in arrange(events, 11, 2, style="mirror"))
+
+
+def test_invalid_settings():
+    from musedashcustom.session import Settings
+
+    for kw in [
+        dict(start=21),
+        dict(fade=9),
+        dict(levels=[]),
+        dict(density=20),
+        dict(bpm=float("nan")),
+        dict(preview=15),
+        dict(stars=(1, 2, 50)),
+    ]:
+        with pytest.raises(ValueError):
+            Settings(**kw).check(12)

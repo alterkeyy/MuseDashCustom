@@ -1,0 +1,447 @@
+"""Studio layout and read/write bindings for per-song settings."""
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QScrollArea,
+    QSlider,
+    QSpinBox,
+    QStackedLayout,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .chart import LEVELS
+from .session import Settings
+
+THEME = """
+QWidget { background:#0e101b; color:#eff0fa; font-size:14px; }
+QLabel,QCheckBox {background:transparent}
+QWidget#panel,QWidget#panel QWidget {background:#181b2b}
+QWidget#panel QLabel,QWidget#panel QCheckBox {background:transparent}
+QWidget#panel {border-radius:16px}
+QLineEdit,QComboBox,QSpinBox,QDoubleSpinBox,QPushButton,QWidget#panel QLineEdit,QWidget#panel QSpinBox,QWidget#panel QDoubleSpinBox,QWidget#panel QComboBox,QWidget#panel QPushButton {
+ background:#262b41;selection-background-color:#6353bb;border:1px solid #353b54;border-radius:8px;padding:7px 10px}
+QLineEdit:focus,QComboBox:focus,QSpinBox:focus,QDoubleSpinBox:focus{border-color:#9684ff}
+QPushButton:hover,QWidget#panel QPushButton:hover{background:#383f5f}
+QPushButton:pressed{background:#525e85}
+QPushButton#primary,QWidget#panel QPushButton#primary{background:#b9a7ff;color:#171431;border:0;font-weight:700;padding:10px 18px}
+QPushButton#primary:hover{background:#d2c6ff}
+QPushButton#mint{color:#0c2928;background:#65e8ce;font-weight:700;border:none;padding:9px 17px}
+QLabel#logo{font-size:21px;font-weight:800}
+QLabel#muted{color:#9da7c4;font-size:13px}
+QLabel#accent{color:#75e9d0;font-size:12px;font-weight:700}
+QTabWidget::pane{border:0}
+QTabBar::tab{color:#a8acc4;padding:10px 12px;background:#181b2b;border-bottom:2px solid #2a3047}
+QTabBar::tab:selected{color:#c5b7ff;border-color:#b9a7ff}
+QSlider::groove:horizontal{height:5px;background:#333953;border-radius:2px}
+QSlider::sub-page:horizontal{background:#a994ff;border-radius:2px}
+QSlider::handle:horizontal{width:14px;margin:-5px 0;border-radius:7px;background:#eae6ff}
+QScrollArea{border:none}
+QScrollBar:vertical{width:7px;background:#181b2b}
+QScrollBar::handle:vertical{background:#464d6b;border-radius:3px}
+QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
+QCheckBox::indicator{width:15px;height:15px;border:1px solid #68708e;border-radius:5px}
+QCheckBox::indicator:checked{background:#72e6cb;border:1px solid #72e6cb}
+"""
+
+
+def label(text, kind="muted"):
+    w = QLabel(text)
+    w.setObjectName(kind)
+    return w
+
+
+def action(text, slot, kind="", key=None):
+    b = QPushButton(text)
+    b.setObjectName(kind)
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
+    b.clicked.connect(slot)
+    if key:
+        b.setShortcut(key)
+        b.setToolTip(key)
+    return b
+
+
+def line(layout, *items):
+    row = QHBoxLayout()
+    row.setSpacing(9)
+    for w in items:
+        if w is None:
+            row.addStretch()
+        else:
+            row.addWidget(label(w) if isinstance(w, str) else w)
+    layout.addLayout(row)
+    return row
+
+
+def box(lo, hi, val, suffix="", floating=False):
+    w = QDoubleSpinBox() if floating else QSpinBox()
+    w.setRange(lo, hi)
+    w.setValue(val)
+    w.setSuffix(suffix)
+    w.setKeyboardTracking(False)
+    if floating:
+        w.setSingleStep(0.1)
+    return w
+
+
+def choices(names):
+    w = QComboBox()
+    w.addItems(names)
+    return w
+
+
+class Record(QWidget):
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        bg = QLinearGradient(0, h, w, 0)
+        bg.setColorAt(0, QColor("#1b1b38"))
+        bg.setColorAt(0.56, QColor("#483780"))
+        bg.setColorAt(1, QColor("#a474bd"))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(bg)
+        p.drawRoundedRect(QRectF(self.rect()), 24, 24)
+        p.setClipRect(self.rect().adjusted(1, 20, -1, -20))
+        scale = min(w * 0.235, h * 0.42)
+        p.translate(w * 0.755, h * 0.5)
+        p.scale(scale / 200, scale / 200)
+        for r, c in [
+            (210, "#7563b1"),
+            (202, "#181529"),
+            (188, "#24213c"),
+            (165, "#161329"),
+            (100, "#1e1833"),
+            (78, "#77e7cf"),
+            (62, "#5ecdbd"),
+            (17, "#161329"),
+        ]:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(c))
+            p.drawEllipse(-r, -r, 2 * r, 2 * r)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for i in range(85, 201, 7):
+            p.setPen(QPen(QColor("#544e74"), 1))
+            p.drawEllipse(-i, -i, 2 * i, 2 * i)
+        p.rotate(-25)
+        for i in range(-24, 25):
+            height = (9 + ((i * 13) % 31)) * (1.7 if abs(i) > 8 else 0.22)
+            p.setPen(
+                QPen(
+                    QColor("#ffbd99"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap
+                )
+            )
+            p.drawLine(i * 10, -int(height), i * 10, int(height))
+        p.end()
+
+
+class Overview(QWidget):
+    def __init__(self, editor):
+        super().__init__()
+        self.e = editor
+        self.setFixedHeight(68)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        e = self.e
+        if not e.project:
+            return
+        w = self.width()
+        wave = e.project.wave
+        duration = e.project.duration
+        progress = e.seek.value() / 1000 / duration
+        for x in range(0, w, 3):
+            amp = round(28 * float(wave[int(x / w * len(wave))]) ** 0.6)
+            t = x / w * duration
+            color = (
+                "#484b61"
+                if t < e.start.value() or t > (e.end.value() or duration)
+                else "#6de9cc"
+                if x / w < progress
+                else "#a192ed"
+            )
+            p.setPen(QPen(QColor(color), 2))
+            p.drawLine(x, 33 - amp, x, 35 + amp)
+        p.setPen(QColor("white"))
+        p.drawLine(round(w * progress), 1, round(w * progress), 67)
+        p.end()
+
+    def mousePressEvent(self, event):
+        self.e.seek.setValue(
+            round(event.position().x() / self.width() * self.e.seek.maximum())
+        )
+
+    mouseMoveEvent = mousePressEvent
+
+
+STYLES = ("balanced", "alternate", "mirror", "bass", "treble")
+
+
+def build(e, track):
+    e.setStyleSheet(THEME)
+    e.resize(1200, 790)
+    root = QVBoxLayout(e)
+    root.setContentsMargins(24, 16, 24, 15)
+    root.setSpacing(16)
+    e.open = action("打开歌曲 / 工程", e.choose, "primary", "Ctrl+O")
+    e.batch_button = action("批量制谱", e.batch)
+    e.save_file = action("保存工程", e.save_project, "", "Ctrl+S")
+    e.save_file.setEnabled(False)
+    line(
+        root,
+        label("◉  MuseDashCustom", "logo"),
+        label("   STUDIO   /   02", "accent"),
+        None,
+        e.batch_button,
+        e.save_file,
+        e.open,
+    )
+    e.pages = QStackedLayout()
+    root.addLayout(e.pages, 1)
+    welcome = Record()
+    intro = QVBoxLayout(welcome)
+    intro.setContentsMargins(58, 35, 20, 35)
+    intro.addStretch()
+    intro.addWidget(label("M U S I C    /    C H A R T    S T U D I O", "accent"))
+    hero = QLabel("把喜欢的歌\n做成双轨谱面")
+    hero.setStyleSheet(
+        "font-size:40px;font-weight:800;color:#fff;background:transparent;padding:14px 0"
+    )
+    intro.addWidget(hero)
+    desc = QLabel(
+        "拖入音频、视频或 .mdc 工程\n在本机分析节拍，编辑并导出 CustomAlbums 谱包。"
+    )
+    desc.setStyleSheet("color:#dbd6f6;font-size:15px;background:transparent")
+    intro.addWidget(desc)
+    intro.addSpacing(25)
+    e.new_button = action("＋   选择本地文件", e.choose, "mint")
+    e.try_button = action("体验示例曲", e.try_demo)
+    line(intro, e.new_button, e.try_button, None)
+    intro.addStretch()
+    e.pages.addWidget(welcome)
+    e.body = QWidget()
+    e.pages.addWidget(e.body)
+    columns = QHBoxLayout(e.body)
+    columns.setContentsMargins(0, 0, 0, 0)
+    columns.setSpacing(20)
+    left = QWidget()
+    left.setObjectName("panel")
+    left.setFixedWidth(334)
+    columns.addWidget(left)
+    side = QVBoxLayout(left)
+    side.setContentsMargins(16, 15, 16, 16)
+    side.setSpacing(12)
+    e.cover = QLabel()
+    e.cover.setFixedSize(88, 88)
+    head = QHBoxLayout()
+    head.addWidget(e.cover)
+    data = QVBoxLayout()
+    data.addWidget(label("AUDIO   /   44.1 kHz", "accent"))
+    e.duration_label = label("")
+    data.addWidget(e.duration_label)
+    data.addWidget(action("更换封面", e.pick_cover))
+    head.addLayout(data, 1)
+    side.addLayout(head)
+    tabs = QTabWidget()
+    side.addWidget(tabs)
+
+    def page(name):
+        panel = QWidget()
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(panel)
+        tabs.addTab(scroll, name)
+        form = QFormLayout(panel)
+        form.setContentsMargins(1, 16, 9, 8)
+        form.setSpacing(10)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        return form
+
+    song = page("歌曲")
+    for key, name, hint in [
+        ("title", "曲名", "文件名"),
+        ("author", "作者", "Unknown"),
+        ("designer", "谱师", "MuseDashCustom"),
+        ("romanized", "罗马音", "可选"),
+        ("keywords", "标签", "逗号分隔"),
+    ]:
+        field = QLineEdit()
+        field.setPlaceholderText(hint)
+        field.setMaxLength(150)
+        setattr(e, key, field)
+        song.addRow(name, field)
+        field.textEdited.connect(e.mark)
+    e.scene = choices([f"scene_0{i}" for i in range(1, 6)])
+    song.addRow("场景", e.scene)
+    e.scene.activated.connect(e.mark)
+    e.bpm = box(40, 300, 120, "", True)
+    e.bpm.valueChanged.connect(e.mark)
+    song.addRow("BPM", e.bpm)
+    e.offset = box(-5000, 5000, 0, " ms")
+    e.offset.valueChanged.connect(e.shift)
+    song.addRow("全局偏移", e.offset)
+    audio = page("音频")
+    for key, name, lo, hi, val, unit, zero in [
+        ("start", "裁剪起点", 0, 1200, 0, " s", "歌曲开头"),
+        ("end", "裁剪终点", 0, 1200, 0, " s", "歌曲结尾"),
+        ("gain", "增益", -24, 12, 0, " dB", ""),
+        ("fade", "淡入淡出", 0, 10, 0, " s", "关闭"),
+        ("preview", "试听起点", -1, 1200, -1, " s", "自动"),
+        ("length", "试听长度", 1, 60, 20, " s", ""),
+    ]:
+        field = box(lo, hi, val, unit, True)
+        if zero:
+            field.setSpecialValueText(zero)
+        setattr(e, key, field)
+        audio.addRow(name, field)
+        field.valueChanged.connect(e.mark)
+    audio.addRow(label("试听起点相对于裁剪后的音频。"))
+    audio.addRow(action("试听选曲片段", e.listen_demo))
+    chart = page("制谱")
+    e.style_box = choices(["均衡分轨", "上下交替", "镜像分轨", "偏重低频", "偏重高频"])
+    e.density = box(40, 180, 100, " %")
+    chart.addRow("分轨风格", e.style_box)
+    chart.addRow("音符密度", e.density)
+    e.special = QCheckBox("长按与齿轮（实验）")
+    chart.addRow(e.special)
+    e.special.clicked.connect(e.reset)
+    chart.addRow(action("应用风格并重新生成", e.reset))
+    chart.addRow(label("导出难度与星级"))
+    e.level_checks = []
+    e.stars = []
+    for name, stars, _ in LEVELS.values():
+        flag = QCheckBox(name)
+        flag.setChecked(True)
+        star = box(1, 12, stars, " ★")
+        chart.addRow(flag, star)
+        e.level_checks.append(flag)
+        e.stars.append(star)
+        flag.clicked.connect(e.mark)
+        star.valueChanged.connect(e.mark)
+    e.style_box.activated.connect(e.mark)
+    e.density.valueChanged.connect(e.mark)
+    right = QVBoxLayout()
+    columns.addLayout(right, 1)
+    right.setSpacing(13)
+    e.level = choices([v[0] for v in LEVELS.values()])
+    e.count = label("", "accent")
+    e.zoom = choices(["3 秒", "6 秒", "12 秒"])
+    e.zoom.setCurrentIndex(1)
+    e.tool = choices(["单击", "重击", "长按 0.5 s", "齿轮"])
+    e.track = track(e)
+    e.level.currentIndexChanged.connect(e.refresh)
+    e.zoom.currentIndexChanged.connect(e.track.update)
+    line(right, label("双轨编辑", "logo"), e.level, e.count, None, "视窗", e.zoom)
+    e.overview = Overview(e)
+    right.addWidget(e.overview)
+    e.start.valueChanged.connect(e.overview.update)
+    e.end.valueChanged.connect(e.overview.update)
+    e.seek = QSlider(Qt.Orientation.Horizontal)
+    right.addWidget(e.track, 1)
+    line(
+        right,
+        "笔刷",
+        e.tool,
+        action("撤销", e.undo, "", "Ctrl+Z"),
+        action("重做", e.redo, "", "Ctrl+Shift+Z"),
+        None,
+        "左键添加 · 右键删除",
+    )
+    right.addWidget(e.seek)
+    e.seek.valueChanged.connect(e.scrub)
+    e.seek.valueChanged.connect(e.overview.update)
+    e.play = action("▶  播放", e.toggle, "mint", "Space")
+    e.clock = label("0.00 s", "accent")
+    e.rate = choices(["0.5×", "0.75×", "1.0×", "1.25×", "1.5×"])
+    e.rate.setCurrentIndex(2)
+    e.volume = QSlider(Qt.Orientation.Horizontal)
+    e.volume.setValue(75)
+    e.volume.setRange(0, 100)
+    e.volume.setFixedWidth(80)
+    e.volume.valueChanged.connect(e.playback_options)
+    e.rate.currentIndexChanged.connect(e.playback_options)
+    e.hit = QCheckBox("打击音")
+    e.loop = QCheckBox("循环")
+    line(right, e.play, e.clock, e.rate, e.hit, e.loop, None, "音量", e.volume)
+    e.destination = choices(["另存为…"])
+    from .steam import locations
+
+    e.destination.addItems(list(map(str, locations())))
+    e.destination.setSizeAdjustPolicy(
+        QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+    )
+    e.destination.setMinimumContentsLength(10)
+    e.save = action("导出 .mdm   ↗", e.export, "primary", "Ctrl+E")
+    line(right, "输出", e.destination, e.save).setStretch(1, 1)
+    e.status = label("就绪   ·   支持 MP3、FLAC、WAV、OGG、MP4、MKV 等本地媒体")
+    e.status.setWordWrap(True)
+    e.status.setMaximumHeight(42)
+    root.addWidget(e.status)
+    e.body.setEnabled(False)
+
+
+def current(e):
+    return Settings(
+        **{
+            key: getattr(e, key).text()
+            for key in ("title", "author", "designer", "romanized", "keywords")
+        },
+        **{
+            key: getattr(e, key).value()
+            for key in (
+                "bpm",
+                "offset",
+                "density",
+                "start",
+                "end",
+                "gain",
+                "fade",
+                "preview",
+                "length",
+            )
+        },
+        style=STYLES[e.style_box.currentIndex()],
+        special=e.special.isChecked(),
+        scene=e.scene.currentText(),
+        stars=tuple(s.value() for s in e.stars),
+        levels=tuple(i + 1 for i, w in enumerate(e.level_checks) if w.isChecked()),
+    )
+
+
+def restore(e, cfg):
+    for key in ("title", "author", "designer", "romanized", "keywords"):
+        getattr(e, key).setText(getattr(cfg, key))
+    e.offset.blockSignals(True)
+    for key in (
+        "bpm",
+        "offset",
+        "density",
+        "start",
+        "end",
+        "gain",
+        "fade",
+        "preview",
+        "length",
+    ):
+        getattr(e, key).setValue(getattr(cfg, key))
+    e.offset.blockSignals(False)
+    e.last_offset = cfg.offset
+    e.scene.setCurrentText(cfg.scene)
+    e.special.setChecked(cfg.special)
+    e.style_box.setCurrentIndex(STYLES.index(cfg.style))
+    for i, star in enumerate(e.stars):
+        star.setValue(cfg.stars[i])
+        e.level_checks[i].setChecked(i + 1 in cfg.levels)
+    e.duration_label.setText(f"{e.project.duration:.2f} 秒   ·   OGG")

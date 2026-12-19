@@ -11,8 +11,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
-from .audio import RATE, analyze, decode, tags
-from .chart import LEVELS, SLOTS, arrange, bms
+from .audio import RATE, analyze, decode, render_song, samples_for, tags
+from .chart import LEVELS, SLOTS, arrange, bms, clipped
+from .session import Settings, read_session
 
 
 def clean(value):
@@ -119,13 +120,35 @@ class Project:
     def __init__(self, source, folder, cover=None):
         self.source = Path(source)
         self.folder = Path(folder)
-        samples = decode(source, self.folder)
-        metadata = tags(self.source.resolve())
-        self.title = clean(metadata.get("title", "")) or clean(self.source.stem)
-        self.author = clean(metadata.get("artist", ""))
-        self.duration = len(samples) / RATE
-        self.bpm, self.events = analyze(samples)
-        artwork(self.folder, samples, cover)
+        self.saved = None
+        if self.source.suffix.lower() == ".mdc":
+            settings, self.saved, self.events = read_session(self.source, self.folder)
+            samples = samples_for(self.folder / "music.ogg")
+            self.duration = len(samples) / RATE
+            settings.check(self.duration)
+            self.settings = settings
+            self.title, self.author, self.bpm = (
+                settings.title,
+                settings.author,
+                settings.bpm,
+            )
+            with Image.open(self.folder / "cover.png") as image:
+                if image.size != (512, 512):
+                    raise ValueError("工程封面尺寸错误")
+                image.verify()
+        else:
+            samples = decode(source, self.folder)
+            metadata = tags(self.source.resolve())
+            self.title = clean(metadata.get("title", "")) or clean(self.source.stem)
+            self.author = clean(metadata.get("artist", ""))
+            self.duration = len(samples) / RATE
+            self.bpm, self.events = analyze(samples)
+            artwork(self.folder, samples, cover)
+            self.settings = Settings(title=self.title, author=self.author, bpm=self.bpm)
+        step = max(1, len(samples) // 1800)
+        self.wave = np.max(
+            np.abs(samples[: len(samples) // step * step].reshape(-1, step)), axis=1
+        )
 
     def export(
         self,
@@ -140,34 +163,58 @@ class Project:
         levels=(1, 2, 3),
         overwrite=False,
         charts=None,
+        settings=None,
     ):
         target = Path(target)
         if target.suffix.lower() != ".mdm" or target.resolve() == self.source.resolve():
             raise ValueError("输出须为独立 .mdm 文件")
         if target.exists() and not overwrite:
             raise FileExistsError(f"文件已存在 {target}")
-        info = dict(
-            name=clean(title) or self.title,
-            author=clean(author) or self.author or "Unknown",
-            levelDesigner="MuseDashCustom",
+        cfg = settings or Settings(
+            title=title,
+            author=author,
             scene=scene,
-            bpm=str(self.bpm if bpm is None else bpm),
+            bpm=self.bpm if bpm is None else bpm,
+            levels=levels,
+            special=special,
+            offset=offset,
+        )
+        cfg.check(self.duration)
+        info = dict(
+            name=clean(cfg.title) or self.title,
+            author=clean(cfg.author) or self.author or "Unknown",
+            levelDesigner=clean(cfg.designer) or "MuseDashCustom",
+            name_romanized=clean(cfg.romanized),
+            searchTags=[
+                clean(k) for k in cfg.keywords.replace("，", ",").split(",") if clean(k)
+            ],
+            scene=cfg.scene,
+            bpm=str(cfg.bpm),
         )
         target.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
             archive = Path(tmp) / "album.mdm"
             with zipfile.ZipFile(archive, "w") as z:
-                for name in ("music.ogg", "demo.ogg", "cover.png"):
-                    z.write(self.folder / name, name)
-                for level in levels:
-                    info[f"difficulty{level}"] = str(LEVELS[level][1])
+                music, demo = render_song(self.folder, Path(tmp), cfg, self.duration)
+                z.write(music, "music.ogg")
+                z.write(demo, "demo.ogg")
+                z.write(self.folder / "cover.png", "cover.png")
+                for level in cfg.levels:
+                    info[f"difficulty{level}"] = str(cfg.stars[level - 1])
                     notes = (
                         charts[level]
-                        if charts
-                        else arrange(self.events, self.duration, level, offset, special)
+                        if charts is not None
+                        else arrange(
+                            self.events,
+                            self.duration,
+                            level,
+                            cfg.offset,
+                            cfg.special,
+                            cfg.density,
+                            cfg.style,
+                        )
                     )
-                    if any(t < 0 or t >= self.duration for t, _, _ in notes):
-                        raise ValueError("音符超出歌曲范围")
+                    notes = clipped(notes, cfg.start, cfg.end or self.duration)
                     z.writestr(
                         f"map{level}.bms", bms(info, notes, level), zipfile.ZIP_DEFLATED
                     )

@@ -9,11 +9,18 @@ SLOTS = 192
 LEVELS = {1: ("简单", 3, 0.39), 2: ("困难", 6, 0.235), 3: ("大师", 9, 0.135)}
 
 
-def arrange(events, duration, level, offset=0, special=False):
-    gap = LEVELS[level][2]
-    threshold = np.percentile([e[1] for e in events], {1: 65, 2: 35, 3: 0}[level])
+def arrange(
+    events, duration, level, offset=0, special=False, density=100, style="balanced"
+):
+    gap = max(0.10, LEVELS[level][2] * 100 / density)
+    threshold = np.percentile(
+        [e[1] for e in events],
+        np.clip({1: 65, 2: 35, 3: 0}[level] + (100 - density) * 0.55, 0, 92),
+    )
     selected = []
     for t, power, lane in events:
+        if style == "bass" and lane == 11 or style == "treble" and lane == 12:
+            power *= 0.5
         t += offset / 1000
         if power < threshold or t < 0 or t >= duration - 0.08:
             continue
@@ -24,6 +31,10 @@ def arrange(events, duration, level, offset=0, special=False):
             selected.append((t, power, lane))
     notes = []
     for i, (t, power, lane) in enumerate(selected):
+        if style == "alternate":
+            lane = 12 - i % 2
+        elif style == "mirror":
+            lane = 23 - lane
         space = (selected[i + 1][0] if i + 1 < len(selected) else duration) - t
         kind = "04" if power > threshold * 2 else "01"
         if special and level > 1 and i and space >= 0.85 and i % 4 == 0:
@@ -52,7 +63,7 @@ def bms(info, notes, level):
         "#GENRE " + info["scene"],
         "#TITLE " + info["name"],
         "#ARTIST " + info["author"],
-        "#LEVELDESIGN MuseDashCustom",
+        "#LEVELDESIGN " + info.get("levelDesigner", "MuseDashCustom"),
         "#BPM " + info["bpm"],
         "#PLAYLEVEL " + info[f"difficulty{level}"],
         "#00115:10",
@@ -70,3 +81,24 @@ def bms(info, notes, level):
         f"#{bar:03}{lane}:{''.join(row)}" for (bar, lane), row in sorted(rows.items())
     )
     return "\n".join(lines) + "\n"
+
+
+def clipped(notes, start, end):
+    """Drop whole holds crossing a trim boundary; keep both endpoints together."""
+    output = []
+    held = None
+    for t, lane, kind in notes:
+        if kind == "0F":
+            if held is None:
+                held = (t, lane)
+                continue
+            if held[0] >= start and t < end:
+                output.extend(
+                    [(held[0] - start, held[1], kind), (t - start, lane, kind)]
+                )
+            held = None
+        elif start <= t < end:
+            output.append((t - start, lane, kind))
+    if held:
+        raise ValueError("未闭合长按")
+    return output

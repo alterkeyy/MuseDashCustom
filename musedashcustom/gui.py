@@ -2,31 +2,27 @@
 
 import sys
 import tempfile
+import wave
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import Qt, QThread, QUrl
 from PySide6.QtGui import QColor, QPainter, QPixmap
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QSoundEffect
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
-    QComboBox,
-    QDoubleSpinBox,
     QFileDialog,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
     QMessageBox,
-    QPushButton,
-    QSlider,
-    QSpinBox,
-    QVBoxLayout,
     QWidget,
 )
 
 from .album import Project, artwork
+from .audio import render_song
+from .batch import BatchDialog
 from .chart import LEVELS, arrange
-from .steam import locations
+from .demo import synthesize
+from .session import save_session
+from .studio import STYLES, build, current, restore
 
 
 class Loader(QThread):
@@ -44,40 +40,31 @@ class Loader(QThread):
             self.error = str(e)
 
 
-def row(layout, *items):
-    line = QHBoxLayout()
-    for item in items:
-        line.addWidget(QLabel(item) if isinstance(item, str) else item)
-    layout.addLayout(line)
-
-
-def button(label, slot):
-    b = QPushButton(label)
-    b.clicked.connect(slot)
-    return b
-
-
 class Track(QWidget):
     def __init__(self, editor):
         super().__init__()
         self.editor = editor
         self.setMinimumHeight(172)
 
+    @property
+    def span(self):
+        return (3, 6, 12)[self.editor.zoom.currentIndex()]
+
     def time(self, x):
-        return self.editor.seek.value() / 1000 + (x / self.width() - 0.25) * 6
+        return self.editor.seek.value() / 1000 + (x / self.width() - 0.25) * self.span
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), QColor("#101425"))
         start = self.time(0)
-        w = self.width() / 6
+        w = self.width() / self.span
 
         def pos(t):
             return round((t - start) * w)
 
         p.setPen(QColor("#343b55"))
-        for i in range(int(start) - 1, int(start) + 8):
+        for i in range(int(start) - 1, int(start) + self.span + 2):
             x = pos(i)
             p.drawLine(x, 28, x, self.height())
             if i >= 0:
@@ -99,7 +86,7 @@ class Track(QWidget):
                             pos(held), y - 4, pos(t) - pos(held), 8, QColor(color)
                         )
                         held = None
-                if not start <= t <= start + 6:
+                if not start <= t <= start + self.span:
                     continue
                 r = 10 if kind == "04" else 7
                 p.setBrush(QColor(color))
@@ -129,98 +116,94 @@ class Editor(QWidget):
         self.dirty = False
         self.player = None
         self.last_offset = 0
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(25, 22, 25, 22)
-        layout.setSpacing(14)
-        heading = QLabel("MuseDashCustom")
-        heading.setStyleSheet("font-size:26px;font-weight:bold;color:#68ebcf")
-        self.open = button("选择音频或视频", self.choose)
-        row(layout, heading, "本地制谱   /   CustomAlbums", self.open)
-        self.body = QWidget()
-        layout.addWidget(self.body)
-        fields = QVBoxLayout(self.body)
-        fields.setContentsMargins(0, 0, 0, 0)
-        fields.setSpacing(14)
-        self.cover = QLabel()
-        self.cover.setFixedSize(68, 68)
-        self.title = QLineEdit()
-        self.author = QLineEdit()
-        self.author.setPlaceholderText("Unknown")
-        self.scene = QComboBox()
-        self.scene.addItems([f"scene_0{i}" for i in range(1, 6)])
-        row(
-            fields,
-            self.cover,
-            button("换封面", self.pick_cover),
-            "曲名",
-            self.title,
-            "作者",
-            self.author,
-            self.scene,
-        )
-        self.level = QComboBox()
-        self.level.addItems([f"{v[0]}  ★{v[1]}" for v in LEVELS.values()])
-        self.bpm = QDoubleSpinBox()
-        self.bpm.setRange(40, 300)
-        self.offset = QSpinBox()
-        self.offset.setRange(-5000, 5000)
-        self.offset.setSuffix(" ms")
-        self.special = QCheckBox("实验性长按与齿轮")
-        self.seek = QSlider(Qt.Orientation.Horizontal)
-        self.track = Track(self)
-        self.level.currentIndexChanged.connect(self.refresh)
-        self.offset.valueChanged.connect(self.shift)
-        self.special.clicked.connect(self.reset)
-        row(
-            fields,
-            "预览",
-            self.level,
-            "BPM",
-            self.bpm,
-            "音符偏移",
-            self.offset,
-            self.special,
-        )
-        fields.addWidget(self.track, 1)
-        self.clock = QLabel("0.00 s")
-        self.play = button("播放 / 暂停", self.toggle)
-        self.play.setShortcut("Space")
-        row(fields, self.play, self.seek, self.clock)
-        self.seek.valueChanged.connect(self.scrub)
-        self.count = QLabel()
-        row(
-            fields,
-            "左键添加 · 右键删除 · 白线为当前时间",
-            self.count,
-            button("撤销", self.undo),
-            button("重新生成", self.reset),
-        )
-        self.destination = QComboBox()
-        self.destination.addItem("另存为…")
-        self.destination.addItems(list(map(str, locations())))
-        self.save = button("导出三档 .mdm", self.export)
-        self.save.setObjectName("save")
-        row(fields, "输出位置", self.destination, self.save)
-        self.status = QLabel("拖入一首歌开始。音频仅在本机处理。")
-        self.status.setWordWrap(True)
-        layout.addWidget(self.status)
-        self.body.setEnabled(False)
-        self.setStyleSheet("""
-        QWidget{background:#191e33;color:#edf0ff;font-size:14px}
-        QLineEdit,QComboBox,QSpinBox,QDoubleSpinBox,QPushButton{background:#2a324d;border:1px solid #404b69;border-radius:7px;padding:8px}
-        QPushButton:hover{background:#435074}
-        QPushButton#save{background:#65e7c9;color:#122336;font-weight:bold}
-        QWidget:disabled{color:#8991a8}
-        QSlider::groove:horizontal{height:5px;background:#424e6f}
-        QSlider::handle:horizontal{width:14px;margin:-5px 0;border-radius:7px;background:#63e8cd}
-        """)
-        for signal in (
-            self.title.textEdited,
-            self.author.textEdited,
-            self.scene.activated,
-            self.bpm.valueChanged,
-        ):
-            signal.connect(self.mark)
+        self.future = []
+        self.demo_tmp = None
+        self.tick = None
+        self.last_ms = 0
+        build(self, Track)
+
+    def batch(self):
+        files = QFileDialog.getOpenFileNames(self, "批量选择媒体")[0]
+        if not files:
+            return
+        folder = QFileDialog.getExistingDirectory(self, "选择输出目录")
+        if folder:
+            BatchDialog(self, files, folder, current(self)).exec()
+
+    def try_demo(self):
+        if not self.demo_tmp:
+            self.demo_tmp = tempfile.TemporaryDirectory()
+        path = Path(self.demo_tmp.name) / "Orbit.wav"
+        synthesize(path)
+        self.load(str(path))
+
+    def base(self):
+        source = self.project.source
+        if self.demo_tmp and source.parent == Path(self.demo_tmp.name):
+            return Path.home() / source.name
+        return source
+
+    def save_project(self):
+        name = QFileDialog.getSaveFileName(
+            self,
+            "保存便携工程",
+            str(self.base().with_suffix(".mdc")),
+            "MuseDashCustom (*.mdc)",
+        )[0]
+        if not name:
+            return
+        path = Path(name)
+        if path.suffix.lower() != ".mdc":
+            path = path.with_suffix(".mdc")
+            if (
+                path.exists()
+                and QMessageBox.question(self, "覆盖工程", str(path))
+                != QMessageBox.StandardButton.Yes
+            ):
+                return
+        try:
+            save_session(path, self.project, current(self), self.charts)
+            self.status.setText(f"工程已保存   ·   {path}")
+            self.dirty = False
+        except Exception as exc:
+            self.status.setText(str(exc))
+
+    def listen_demo(self):
+        if getattr(self, "demo_player", None) and self.demo_player.isPlaying():
+            self.demo_player.stop()
+            self.status.setText("试听已停止")
+            return
+        try:
+            if self.player:
+                self.player.pause()
+            if not getattr(self, "demo_player", None):
+                self.demo_player = QMediaPlayer(self)
+                self.demo_audio = QAudioOutput(self)
+                self.demo_player.setAudioOutput(self.demo_audio)
+            self.demo_player.setSource(QUrl())
+            with tempfile.TemporaryDirectory() as tmp:
+                _, demo = render_song(
+                    self.project.folder, Path(tmp), current(self), self.project.duration
+                )
+                file = self.project.folder / "listen.ogg"
+                file.write_bytes(demo.read_bytes())
+            self.demo_audio.setVolume(self.volume.value() / 100)
+            self.demo_player.setSource(QUrl.fromLocalFile(str(file)))
+            self.demo_player.play()
+            self.status.setText("正在试听导出片段，再次点击可停止")
+        except Exception as exc:
+            self.status.setText(str(exc))
+
+    def playback_options(self, *args):
+        if self.player:
+            self.player.setPlaybackRate(0.5 + self.rate.currentIndex() * 0.25)
+            self.output.setVolume(self.volume.value() / 100)
+            self.tick.setVolume(self.volume.value() / 150)
+
+    def set_busy(self, busy):
+        for widget in (self.open, self.batch_button, self.new_button, self.try_button):
+            widget.setEnabled(not busy)
+        self.save_file.setEnabled(not busy and self.project is not None)
 
     def mark(self, *args):
         self.dirty = True
@@ -249,7 +232,9 @@ class Editor(QWidget):
             return
         if self.player:
             self.player.stop()
-        self.open.setEnabled(False)
+        self.set_busy(True)
+        if getattr(self, "demo_player", None):
+            self.demo_player.setSource(QUrl())
         self.body.setEnabled(False)
         self.status.setText("正在转码并分析节拍…")
         self.worker = Loader(file)
@@ -259,7 +244,7 @@ class Editor(QWidget):
     def ready(self):
         job = self.worker
         self.worker = None
-        self.open.setEnabled(True)
+        self.set_busy(False)
         if job.error:
             self.status.setText(job.error)
             self.body.setEnabled(bool(self.project))
@@ -271,24 +256,33 @@ class Editor(QWidget):
             self.session.cleanup()
         self.session = job.tmp
         self.project = job.project
-        self.title.setText(self.project.title)
-        self.author.setText(self.project.author)
-        self.bpm.setValue(self.project.bpm)
+        restore(self, self.project.settings)
+        self.future.clear()
         self.history.clear()
-        self.offset.blockSignals(True)
-        self.offset.setValue(0)
-        self.offset.blockSignals(False)
-        self.last_offset = 0
+        self.pages.setCurrentWidget(self.body)
+        self.save_file.setEnabled(True)
+        self.last_ms = 0
         self.seek.setRange(0, int(self.project.duration * 1000))
         self.seek.setValue(0)
         self.show_cover()
         self.body.setEnabled(True)
-        self.generate()
+        if self.project.saved is None:
+            self.generate()
+        else:
+            self.charts = self.project.saved.copy()
+            self.refresh()
+            self.status.setText("已恢复工程及手动编辑")
+        self.overview.update()
         self.dirty = False
 
     def show_cover(self):
         self.cover.setPixmap(
-            QPixmap(str(self.project.folder / "cover.png")).scaled(68, 68)
+            QPixmap(str(self.project.folder / "cover.png")).scaled(
+                88,
+                88,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
         )
 
     def pick_cover(self):
@@ -311,10 +305,13 @@ class Editor(QWidget):
                 i,
                 self.offset.value(),
                 self.special.isChecked(),
+                self.density.value(),
+                STYLES[self.style_box.currentIndex()],
             )
             for i in LEVELS
         }
         self.history.clear()
+        self.future.clear()
         self.status.setText("三档已生成。正偏移延后音符，BPM 仅调整小节网格。")
         self.refresh()
 
@@ -338,6 +335,7 @@ class Editor(QWidget):
 
         self.charts = {i: moved(v) for i, v in self.charts.items()}
         self.history = [(i, moved(v)) for i, v in self.history]
+        self.future = [(i, moved(v)) for i, v in self.future]
         self.last_offset = value
         self.mark()
         self.refresh()
@@ -369,8 +367,18 @@ class Editor(QWidget):
                 return
             if sum(1 for n in notes if n[2] == "0F" and n[0] < t) % 2:
                 return
-            new.append((t, lane, "01"))
+            code = ("01", "04", "0F", "0H")[self.tool.currentIndex()]
+            if code == "0H":
+                lane = 12
+            if code == "0F":
+                if t + 0.5 >= self.project.duration or any(
+                    t < n[0] < t + 0.6 for n in notes
+                ):
+                    return
+                new.append((t + 0.5, lane, code))
+            new.append((t, lane, code))
             new.sort()
+        self.future.clear()
         self.history.append((level, notes))
         self.history = self.history[-64:]
         self.charts[level] = new
@@ -380,16 +388,46 @@ class Editor(QWidget):
     def undo(self):
         if self.history:
             level, notes = self.history.pop()
+            self.future.append((level, self.charts[level]))
+            self.charts[level] = notes
+            self.level.setCurrentIndex(level - 1)
+            self.mark()
+            self.refresh()
+
+    def redo(self):
+        if self.future:
+            level, notes = self.future.pop()
+            self.history.append((level, self.charts[level]))
             self.charts[level] = notes
             self.level.setCurrentIndex(level - 1)
             self.mark()
             self.refresh()
 
     def toggle(self):
+        if getattr(self, "demo_player", None):
+            self.demo_player.stop()
         if self.player is None:
             self.player = QMediaPlayer(self)
             self.output = QAudioOutput(self)
             self.player.setAudioOutput(self.output)
+            self.tick = QSoundEffect(self)
+            self.sound_tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+            click = Path(self.sound_tmp.name) / "hit.wav"
+            t = np.arange(1800) / 44100
+            with wave.open(str(click), "wb") as f:
+                f.setparams((1, 2, 44100, 0, "NONE", ""))
+                f.writeframes(
+                    (26000 * np.sin(2 * np.pi * 1200 * t) * np.exp(-95 * t))
+                    .astype("<i2")
+                    .tobytes()
+                )
+            self.tick.setSource(QUrl.fromLocalFile(str(click)))
+            self.playback_options()
+            self.player.playbackStateChanged.connect(
+                lambda *_: self.play.setText(
+                    "Ⅱ  暂停" if self.player.isPlaying() else "▶  播放"
+                )
+            )
             self.player.positionChanged.connect(self.position)
             self.player.errorOccurred.connect(
                 lambda *_: self.status.setText(self.player.errorString())
@@ -400,12 +438,23 @@ class Editor(QWidget):
                 QUrl.fromLocalFile(str(self.project.folder / "music.ogg"))
             )
             self.player.setPosition(start)
+        self.player.setLoops(-1 if self.loop.isChecked() else 1)
         if self.player.isPlaying():
             self.player.pause()
         else:
             self.player.play()
 
     def position(self, ms):
+        if (
+            self.hit.isChecked()
+            and self.player
+            and self.player.isPlaying()
+            and 0 < ms - self.last_ms < 200
+            and any(self.last_ms < t * 1000 <= ms for t, _, _ in self.notes())
+        ):
+            self.tick.play()
+        self.last_ms = ms
+        self.overview.update()
         if not self.seek.isSliderDown():
             self.seek.blockSignals(True)
             self.seek.setValue(ms)
@@ -420,7 +469,7 @@ class Editor(QWidget):
         self.clock.setText(f"{ms / 1000:.2f} s")
 
     def export(self):
-        path = self.project.source.with_suffix(".mdm")
+        path = self.base().with_suffix(".mdm")
         if self.destination.currentIndex():
             path = Path(self.destination.currentText()) / path.name
         else:
@@ -444,10 +493,7 @@ class Editor(QWidget):
         try:
             self.project.export(
                 path,
-                title=self.title.text(),
-                author=self.author.text(),
-                scene=self.scene.currentText(),
-                bpm=self.bpm.value(),
+                settings=current(self),
                 charts=self.charts,
                 overwrite=replace,
             )
@@ -462,6 +508,8 @@ class Editor(QWidget):
             return
         if self.player:
             self.player.setSource(QUrl())
+        if getattr(self, "demo_player", None):
+            self.demo_player.setSource(QUrl())
         if self.session:
             self.session.cleanup()
         event.accept()
