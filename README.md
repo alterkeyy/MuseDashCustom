@@ -77,7 +77,7 @@ py -3.12 -m venv .venv
 | 制谱 | 选择分轨风格、40%–180% 密度，点击应用重新生成。自定义导出难度与各档星级。长按、齿轮、分段变速可选 |
 | 波形与双轨 | 点击或拖动波形跳转，切换 3、6、12 秒视窗。支持 12 种笔刷，按需开启节拍吸附。越界、间隔过短和长按冲突的插入会提示冲突 |
 | 播放 | 主时间轴播放未裁剪的音轨，支持变速、音量、打击音、循环。音频页可试听导出处理后的选曲片段。高增益可能产生削波 |
-| 批量制谱 | 选择多个媒体文件和输出目录。保留每首歌的元数据与原始时长，套用风格、密度、谱师、场景和难度。跳过已有文件，可立即取消或完成当前歌曲后停止。重试只处理失败、取消及未处理项目，沿用原文件名 |
+| 批量制谱 | 选择多个媒体文件和输出目录，或向窗口拖入多个文件和目录。目录只扫描第一层，自动去重。保留每首歌的元数据与原始时长，套用风格、密度、谱师、场景和难度。跳过已有文件，可立即取消或完成当前歌曲后停止。重试只处理失败、取消及未处理项目，沿用原文件名 |
 | 快捷键 | Ctrl+O 打开、Ctrl+S 保存工程、Ctrl+E 导出、Ctrl+Z 撤销、Ctrl+Shift+Z 重做、空格播放或暂停 |
 
 裁剪和偏移仅影响导出时间范围，跨越边界的长按整组移除。建议先保存工程再导出，尤其在仅导出部分难度时。若裁剪后某档为空，调整起止时间或取消该档。工程含可播放音频，请留意分享范围。
@@ -106,6 +106,8 @@ py -3.12 -m venv .venv
 
 ```bash
 python examples/demo.py
+python launch.py gui Orbit.wav
+python launch.py gui ./Music
 python launch.py generate Orbit.wav -o output --author MuseDashCustom
 python launch.py check output/Orbit.mdm --deep --json
 python launch.py generate "song.mp4" --cover art.png --difficulty 2 --offset 35 --scene scene_02

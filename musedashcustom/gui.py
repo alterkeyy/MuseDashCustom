@@ -31,6 +31,7 @@ from .chart import LEVELS
 from .demo import synthesize
 from .doctor import audio_status
 from .gameplay import BRUSHES, change, summary
+from .imports import collect
 from .outputs import fingerprint
 from .recovery import Recovery
 from .review import Review
@@ -245,9 +246,30 @@ class Editor(QWidget):
 
     def batch(self):
         files = QFileDialog.getOpenFileNames(self, "批量选择媒体")[0]
-        if not files:
+        if files:
+            self.open_inputs(files, force_batch=True)
+
+    def open_inputs(self, paths, *, force_batch=False):
+        if self.worker or not paths:
             return
-        folder = QFileDialog.getExistingDirectory(self, "选择输出目录")
+        if len(paths) == 1 and not force_batch and not Path(paths[0]).is_dir():
+            self.load(paths[0])
+            return
+        try:
+            files = collect(paths)
+        except (OSError, RuntimeError) as exc:
+            self.status.setText(f"无法读取目录 · {exc}")
+            return
+        if not files:
+            self.status.setText("当前目录没有支持的媒体文件，仅扫描第一层")
+            return
+        if self.player:
+            self.player.pause()
+        if getattr(self, "demo_player", None):
+            self.demo_player.stop()
+        folder = QFileDialog.getExistingDirectory(
+            self, f"为 {len(files)} 首歌曲选择输出目录"
+        )
         if folder:
             BatchDialog(self, files, folder, current(self)).exec()
 
@@ -482,12 +504,26 @@ class Editor(QWidget):
         if file:
             self.load(file)
 
+    @staticmethod
+    def local_paths(event):
+        urls = event.mimeData().urls()
+        if not urls or not all(url.isLocalFile() and url.toLocalFile() for url in urls):
+            return []
+        return [Path(url.toLocalFile()) for url in urls]
+
     def dragEnterEvent(self, event):
-        if event.mimeData().hasUrls() and event.mimeData().urls()[0].isLocalFile():
+        if not self.worker and self.local_paths(event):
             event.acceptProposedAction()
+        else:
+            event.ignore()
 
     def dropEvent(self, event):
-        self.load(event.mimeData().urls()[0].toLocalFile())
+        paths = self.local_paths(event)
+        if not paths or self.worker:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self.open_inputs(paths)
 
     def load(self, file):
         if self.recovery.worker:
@@ -925,8 +961,12 @@ class Editor(QWidget):
         event.accept()
 
 
-def run():
-    app = QApplication(sys.argv)
+def run(files=()):
+    from PySide6.QtCore import QTimer
+
+    app = QApplication([sys.argv[0]])
     window = Editor()
     window.show()
+    if files:
+        QTimer.singleShot(0, lambda: window.open_inputs(files))
     return app.exec()

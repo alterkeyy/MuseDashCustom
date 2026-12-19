@@ -261,7 +261,7 @@ def build(e, track):
     )
     intro.addWidget(hero)
     desc = QLabel(
-        "拖入音视频、.mdc 工程或本工具生成的 .mdm\n在本机分析节拍，编辑并导出 CustomAlbums 谱包。"
+        "拖入音视频、.mdc 工程或本工具生成的 .mdm\n多选或拖入文件夹可批量导出 CustomAlbums 谱包。"
     )
     desc.setStyleSheet("color:#dbd6f6;font-size:15px;background:transparent")
     intro.addWidget(desc)

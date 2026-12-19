@@ -68,3 +68,19 @@ def test_exclusive_creation_fallback_cleans_only_partial_file(tmp_path, monkeypa
     with pytest.raises(OSError, match="full"):
         publish(stage, target, None)
     assert not target.exists()
+
+
+def test_media_folder_order_and_multi_drop_dedup(tmp_path):
+    from musedashcustom.imports import media_files, collect
+
+    for name in ("a.MP3", "B.wav", "c.opus", "d.aif", "song.mdm", "doc.txt"):
+        (tmp_path / name).touch()
+    sub = tmp_path / "folder.mp3"
+    sub.mkdir()
+    (sub / "nested.mp3").touch()
+    names = [f.name for f in media_files(tmp_path)]
+    assert names == ["a.MP3", "B.wav", "c.opus", "d.aif"]
+    files = collect(
+        [tmp_path / "B.wav", tmp_path, tmp_path / "song.mdm", tmp_path / "B.wav"]
+    )
+    assert [p.name for p in files] == ["B.wav", "a.MP3", "c.opus", "d.aif", "song.mdm"]

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import __version__
 from .gameplay import FEATURES
+from .imports import media_files
 from .outputs import fingerprint, plan
 
 
@@ -19,7 +20,13 @@ def main(argv=None):
         "--version", action="version", version="MuseDashCustom " + __version__
     )
     modes = parser.add_subparsers(dest="mode")
-    modes.add_parser("gui", help="打开桌面编辑器")
+    gui = modes.add_parser("gui", help="打开桌面编辑器")
+    gui.add_argument(
+        "files",
+        nargs="*",
+        type=Path,
+        help="单个文件进入编辑器，多个文件或目录进入批量制谱",
+    )
     doctor = modes.add_parser("doctor", help="检查本地转换依赖与可选工具")
     doctor.add_argument("--json", action="store_true")
     doctor.add_argument("--gui", action="store_true", help="要求桌面依赖")
@@ -106,7 +113,7 @@ def main(argv=None):
             from .gui import run
         except ImportError as e:
             parser.error(f"请安装 GUI 依赖 pip install '.[gui]' — {e}")
-        return run()
+        return run(getattr(a, "files", []))
     if a.mode == "check":
         try:
             from .inspection import inspect_album
@@ -136,13 +143,10 @@ def main(argv=None):
     if a.mode == "batch":
         if not a.source.is_dir():
             parser.error("请选择目录")
-        files = sorted(
-            f
-            for f in a.source.iterdir()
-            if f.is_file()
-            and f.suffix.lower().lstrip(".")
-            in "wav mp3 aac m4a flac ogg opus wma mp4 webm mkv mov avi aiff ape".split()
-        )
+        try:
+            files = media_files(a.source)
+        except OSError as exc:
+            parser.error(f"无法读取媒体目录 · {exc}")
         if not files:
             parser.error("没有支持的媒体文件")
     else:

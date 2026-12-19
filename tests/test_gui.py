@@ -549,3 +549,43 @@ def test_bpm_shortcuts_do_not_destroy_manual_edits():
     editor.dirty = False
     editor.close()
     app.processEvents()
+
+
+def test_multi_drop_routes_to_batch_without_switching_dirty_song(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from PySide6.QtCore import QMimeData, QUrl
+
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.dirty = True
+    submitted = []
+
+    class Batch:
+        def __init__(self, parent, files, folder, cfg):
+            submitted.append(files)
+
+        def exec(self):
+            return 0
+
+    monkeypatch.setattr("musedashcustom.gui.BatchDialog", Batch)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a: str(tmp_path))
+    first = tmp_path / "a.Flac"
+    second = tmp_path / "song.wav"
+    first.touch()
+    second.touch()
+    mime = QMimeData()
+    accepted = []
+    event = SimpleNamespace(
+        mimeData=lambda: mime,
+        ignore=lambda: accepted.append(False),
+        acceptProposedAction=lambda: accepted.append(True),
+    )
+    mime.setUrls([QUrl.fromLocalFile(str(first)), QUrl.fromLocalFile(str(tmp_path))])
+    editor.dropEvent(event)
+    assert submitted == [[first, second]] and editor.dirty
+    mime.setUrls([QUrl("https://example.org/media")])
+    editor.dropEvent(event)
+    assert accepted == [True, False] and len(submitted) == 1
+    editor.dirty = False
+    editor.close()
+    app.processEvents()
