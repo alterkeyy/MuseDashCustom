@@ -60,6 +60,22 @@ jobs:
         run: |
           python scripts/build_portable.py
           python dist/MuseDashCustom.pyz check dist/Orbit.mdm
+      - name: Fetch pinned CustomAlbums parser sources
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: MDMods/CustomAlbums
+          ref: 6db6c3f0c8843cd50b20a686b2bb0a084d2073d5
+          path: .ci-customalbums
+          persist-credentials: false
+      - name: Set up compatibility probe
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compare exported notes with upstream parsing methods
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: python scripts/check_upstream.py .ci-customalbums dist/Orbit.mdm Orbit.mdm
       - name: Build Linux AppImage
         if: runner.os == 'Linux' && matrix.python == '3.12'
         run: |
