@@ -49,6 +49,28 @@ class Loader(QThread):
             self.error = str(e)
 
 
+class Exporter(QThread):
+    def __init__(self, project, path, settings, charts, replace):
+        super().__init__()
+        self.project = project
+        self.path = path
+        self.settings = settings
+        self.charts = charts
+        self.replace = replace
+        self.error = ""
+
+    def run(self):
+        try:
+            self.project.export(
+                self.path,
+                settings=self.settings,
+                charts=self.charts,
+                overwrite=self.replace,
+            )
+        except Exception as exc:
+            self.error = str(exc)
+
+
 class Track(QWidget):
     def __init__(self, editor):
         super().__init__()
@@ -579,17 +601,25 @@ class Editor(QWidget):
             != QMessageBox.StandardButton.Yes
         ):
             return
-        try:
-            self.project.export(
-                path,
-                settings=current(self),
-                charts=self.charts,
-                overwrite=replace,
-            )
-            self.status.setText(f"已校验并导出 {path}")
+        if self.player:
+            self.player.pause()
+        self.set_busy(True)
+        self.body.setEnabled(False)
+        self.status.setText("正在处理音频并校验谱包…")
+        self.worker = Exporter(self.project, path, current(self), self.charts, replace)
+        self.worker.finished.connect(self.exported)
+        self.worker.start()
+
+    def exported(self):
+        job = self.worker
+        self.worker = None
+        self.set_busy(False)
+        self.body.setEnabled(True)
+        if job.error:
+            self.status.setText(job.error)
+        else:
+            self.status.setText(f"已校验并导出 {job.path}")
             self.dirty = False
-        except Exception as e:
-            self.status.setText(str(e))
 
     def closeEvent(self, event):
         if self.worker or not self.confirm():

@@ -38,6 +38,12 @@ def test_editor(tmp_path, monkeypatch):
         QFileDialog, "getSaveFileName", lambda *a, **kw: (str(target), "")
     )
     editor.export()
+    assert not editor.body.isEnabled()
+    deadline = time.monotonic() + 30
+    while editor.worker and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert editor.body.isEnabled()
     assert target.exists(), editor.status.text()
     assert len(validate(target)) == 3
     assert editor.close()
@@ -83,3 +89,27 @@ def test_reopen_and_failure(tmp_path, monkeypatch):
     wait()
     assert editor.body.isEnabled() and editor.notes() == old[1:]
     assert editor.close()
+
+
+def test_queue_existing_and_invalid(tmp_path):
+    from musedashcustom.batch import Queue
+    from musedashcustom.session import Settings
+
+    app = QApplication.instance() or QApplication([])
+    source = tmp_path / "ok.wav"
+    synthesize(source)
+    keep = tmp_path / "existing.mdm"
+    keep.write_bytes(b"keep")
+    queue = Queue(
+        [tmp_path / "missing.wav", tmp_path / "existing.wav", source],
+        tmp_path,
+        Settings(levels=(2,)),
+    )
+    reports = []
+    queue.progress.connect(lambda n, msg: reports.append((n, msg)))
+    queue.start()
+    assert queue.wait(30000)
+    app.processEvents()
+    assert reports[-1][0] == 3
+    assert keep.read_bytes() == b"keep"
+    assert list(validate(tmp_path / "ok.mdm")) == [2]
