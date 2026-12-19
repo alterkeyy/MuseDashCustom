@@ -133,3 +133,26 @@ def test_cross_lane_grid_collision_rejected_during_compile():
     )
     with pytest.raises(ValueError, match="双押"):
         bms(info, [(0.001, 11, "01"), (0.004, 12, "04")], 1)
+
+
+def test_tempo_origin_and_mdc_round_trip(tmp_path):
+    source = tmp_path / "song.wav"
+    synthesize(source)
+    p = Project(source, tmp_path)
+    cfg = Settings(title="校准", start=1.5, end=26, bpm=120, variable=True, levels=(3,))
+    p.grids[3] = BeatGrid(120, [(4, 142), (6, 91)], origin=1.5)
+    charts = {i: p.compose(cfg, i) for i in (1, 2, 3)}
+    file = tmp_path / "changes.mdc"
+    save_session(file, p, cfg, charts)
+    work = tmp_path / "open"
+    work.mkdir()
+    loaded = Project(file, work)
+    assert loaded.grid(cfg, 3).changes == [(4, 142), (6, 91)]
+    assert loaded.grid(replace(cfg, end=9), 3).changes == [(4, 142)]
+    assert loaded.grid(replace(cfg, start=0), 3).origin == 0
+    assert loaded.grid(cfg, 3).origin == 1.5
+    path = tmp_path / "changes.mdm"
+    loaded.export(path, settings=cfg, charts=loaded.saved)
+    with zipfile.ZipFile(path) as z:
+        assert b"#00403:8E" in z.read("map3.bms")
+        assert b"#00603:5B" in z.read("map3.bms")

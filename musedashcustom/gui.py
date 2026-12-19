@@ -676,6 +676,23 @@ class Editor(QWidget):
         self.mark()
         self.status.setText("已更新封面 · 512 × 512 PNG")
 
+    def edit_tempo_map(self):
+        from .tempo_editor import TempoEditor
+
+        if not self.project or self.worker:
+            return
+        try:
+            dialog = TempoEditor(self, current(self), self.level.currentIndex() + 1)
+        except ValueError as exc:
+            self.status.setText(str(exc))
+            return
+        if dialog.exec():
+            self.mark()
+            self.track.update()
+            self.status.setText(
+                f"已采用 {len(dialog.grid.changes)} 个变速点，请保存工程"
+            )
+
     def change_tempo(self, factor=None):
         if not self.project:
             return
@@ -1033,9 +1050,18 @@ class Editor(QWidget):
 
 
 def run(files=()):
-    from PySide6.QtCore import QTimer
+    from PySide6.QtCore import QTimer, QLocale, QLibraryInfo, QTranslator
 
     app = QApplication([sys.argv[0]])
+    app.setApplicationName("MuseDashCustom")
+    translations = QTranslator(app)
+    if translations.load(
+        QLocale("zh_CN"),
+        "qtbase",
+        "_",
+        QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath),
+    ):
+        app.installTranslator(translations)
     window = Editor()
     if screen := app.primaryScreen():
         area = screen.availableGeometry()

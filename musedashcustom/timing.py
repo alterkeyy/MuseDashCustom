@@ -9,7 +9,10 @@ SLOTS = 192
 
 
 class BeatGrid:
-    def __init__(self, bpm, changes=()):
+    def __init__(self, bpm, changes=(), *, origin=0):
+        if type(origin) not in (int, float) or not 0 <= origin <= 1200:
+            raise ValueError("变速表起点无效")
+        self.origin = origin
         if type(bpm) not in (float, int) or not 40 <= bpm <= 300:
             raise ValueError("BPM 须在 40–300 之间")
         self.bpm = bpm
@@ -62,7 +65,9 @@ def read_grids(data):
     for key, value in data.items():
         if not isinstance(value, dict) or not isinstance(value.get("changes"), list):
             raise ValueError("工程变速表无效")
-        result[int(key)] = BeatGrid(value.get("bpm"), value["changes"])
+        result[int(key)] = BeatGrid(
+            value.get("bpm"), value["changes"], origin=value.get("origin", 0)
+        )
     return result
 
 

@@ -706,3 +706,49 @@ def test_settings_wheel_and_plain_feedback():
     assert not w.details.isVisible()
     w.dirty = False
     w.close()
+
+
+def test_measure_editor_scope_and_cancel():
+    from types import SimpleNamespace
+    from musedashcustom.tempo_editor import TempoEditor
+    from musedashcustom.album import Project
+    from musedashcustom.session import Settings
+
+    app = QApplication.instance() or QApplication([])
+    w = Editor()
+    p = SimpleNamespace(duration=32.0, events=[], grids={}, _estimated=None)
+    p.grid = Project.grid.__get__(p)
+    p.estimate_grid = Project.estimate_grid.__get__(p)
+    w.project = p
+    cfg = Settings(bpm=120, start=2, variable=True)
+    panel = TempoEditor(w, cfg, 2)
+    panel.bar.setValue(5)
+    panel.tempo.setValue(160)
+    panel.put()
+    assert panel.grid.seconds[-1] == 8
+    assert panel.table.item(0, 2).text() == "00:10.000"
+    panel.bar.setValue(990)
+    panel.put()
+    assert len(panel.grid.changes) == 1
+    panel.reject()
+    assert not p.grids
+    panel = TempoEditor(w, cfg, 2)
+    panel.bar.setValue(4)
+    panel.tempo.setValue(90)
+    panel.put()
+    panel.accept()
+    assert list(p.grids) == [2]
+    assert p.grid(cfg, 2).changes == [(4, 90)]
+    panel = TempoEditor(w, cfg, 2)
+    panel.all.setChecked(True)
+    panel.accept()
+    assert set(p.grids) == {1, 2, 3}
+    panel = TempoEditor(w, cfg, 1)
+    panel.table.selectRow(0)
+    panel.remove()
+    assert panel.grid.changes == []
+    panel.restore()
+    assert panel.grid.changes == [(4, 90)]
+    panel.reject()
+    w.close()
+    app.processEvents()

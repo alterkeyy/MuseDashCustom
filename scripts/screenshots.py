@@ -73,6 +73,17 @@ def main():
     shot("navigation")
     editor.resize(800, 520)
     shot("compact")
+    from musedashcustom.tempo_editor import TempoEditor
+    from musedashcustom.studio import current
+
+    editor.variable.setChecked(True)
+    tempo = TempoEditor(editor, current(editor), 3)
+    tempo.set_grid([(4, 142), (6, 91)])
+    tempo.show()
+    app.processEvents()
+    if not tempo.grab().save(str(root / "docs/images/tempo.png")):
+        raise OSError("tempo")
+    tempo.reject()
     editor.dirty = False
     editor.close()
 

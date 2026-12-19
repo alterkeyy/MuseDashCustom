@@ -216,17 +216,22 @@ class Project:
             return BeatGrid(cfg.bpm)
         end = cfg.end or self.duration
         source = self.grids.get(level)
-        if source is not None and cfg.bpm == source.bpm and not cfg.start:
-            if not cfg.end:
+        if source is not None and cfg.bpm == source.bpm and cfg.start == source.origin:
+            if not cfg.end and source.seconds[-1] < end - cfg.start:
                 return source
             return BeatGrid(
                 cfg.bpm,
                 [
                     pair
                     for pair, t in zip(source.changes, source.seconds[1:])
-                    if t < end
+                    if t + cfg.start < end
                 ],
+                origin=cfg.start,
             )
+        return self.estimate_grid(cfg)
+
+    def estimate_grid(self, cfg):
+        end = cfg.end or self.duration
         key = (cfg.bpm, cfg.start, end)
         cached = self._estimated
         if cached and cached[0] == key:
@@ -239,7 +244,7 @@ class Project:
             for t, p, lane in self.events
             if cfg.start <= t < end
         ]
-        grid = BeatGrid(cfg.bpm, tempo_map(events, length, cfg.bpm))
+        grid = BeatGrid(cfg.bpm, tempo_map(events, length, cfg.bpm), origin=cfg.start)
         self._estimated = key, grid
         return grid
 
@@ -301,6 +306,13 @@ class Project:
                 line = f"{name}   ★{cfg.stars[level - 1]}   {summary(notes)}"
                 if trimmed:
                     line += f"   ·   范围外 {trimmed} 个事件"
+                reference = self.grids.get(level)
+                if (
+                    cfg.variable
+                    and reference
+                    and (reference.bpm != cfg.bpm or reference.origin != cfg.start)
+                ):
+                    line += " · 基准已改变，使用自动估计"
                 if grid.changes:
                     line += f"   ·   变速 {len(grid.changes)} 次"
                 report.append(line)

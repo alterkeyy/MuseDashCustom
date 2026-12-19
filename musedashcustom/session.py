@@ -150,7 +150,7 @@ def save_session(
         events=project.events,
         markers=asdict(project.markers),
         grids={
-            level: dict(bpm=grid.bpm, changes=grid.changes)
+            level: dict(bpm=grid.bpm, changes=grid.changes, origin=grid.origin)
             for level, grid in project.grids.items()
         },
     )
