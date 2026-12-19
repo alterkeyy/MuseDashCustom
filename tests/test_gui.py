@@ -445,3 +445,52 @@ def test_keyboard_only_chart_edits_and_focus():
     assert len(editor.notes()) == 1
     editor.dirty = False
     editor.close()
+
+
+def test_phrase_cross_difficulty_undo_and_reset(monkeypatch):
+    from types import SimpleNamespace
+    import numpy as np
+
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.project = SimpleNamespace(duration=10, wave=np.zeros(200))
+    editor.parts = []
+    editor.charts = {
+        1: [(0.5, 11, "0F"), (1.0, 12, "01"), (1.5, 11, "0F")],
+        2: [],
+        3: [],
+    }
+    editor.pages.setCurrentWidget(editor.body)
+    editor.seek.setRange(0, 10000)
+    editor.body.setEnabled(True)
+    editor.show()
+    app.processEvents()
+    nav = editor.navigation
+    for edge, ms in [("a", 500), ("b", 2000)]:
+        editor.seek.setValue(ms)
+        nav.endpoint(edge)
+    nav.copy()
+    editor.level.setCurrentIndex(1)
+    editor.seek.setValue(3000)
+    nav.insert()
+    inserted = editor.notes().copy()
+    assert inserted == [(3.0, 11, "0F"), (3.5, 12, "01"), (4.0, 11, "0F")]
+    nav.insert()
+    assert editor.notes() == inserted
+    assert "冲突" in editor.status.text()
+    editor.undo()
+    assert editor.notes() == []
+    editor.redo()
+    assert editor.notes() == inserted
+    editor.level.setCurrentIndex(0)
+    nav.transform("mirror")
+    assert editor.notes()[1] == (1.0, 11, "01")
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a: QMessageBox.StandardButton.No
+    )
+    nav.transform("remove")
+    assert len(editor.notes()) == 3
+    nav.restore(nav.state)
+    assert not nav.phrase
+    editor.dirty = False
+    editor.close()

@@ -126,6 +126,21 @@ class Track(QWidget):
         def pos(t):
             return round((t - start) * w)
 
+        region = self.editor.navigation.state.span
+        if region:
+            left, right = (pos(ms / 1000) for ms in region)
+            p.fillRect(
+                max(0, left),
+                25,
+                max(0, min(self.width(), right) - max(0, left)),
+                self.height() - 25,
+                QColor(171, 148, 250, 24),
+            )
+            p.setPen(QColor("#ffbf86"))
+            for x, name in ((left, "A"), (right, "B")):
+                if 0 <= x <= self.width():
+                    p.drawLine(x, 25, x, self.height())
+                    p.drawText(x + 5, 42, name)
         if self.editor.snap.currentIndex():
             grid, origin, step = self.editor.snap_grid()
             p.setPen(QColor("#21263f"))

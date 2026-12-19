@@ -9,11 +9,13 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QMessageBox,
     QPushButton,
     QWidget,
 )
 
 from .markers import Markers
+from .phrases import copy_phrase, paste, transformed
 
 
 def clock(ms):
@@ -27,6 +29,7 @@ class Navigation:
         self.e = e
         self.state = Markers()
         self.shortcuts = []
+        self.phrase = None
         self.region = QLabel()
         self.region.setWordWrap(True)
         form.addRow(self.region)
@@ -52,6 +55,17 @@ class Navigation:
             ("设 B", lambda: self.endpoint("b"), "Ctrl+]"),
             ("清除", self.clear, None),
         )
+        buttons(
+            ("复制区间", self.copy, "Ctrl+Shift+C"),
+            ("粘贴到白线", self.insert, "Ctrl+Shift+V"),
+        )
+        buttons(
+            ("上下镜像", lambda: self.transform("mirror"), None),
+            ("删除区间", lambda: self.transform("remove"), None),
+        )
+        self.clip_info = QLabel("可跨难度粘贴，不覆盖已有音符")
+        self.clip_info.setWordWrap(True)
+        form.addRow(self.clip_info)
         self.label = QLineEdit()
         self.label.setMaxLength(48)
         self.label.setPlaceholderText("段落名称，例如「副歌入口」")
@@ -75,6 +89,50 @@ class Navigation:
         form.addRow(help_text)
         self.render()
 
+    def copy(self):
+        try:
+            self.phrase = copy_phrase(self.e.notes(), self.state.span)
+        except ValueError as exc:
+            self.e.status.setText(str(exc))
+            return
+        self.clip_info.setText(
+            f"已复制 {self.phrase.length:.3f} 秒 · {len(self.phrase.events)} 个事件"
+        )
+        self.e.status.setText("可切换难度，在白线处粘贴 · Ctrl+Shift+V")
+
+    def insert(self):
+        try:
+            at = self.e.snap_time(self.e.seek.value() / 1000)
+            result = paste(self.e.notes(), self.phrase, at, self.e.project.duration)
+        except ValueError as exc:
+            self.e.status.setText(str(exc))
+            return
+        self.e.commit_notes(result)
+        self.e.status.setText(f"已粘贴至 {at:.3f} 秒 · Ctrl+Z 可撤销")
+
+    def transform(self, operation):
+        try:
+            result = transformed(self.e.notes(), self.state.span, operation)
+        except ValueError as exc:
+            self.e.status.setText(str(exc))
+            return
+        if operation == "remove":
+            button = QMessageBox.StandardButton
+            count = len(self.e.notes()) - len(result)
+            if (
+                QMessageBox.question(
+                    self.e,
+                    "删除当前难度的区间",
+                    "删除 A/B 范围中的 " + str(count) + " 个事件？",
+                    button.Yes | button.No,
+                    button.No,
+                )
+                != button.Yes
+            ):
+                return
+        self.e.commit_notes(result)
+        self.e.status.setText("区间编辑完成 · Ctrl+Z 可撤销")
+
     def render(self):
         self.region.setText(f"A   {clock(self.state.a)}     B   {clock(self.state.b)}")
         self.list.clear()
@@ -82,9 +140,12 @@ class Navigation:
             self.list.addItem(f"{clock(pos)}    {title}")
         if hasattr(self.e, "overview"):
             self.e.overview.update()
+            self.e.track.update()
 
     def restore(self, marks):
         self.label.clear()
+        self.phrase = None
+        self.clip_info.setText("可跨难度粘贴，不覆盖已有音符")
         self.state = marks
         self.e.loop.setChecked(False)
         self.e.update_loop()
