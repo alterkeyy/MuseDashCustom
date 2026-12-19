@@ -24,3 +24,9 @@
 ## 长期维护
 
 启动时先看 TODO.md、PROGRESS.md、ROADMAP.md 与 Git 状态和历史。先验证基线，按风险在独立开发分支提交。主分支仅作对照。修改完成后记录证据、剩余风险和下一项验收条件。未授权发布或推送。打包时请在独立目录运行，避免替换用户的同名示例。
+
+## 回归入口
+
+- 改 BMS 编码或播放时钟时，用 scripts/check_upstream.py 和 docs/COMPATIBILITY.md 指定的已核对源码复测。上游源码仅存在临时目录中。
+- 大改音频分析时比较 scripts/measure_onsets.py。涉及容器、回读和裁剪时按需跑 scripts/media_matrix.py --full。长曲与 UI 基准见 docs/PERFORMANCE.md。
+- 发布使用 scripts/release.py 指向新目录，默认不附历史。确认 BUILD.json 指向预期提交并校验 SHA256SUMS。不要直接覆盖旧交付目录。

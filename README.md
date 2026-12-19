@@ -2,7 +2,7 @@
 
 离线将本地音乐或视频转换为 [MDMods/CustomAlbums](https://github.com/MDMods/CustomAlbums) 自制谱包。图形界面和命令行共享制谱逻辑。生成谱面无需安装游戏或 Proton。本项目与游戏及模组作者无隶属关系。
 
-**0.4.0 试用版** · Linux 已完成合成音频、视频、离屏编辑和包结构测试。Windows 构建、实际扬声器播放和游戏内加载待验收。目前使用信号处理规则，复杂变速、弱节拍和自由节奏歌曲请人工复核。
+**0.4.0 本地试用版** · Linux 已完成合成音频、视频、离屏编辑和包结构测试。Windows 构建、实际扬声器播放和游戏内加载待验收。目前使用信号处理规则，复杂变速、弱节拍和自由节奏歌曲请人工复核。
 
 ![双轨编辑器](docs/images/editor.png)
 
@@ -125,12 +125,7 @@ python launch.py generate --help
 - 仅支持 3 秒至 20 分钟，且不能超过 999 个可用小节。静音或瞬态不足会报告错误。视频画面不会打包。默认分析完全离线。可选 Demucs 首次运行可能下载模型。
 - check 只检查本工具生成的格式子集。其他工具生成的有效包也可能不符合这些规则。
 
-## 项目资料
-
-- [开发、测试与打包](docs/DEVELOPMENT.md)
-- [格式依据和游戏验收](docs/COMPATIBILITY.md)
-- [本地验证记录](docs/VERIFICATION.md)
-- [协作规则](AGENTS.md)
+## 编辑与恢复
 
 ### 恢复副本
 
@@ -155,3 +150,14 @@ python launch.py generate --help
 定位页的 A/B 范围也用于复制、上下镜像和删除。Ctrl+Shift+C 复制当前难度的区间，切换难度或移动白线后按 Ctrl+Shift+V 粘贴。复制内容只存在当前编辑器内，换歌时清空。粘贴以白线为新起点，启用吸附时对齐最近格点，保留相对秒数。发生冲突或越过曲尾时整次拒绝，避免局部写入。
 
 选择包含 A 点、排除 B 点，允许持续段恰好在 B 点结束。切过长按或连打时需先移动边界。镜像保留地面齿轮，并互换上飘、下落与上下轨。区间编辑作为一次撤销记录。
+
+## 项目资料
+
+- [变更记录](CHANGELOG.md)
+- [时间轴与文件边界](docs/ARCHITECTURE.md)
+- [性能与音频基准](docs/PERFORMANCE.md)
+
+- [开发、测试与打包](docs/DEVELOPMENT.md)
+- [格式依据和游戏验收](docs/COMPATIBILITY.md)
+- [本地验证记录](docs/VERIFICATION.md)
+- [协作规则](AGENTS.md)
