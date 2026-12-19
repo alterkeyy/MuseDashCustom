@@ -10,6 +10,7 @@ class Timeline:
         self.lanes = {11: [], 12: []}
         self.ends = {11: set(), 12: set()}
         self.times = []
+        self._notes = notes
         active = set()
         for note in notes:
             t, lane, kind = note
@@ -37,3 +38,12 @@ class Timeline:
     def hit(self, previous_ms, current_ms):
         i = bisect_right(self.times, previous_ms)
         return i < len(self.times) and self.times[i] <= current_ms
+
+    def adjacent(self, ms, direction):
+        if direction > 0:
+            index = bisect_right(self.times, ms + 0.50001)
+        else:
+            index = bisect_left(self.times, ms - 0.50001) - 1
+        if index < 0 or index >= len(self.times):
+            return None
+        return round(self.times[index]), self._notes[index][1]

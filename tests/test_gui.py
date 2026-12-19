@@ -404,3 +404,44 @@ def test_manual_beat_alignment():
     assert editor.draft_settings().pulse == 2
     editor.dirty = False
     editor.close()
+
+
+def test_keyboard_only_chart_edits_and_focus():
+    import numpy as np
+    from types import SimpleNamespace
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.project = SimpleNamespace(duration=10, wave=np.zeros(200))
+    editor.parts = []
+    editor.charts = {1: [], 2: [], 3: []}
+    editor.pages.setCurrentWidget(editor.body)
+    editor.seek.setRange(0, 10000)
+    editor.body.setEnabled(True)
+    editor.show()
+    editor.activateWindow()
+    app.processEvents()
+    editor.title.setFocus()
+    QTest.keyClicks(editor.title, "song 1")
+    assert editor.title.text() == "song 1" and not editor.worker
+    QTest.keyClick(editor.title, Qt.Key.Key_E, Qt.KeyboardModifier.AltModifier)
+    app.processEvents()
+    track = editor.track
+    assert track.hasFocus()
+    editor.snap.setCurrentIndex(3)
+    QTest.keyClick(track, Qt.Key.Key_Right)
+    assert editor.seek.value() == 500
+    QTest.keyClick(track, Qt.Key.Key_Down)
+    QTest.keyClick(track, Qt.Key.Key_Return)
+    assert editor.notes() == [(0.5, 12, "01")]
+    QTest.keyClick(track, Qt.Key.Key_Home)
+    QTest.keyClick(track, Qt.Key.Key_Right, Qt.KeyboardModifier.ShiftModifier)
+    assert editor.seek.value() == 500
+    QTest.keyClick(track, Qt.Key.Key_Delete)
+    assert editor.notes() == []
+    editor.undo()
+    assert len(editor.notes()) == 1
+    editor.dirty = False
+    editor.close()

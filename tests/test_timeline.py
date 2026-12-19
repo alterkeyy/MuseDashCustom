@@ -36,3 +36,14 @@ def test_waveform_retains_tail_and_negative_peaks():
     assert wave[0] == 0.5 and wave[-1] == pytest.approx(0.92)
     assert len(wave) == 1800
     assert waveform(np.array([-0.3, 0.4])).tolist() == [0.3, 0.4]
+
+
+def test_adjacent_avoids_getting_stuck_on_rounded_double():
+    view = Timeline(
+        [(0.25, 12, "01"), (0.50041, 11, "0E"), (0.50041, 12, "0E"), (0.9872, 11, "04")]
+    )
+    assert view.adjacent(0, -1) is None
+    assert view.adjacent(250, 1) == (500, 11)
+    assert view.adjacent(500, 1) == (987, 11)
+    assert view.adjacent(500, -1) == (250, 12)
+    assert view.adjacent(987, 1) is None

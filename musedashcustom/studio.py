@@ -39,6 +39,7 @@ QPushButton:pressed{background:#525e85}
 QPushButton#primary,QWidget#panel QPushButton#primary{background:#b9a7ff;color:#171431;border:0;font-weight:700;padding:10px 18px}
 QPushButton#primary:hover{background:#d2c6ff}
 QPushButton#mint{color:#0c2928;background:#65e8ce;font-weight:700;border:none;padding:9px 17px}
+QPushButton:focus,QCheckBox:focus,QComboBox:focus,QLineEdit:focus,QListWidget:focus,QWidget#panel QPushButton:focus{border:1px solid #d9ceff}
 QLabel#logo{font-size:21px;font-weight:800}
 QLabel#muted{color:#9da7c4;font-size:13px}
 QLabel#accent{color:#75e9d0;font-size:12px;font-weight:700}
@@ -464,7 +465,7 @@ def build(e, track):
         action("撤销", e.undo, "", "Ctrl+Z"),
         action("重做", e.redo, "", "Ctrl+Shift+Z"),
         None,
-        "左绘制 · 右删除",
+        "左绘制 · 右删除 · Alt+E",
     )
     right.addWidget(e.seek)
     e.seek.valueChanged.connect(e.scrub)
@@ -500,6 +501,23 @@ def build(e, track):
     e.cancel_button.hide()
     e.status.setTextFormat(Qt.TextFormat.PlainText)
     line(root, e.status, e.cancel_button).setStretch(0, 1)
+    for key, text in {
+        "seek": "歌曲进度，毫秒",
+        "volume": "试听音量",
+        "rate": "播放速度",
+        "level": "预览难度",
+        "tool": "音符笔刷",
+        "snap": "节拍吸附",
+        "zoom": "时间轴跨度",
+        "hold_time": "持续段长度，秒",
+        "destination": "导出位置",
+        "first": "首拍位置",
+        "bpm": "每分钟拍数",
+        "status": "任务状态",
+    }.items():
+        getattr(e, key).setAccessibleName(text)
+    for i, spin in enumerate(e.stars):
+        spin.setAccessibleName(LEVELS[i + 1][0] + "星级")
     e.body.setEnabled(False)
 
 
