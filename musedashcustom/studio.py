@@ -311,6 +311,13 @@ def build(e, track):
     e.offset = box(-5000, 5000, 0, " ms")
     e.offset.valueChanged.connect(e.shift)
     song.addRow("全局偏移", e.offset)
+    e.recover = QCheckBox("保存恢复副本到指定目录")
+    e.recover.setToolTip("仅对当前歌曲生效。停用或退出后，副本仍保留在所选目录。")
+    e.recovery_info = label("可选 · 每分钟备份改动，包含完整歌曲")
+    e.recovery_info.setTextFormat(Qt.TextFormat.PlainText)
+    e.recovery_info.setWordWrap(True)
+    song.addRow(e.recover)
+    song.addRow(e.recovery_info)
     audio = page("音频")
     for key, name, lo, hi, val, unit, zero in [
         ("start", "裁剪起点", 0, 1200, 0, " s", "歌曲开头"),

@@ -129,7 +129,7 @@ class Settings:
         return stop - self.start
 
 
-def save_session(path, project, settings, charts):
+def save_session(path, project, settings, charts, *, cover=None, before_publish=None):
     path = Path(path)
     if path.suffix.lower() != ".mdc":
         raise ValueError("请选择 .mdc 工程")
@@ -149,8 +149,11 @@ def save_session(path, project, settings, charts):
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
         file = Path(tmp) / "save.mdc"
         with zipfile.ZipFile(file, "w") as z:
-            for name in ("music.ogg", "cover.png"):
-                z.write(project.folder / name, name)
+            z.write(project.folder / "music.ogg", "music.ogg")
+            if cover is None:
+                z.write(project.folder / "cover.png", "cover.png")
+            else:
+                z.writestr("cover.png", cover)
             z.writestr(
                 "project.json",
                 json.dumps(data, ensure_ascii=False, allow_nan=False),
@@ -161,6 +164,8 @@ def save_session(path, project, settings, charts):
             parse_session(z)
             if z.testzip():
                 raise ValueError("工程文件完整性检查失败")
+        if before_publish:
+            before_publish()
         os.replace(file, path)
 
 

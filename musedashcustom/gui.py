@@ -28,6 +28,7 @@ from .batch import BatchDialog
 from .chart import LEVELS
 from .demo import synthesize
 from .gameplay import BRUSHES, RANGES, change, objects_at, summary
+from .recovery import Recovery
 from .session import FEATURES, save_session
 from .studio import build, current, restore
 from .tasks import checkpoint, controlled
@@ -305,6 +306,7 @@ class Editor(QWidget):
         self.stem = "mix"
         self.device = "auto"
         build(self, Track)
+        self.recovery = Recovery(self)
         self.loop.toggled.connect(self.update_loop)
 
     def update_loop(self):
@@ -397,6 +399,11 @@ class Editor(QWidget):
         if hasattr(self, "save_file"):
             self.save_file.setText("保存工程 •" if modified else "保存工程")
 
+    def draft_settings(self):
+        cfg = current(self)
+        cfg.unapplied = self.pending()
+        return cfg
+
     def save_project(self):
         """Return success so a cancelled or failed save always aborts navigation."""
         if self.worker or self.project is None:
@@ -426,9 +433,9 @@ class Editor(QWidget):
                 != QMessageBox.StandardButton.Yes
             ):
                 return False
-            cfg = current(self)
-            cfg.unapplied = self.pending()
-            save_session(path, self.project, cfg, self.charts)
+            if self.recovery.path and path.resolve() == self.recovery.path.resolve():
+                raise ValueError("请选择独立于恢复副本的工程路径")
+            save_session(path, self.project, self.draft_settings(), self.charts)
         except Exception as exc:
             self.status.setText(f"工程未保存 · {exc}")
             return False
@@ -545,6 +552,7 @@ class Editor(QWidget):
 
     def mark(self, *args):
         self.dirty = True
+        self.recovery.modified()
         self.show_pending()
 
     def confirm(self):
@@ -577,6 +585,9 @@ class Editor(QWidget):
         self.load(event.mimeData().urls()[0].toLocalFile())
 
     def load(self, file):
+        if self.recovery.worker:
+            self.status.setText("恢复副本正在写入，请稍后再打开文件")
+            return
         if self.worker or not self.confirm():
             return
         if self.player:
@@ -596,6 +607,7 @@ class Editor(QWidget):
             self.player.setSource(QUrl())
         if self.session:
             self.session.cleanup()
+        self.recovery.reset()
         self.session = job.tmp
         self.project = job.project
         self.document_path = (
@@ -909,7 +921,7 @@ class Editor(QWidget):
             self.status.setText(f"已校验并导出 {job.path}{hint}")
 
     def closeEvent(self, event):
-        if self.worker:
+        if self.worker or self.recovery.worker:
             self.status.setText("任务正在执行，完成后可关闭窗口")
             event.ignore()
             return
@@ -920,6 +932,7 @@ class Editor(QWidget):
             self.player.setSource(QUrl())
         if getattr(self, "demo_player", None):
             self.demo_player.setSource(QUrl())
+        self.recovery.reset()
         if self.session:
             self.session.cleanup()
         event.accept()
