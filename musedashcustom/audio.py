@@ -291,8 +291,28 @@ def _resolve_half_speed(estimate, times, powers):
         return estimate
     high = float(np.percentile(powers, 85))
     strong = times[powers >= 0.55 * high]
+    # A tiny error in an autocorrelation lag can move the phase by an
+    # entire beat over a long recording. Vote on bounded windows instead.
     if len(strong) < 12:
         return estimate
+    duration = strong[-1] - strong[0]
+    if duration <= 40:
+        return _accent_hypothesis(estimate, strong)
+    groups = np.floor((strong - strong[0]) / 24.0).astype(int)
+    blocks = np.split(strong, np.flatnonzero(np.diff(groups)) + 1)
+    votes = []
+    for block in blocks:
+        if len(block) < 12:
+            continue
+        fast = _accent_hypothesis(estimate, block)
+        if fast > estimate * 1.9:
+            votes.append((fast, len(block)))
+    if sum(size for _, size in votes) < 0.65 * len(strong):
+        return estimate
+    return float(np.median([speed for speed, _ in votes]))
+
+
+def _accent_hypothesis(estimate, strong):
     phase = (strong - strong[0]) * (estimate / 30)
     vector = np.exp(2j * np.pi * phase).mean()
     if abs(vector) < 0.54:
