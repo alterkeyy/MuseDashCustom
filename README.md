@@ -2,7 +2,7 @@
 
 离线将本地音乐或视频转换为 [MDMods/CustomAlbums](https://github.com/MDMods/CustomAlbums) 自制谱包。图形界面和命令行共享制谱逻辑。生成谱面无需安装游戏或 Proton。本项目与游戏及模组作者无隶属关系。
 
-**0.3.0 试用版** · Linux 已完成合成音频、视频、离屏编辑和包结构测试。Windows 构建、实际扬声器播放和游戏内加载待验收。目前使用信号处理规则，复杂变速、弱节拍和自由节奏歌曲请人工复核。
+**0.4.0 试用版** · Linux 已完成合成音频、视频、离屏编辑和包结构测试。Windows 构建、实际扬声器播放和游戏内加载待验收。目前使用信号处理规则，复杂变速、弱节拍和自由节奏歌曲请人工复核。
 
 ![双轨编辑器](docs/images/editor.png)
 
@@ -43,7 +43,7 @@ py -3.12 -m venv .venv
 
 安装依赖后可双击 Windows 的 start.cmd 或在 Linux 执行 ./start.sh。也可以直接运行 python dist/MuseDashCustom.pyz，仍需要本地 Python 依赖和 FFmpeg。
 
-只需命令行时可将安装目标改为 `.`。本地交付的 wheel 也可以用 `python -m pip install "dist/musedashcustom-0.3.0-py3-none-any.whl[gui]"` 安装。wheel 不包含 Python、FFmpeg 和第三方依赖。
+只需命令行时可将安装目标改为 `.`。本地交付的 wheel 也可以用 `python -m pip install "dist/musedashcustom-0.4.0-py3-none-any.whl[gui]"` 安装。wheel 不包含 Python、FFmpeg 和第三方依赖。
 
 ## 制作第一首歌
 

@@ -48,7 +48,7 @@ git log --oneline
 
 - session.py 定义 Settings 和工程序列化。改动工程结构须提升版本号并提供兼容策略。studio.py 负责布局与表单双向映射。gui.py 的 Loader 和 Exporter 分别处理导入和导出，batch.py 按顺序处理队列，在歌曲间检查停止请求。
 - analysis.py 负责按 8 秒窗口划分强弱段落、变速候选与可选 Demucs 子进程。单曲分轨在临时目录中完成，默认不启动外部模型。
-- python scripts/build_portable.py 重新生成 dist 中的 pyz、Orbit.wav、Orbit.mdc 和 Orbit.mdm，会替换这些示例。请勿将自己的作品保存为同名文件。python scripts/screenshots.py 更新 docs/images 下的离屏截图。
+- python scripts/build_portable.py 重新生成 dist 中的 pyz、Orbit.wav、Orbit.mdc 和 Orbit.mdm，默认拒绝覆盖，使用 --output 指向空目录，确认已有产物可替换时才使用 --force。python scripts/screenshots.py 更新 docs/images 下的离屏截图。
 - 变更后执行双平台游戏内验收，特别关注齿轮、长按、分段变速及不同场景。实验功能通过结构测试后还需单独验证手感。
 
 ## 0.3 玩法模型
@@ -58,3 +58,10 @@ gameplay.py 统一处理对象分组、双押、持续段、冲突检查、整�
 持续音检测在 11025 Hz 单声道上以 1024 点窗、约 40 毫秒步长追踪局部频谱峰值，允许少量频率漂移和一个弱帧。连续至少 14 个步长才成为候选。该方法不能区分人声与乐器。自动谱面优先延音，在远离延音的密集区域尝试连打，强拍附近留出双押间隔。不同曲风仍需人工校正。验证时对照 tests/test_gameplay.py 的纯音、静音、随机节奏以及 tests/test_gui.py 的鼠标事件。
 
 桌面新媒体选择组合模式，命令行需显式选择 --features all --style phrases。新增玩法必须保留普通模式和旧工程回读能力。
+
+
+## 独立交付
+
+在 Git 工作树中执行 python scripts/release.py -o dist/release-04。输出目录必须不存在。工具取当前 HEAD 已跟踪内容，在临时目录构建源码、wheel、pyz、示例工程和谱包，完成回读后移交整套目录。未提交修改不进入交付。不要在含用户数据的分支上添加 --include-history。该参数用于获准的本地历史交接，默认不包含 Git 历史。
+
+进入输出目录运行 sha256sum -c SHA256SUMS，核对 BUILD.json 的 commit 和版本。Windows 可用 Get-FileHash -Algorithm SHA256 分别检查。源码包只含跟踪文件，完整包另含 dist 子目录和构建信息。pyz 与 wheel 都需要外部依赖。命令不会联网发布。CI 原生二进制和本地源码交付分别验证。

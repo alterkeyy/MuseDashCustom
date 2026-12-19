@@ -220,7 +220,7 @@ def build(e, track):
     line(
         root,
         label("◉  MuseDashCustom", "logo"),
-        label("   STUDIO   /   03", "accent"),
+        label("   STUDIO   /   04", "accent"),
         None,
         e.analysis_button,
         e.batch_button,
