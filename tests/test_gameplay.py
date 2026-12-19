@@ -64,3 +64,14 @@ def test_random_phrases(seed):
         check(notes, 0.075)
         check(crop(notes, 3.2, 172.1))
         assert all(0 <= n[0] < 180 and n[2] in BRUSHES for n in notes)
+
+
+@pytest.mark.parametrize("kind", ["0F", "0G"])
+@pytest.mark.parametrize(
+    "start,end", [(0.1, 1.7), (0.1, 3.1), (1.2, 1.8), (1.6, 3.1), (2, 2.5)]
+)
+def test_interleaved_endpoints_do_not_change_old_hold(start, end, kind):
+    notes = [(1, 11, kind), (2, 11, kind)]
+    with pytest.raises(ValueError):
+        change(notes, start, 11, kind, 4, end)
+    assert notes == [(1, 11, kind), (2, 11, kind)]

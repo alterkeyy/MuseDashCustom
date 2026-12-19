@@ -98,24 +98,37 @@ def objects_at(notes, t, lane, radius):
     return min(choices, default=(None, ()), key=lambda x: x[0])[1]
 
 
+def merge_events(notes, added):
+    """Validate both sets as objects before interleaving their endpoints."""
+    if any(code in RANGES for _, _, code in added):
+        spans = sorted(
+            (obj[0][0], obj[-1][0])
+            for source in (notes, added)
+            for obj in groups(source)
+            if obj[0][2] in RANGES
+        )
+        if any(left[1] >= right[0] for left, right in zip(spans, spans[1:])):
+            raise ValueError("持续段重叠，不能改变原有长按或连打的配对")
+    merged = sorted([*notes, *added])
+    check(merged, 0.08)
+    return merged
+
+
 def change(notes, t, lane, code, duration, end=None, radius=0.08):
     if not 0 <= t < duration:
         raise ValueError("请选择歌曲范围内的位置")
-    new = notes.copy()
     if not code:
-        for n in objects_at(notes, t, lane, radius):
-            new.remove(n)
-    elif code == "0E":
-        new.extend([(t, 11, code), (t, 12, code)])
+        obj = objects_at(notes, t, lane, radius)
+        return [note for note in notes if note not in obj]
+    if code == "0E":
+        added = [(t, 11, code), (t, 12, code)]
     elif code in RANGES:
         if end is None or end - t < 0.15 - 1e-8 or end >= duration:
             raise ValueError("长按或连打至少 0.15 秒且不能超过曲尾")
-        new.extend([(t, lane, code), (end, lane, code)])
+        added = [(t, lane, code), (end, lane, code)]
     else:
-        new.append((t, 12 if code == "0H" else lane, code))
-    new.sort()
-    check(new, 0.08)
-    return new
+        added = [(t, 12 if code == "0H" else lane, code)]
+    return merge_events(notes, added)
 
 
 def summary(notes):
