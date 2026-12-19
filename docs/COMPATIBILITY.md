@@ -1,0 +1,26 @@
+# CustomAlbums 兼容性说明
+
+核对基线为 [MDMods/CustomAlbums 6db6c3f](https://github.com/MDMods/CustomAlbums/tree/6db6c3f0c8843cd50b20a686b2bb0a084d2073d5)。没有复制游戏资源或嵌入模组。该基线的运行时还会按游戏内配置查找音符，文件能被解析只完成了兼容性验证的一部分。
+
+| 上游文件 | 本工具采用的约束 |
+| --- | --- |
+| Albums/ArchiveAlbum.cs | .mdm 为 ZIP，根目录直接放 info.json、cover.png 和曲谱，名称区分大小写 |
+| Data/AlbumInfo.cs、Utilities/Json.cs | name、author、levelDesigner、scene、bpm、difficulty1 至 difficulty3。BPM 与星级保存为字符串 |
+| Data/Album.cs | 每个非零难度映射到对应的 map1.bms、map2.bms 或 map3.bms |
+| Managers/AudioManager.cs | music.ogg 和 demo.ogg，统一使用 Vorbis。试听片段最长 20 秒 |
+| BmsLoader.cs | 以 GENRE 指定场景，BPM 决定每小节秒数，PLAYER 设置初速 |
+| Data/Bms.cs | 11 空中、12 地面、15 事件。01 小型、04 中型、0F 成对长按、0H 齿轮、10 音乐 |
+
+## 时间与难度
+
+导出时保留一个小节的入场时间。第 001 小节开头写入音乐事件 #00115:10。音符相对音乐起点的时间 t 按 round(t × BPM × 192 / 240) 量化，再按每小节 192 格拆分。120 BPM 下的理论舍入误差不超过 5.21 毫秒，另有音频分析和播放设备延迟。使用固定 BPM，以检测到的绝对时间放置事件。不会生成变速指令。
+
+默认星级 3、6、9 是建议值。默认仅使用普通音符。长按在相同轨道上成对出现。特殊音符与五种场景的组合仍需实机验证。困难及以上可启用长按，大师可启用地面齿轮。没有 Boss、双押或场景切换。校验器要求事件严格递增，拒绝长按期间的其他事件。
+
+## 游戏验收
+
+1. 在已有 Steam 版 Muse Dash 和符合[上游要求](https://github.com/MDMods/CustomAlbums#dependencies--requirements)的 DLC、MelonLoader、CustomAlbums 环境里，先确认已知可用的第三方谱能加载。Linux 使用现有 Proton 配置，确认模组已实际启动。
+2. 先备份同名文件。将 Orbit.mdm 放在游戏安装目录下的 Custom_Albums，保持压缩状态。Linux 目录名和大小写必须一致。无需将包放入 Proton 的模拟 C 盘。
+3. 打开 Custom Albums 分类。检查曲名、作者、封面、试听和三档难度。分别开局，确认进入音乐、上下轨可击打、结算正常。比较开头、中段和末尾的击打同步。
+4. 若偏差恒定，记录设备并以 10 毫秒步长调整偏移。若逐渐漂移，检查音频采样率和音乐事件时间，保留原文件与转换参数。若条目缺失，优先检查模组日志、目录层次、大小写和难度映射。
+5. 两平台用相同 SHA-256 的谱包，记录游戏版本、模组版本、平台、Proton 版本、场景、难度、结果和日志摘要。再单独测试 --special。避免把含私人路径或歌曲的日志直接上传。
