@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
+from .analysis import stem_events, tempo_map
 from .audio import RATE, analyze, decode, render_song, samples_for, tags
 from .chart import LEVELS, SLOTS, arrange, bms, clipped
 from .session import Settings, read_session
@@ -84,8 +85,15 @@ def validate(path):
             held = set()
             last = -1
             timeline = []
+            last_change = 1
             for line in lines:
                 if not re.match(r"^#\d", line) or line == "#00115:10":
+                    continue
+                change = re.fullmatch(r"#(\d{3})03:([0-9A-F]{2})", line)
+                if change:
+                    if int(change[1]) <= last_change or int(change[2], 16) < 40:
+                        raise ValueError("变速事件无效")
+                    last_change = int(change[1])
                     continue
                 match = re.fullmatch(r"#(\d{3})(11|12):([0-9A-Z]{384})", line)
                 if not match:
@@ -117,7 +125,7 @@ def validate(path):
 
 
 class Project:
-    def __init__(self, source, folder, cover=None):
+    def __init__(self, source, folder, cover=None, stem="mix", device="auto"):
         self.source = Path(source)
         self.folder = Path(folder)
         self.saved = None
@@ -142,7 +150,11 @@ class Project:
             self.title = clean(metadata.get("title", "")) or clean(self.source.stem)
             self.author = clean(metadata.get("artist", ""))
             self.duration = len(samples) / RATE
-            self.bpm, self.events = analyze(samples)
+            self.bpm, self.events = (
+                analyze(samples)
+                if stem == "mix"
+                else stem_events(self.folder, stem, device)
+            )
             artwork(self.folder, samples, cover)
             self.settings = Settings(title=self.title, author=self.author, bpm=self.bpm)
         step = max(1, len(samples) // 1800)
@@ -179,7 +191,16 @@ class Project:
             special=special,
             offset=offset,
         )
-        cfg.check(self.duration)
+        seconds = cfg.check(self.duration)
+        changes = (
+            tempo_map(
+                [(t - cfg.start, p, lane) for t, p, lane in self.events],
+                seconds,
+                cfg.bpm,
+            )
+            if cfg.variable
+            else []
+        )
         info = dict(
             name=clean(cfg.title) or self.title,
             author=clean(cfg.author) or self.author or "Unknown",
@@ -216,7 +237,9 @@ class Project:
                     )
                     notes = clipped(notes, cfg.start, cfg.end or self.duration)
                     z.writestr(
-                        f"map{level}.bms", bms(info, notes, level), zipfile.ZIP_DEFLATED
+                        f"map{level}.bms",
+                        bms(info, notes, level, changes),
+                        zipfile.ZIP_DEFLATED,
                     )
                 z.writestr("info.json", json.dumps(info, ensure_ascii=False, indent=2))
             counts = validate(archive)

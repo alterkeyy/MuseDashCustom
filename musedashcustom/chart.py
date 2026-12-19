@@ -52,7 +52,7 @@ def arrange(
     return notes
 
 
-def bms(info, notes, level):
+def bms(info, notes, level, changes=()):
     bpm = float(info["bpm"])
     if not math.isfinite(bpm) or not 40 <= bpm <= 300:
         raise ValueError("BPM 须在 40–300 之间")
@@ -69,8 +69,20 @@ def bms(info, notes, level):
         "#00115:10",
     ]
     rows = defaultdict(lambda: ["00"] * SLOTS)
+    segment_time = 0.0
+    segment_bar = 1
+    cursor = 0
+    lines.extend(f"#{bar:03}03:{tempo:02X}" for bar, tempo in changes)
     for t, lane, code in notes:
-        bar, index = divmod(round(t * bpm * SLOTS / 240), SLOTS)
+        while cursor < len(changes):
+            next_bar, next_tempo = changes[cursor]
+            boundary = segment_time + (next_bar - segment_bar) * 240 / bpm
+            if t < boundary:
+                break
+            segment_time, segment_bar, bpm = boundary, next_bar, next_tempo
+            cursor += 1
+        bar, index = divmod(round((t - segment_time) * bpm * SLOTS / 240), SLOTS)
+        bar += segment_bar - 1
         if not 0 <= bar < 999:
             raise ValueError("歌曲超过 BMS 小节范围，请降低 BPM 或裁剪")
         row = rows[bar + 1, lane]

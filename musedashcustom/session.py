@@ -24,6 +24,7 @@ class Settings:
     density: int = 100
     style: str = "balanced"
     special: bool = False
+    variable: bool = False
     start: float = 0
     end: float = 0
     gain: float = 0
@@ -45,7 +46,8 @@ class Settings:
             ):
                 raise ValueError("数值无效")
         if (
-            type(self.special) is not bool
+            type(self.variable) is not bool
+            or type(self.special) is not bool
             or type(self.offset) is not int
             or type(self.density) is not int
         ):

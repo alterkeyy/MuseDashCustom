@@ -11,12 +11,18 @@ from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QSoundEffect
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
+    QFormLayout,
+    QLabel,
     QMessageBox,
     QWidget,
 )
 
 from .album import Project, artwork
+from .analysis import sections, tempo_map
 from .audio import render_song
 from .batch import BatchDialog
 from .chart import LEVELS, arrange
@@ -26,16 +32,19 @@ from .studio import STYLES, build, current, restore
 
 
 class Loader(QThread):
-    def __init__(self, file):
+    def __init__(self, file, stem, device):
         super().__init__()
         self.file = file
+        self.stem, self.device = stem, device
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.project = None
         self.error = ""
 
     def run(self):
         try:
-            self.project = Project(self.file, self.tmp.name)
+            self.project = Project(
+                self.file, self.tmp.name, stem=self.stem, device=self.device
+            )
         except Exception as e:
             self.error = str(e)
 
@@ -58,6 +67,12 @@ class Track(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), QColor("#101425"))
         start = self.time(0)
+        if self.editor.project:
+            for t, name in self.editor.parts:
+                if start < t < start + self.span:
+                    x = round((t - start) * self.width() / self.span)
+                    p.setPen(QColor("#a89bea"))
+                    p.drawText(x + 6, self.height() - 11, name)
         w = self.width() / self.span
 
         def pos(t):
@@ -120,7 +135,67 @@ class Editor(QWidget):
         self.demo_tmp = None
         self.tick = None
         self.last_ms = 0
+        self.stem = "mix"
+        self.device = "auto"
         build(self, Track)
+        self.loop.toggled.connect(self.update_loop)
+
+    def update_loop(self):
+        if self.player:
+            self.player.setLoops(-1 if self.loop.isChecked() else 1)
+
+    def analysis_options(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("分析选项")
+        form = QFormLayout(dialog)
+        stems = QComboBox()
+        devices = QComboBox()
+        keys = ("mix", "drums", "bass", "vocals", "other")
+        backends = ("auto", "cpu", "cuda")
+        stems.addItems(
+            [
+                "原曲 · 本地频谱分析",
+                "Demucs · 鼓组",
+                "Demucs · 贝斯",
+                "Demucs · 人声",
+                "Demucs · 其他乐器",
+            ]
+        )
+        devices.addItems(["自动", "CPU", "CUDA"])
+        stems.setCurrentIndex(keys.index(self.stem))
+        devices.setCurrentIndex(backends.index(self.device))
+        form.addRow("分析音轨", stems)
+        form.addRow("Demucs 设备", devices)
+        form.addRow(
+            QLabel(
+                "对下一次导入和批处理生效，谱包保留完整原曲。\nDemucs 需要独立安装，首次运行可能联网下载模型。"
+            )
+        )
+        if self.project:
+            cfg = current(self)
+            parts = sections(self.project.events, self.project.duration)
+            changes = tempo_map(self.project.events, self.project.duration, cfg.bpm)
+            form.addRow(
+                "原曲段落",
+                QLabel("   ".join(f"{t}s {name}" for t, name in parts[:5]) or "—"),
+            )
+            form.addRow(
+                "候选变速",
+                QLabel(
+                    "   ".join(f"第 {bar} 小节 {bpm}" for bar, bpm in changes[:4])
+                    or "速度稳定"
+                ),
+            )
+        controls = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        controls.accepted.connect(dialog.accept)
+        controls.rejected.connect(dialog.reject)
+        form.addRow(controls)
+        if dialog.exec():
+            self.stem = keys[stems.currentIndex()]
+            self.device = backends[devices.currentIndex()]
+            self.status.setText("下次导入使用 " + stems.currentText())
 
     def batch(self):
         files = QFileDialog.getOpenFileNames(self, "批量选择媒体")[0]
@@ -201,7 +276,13 @@ class Editor(QWidget):
             self.tick.setVolume(self.volume.value() / 150)
 
     def set_busy(self, busy):
-        for widget in (self.open, self.batch_button, self.new_button, self.try_button):
+        for widget in (
+            self.open,
+            self.analysis_button,
+            self.batch_button,
+            self.new_button,
+            self.try_button,
+        ):
             widget.setEnabled(not busy)
         self.save_file.setEnabled(not busy and self.project is not None)
 
@@ -237,7 +318,7 @@ class Editor(QWidget):
             self.demo_player.setSource(QUrl())
         self.body.setEnabled(False)
         self.status.setText("正在转码并分析节拍…")
-        self.worker = Loader(file)
+        self.worker = Loader(file, self.stem, self.device)
         self.worker.finished.connect(self.ready)
         self.worker.start()
 
@@ -256,6 +337,7 @@ class Editor(QWidget):
             self.session.cleanup()
         self.session = job.tmp
         self.project = job.project
+        self.parts = sections(self.project.events, self.project.duration)
         restore(self, self.project.settings)
         self.future.clear()
         self.history.clear()
@@ -316,15 +398,14 @@ class Editor(QWidget):
         self.refresh()
 
     def reset(self):
-        if (
-            self.history
-            and QMessageBox.question(self, "重新生成", "清除三档手动编辑？")
-            != QMessageBox.StandardButton.Yes
-        ):
+        if (self.history or self.project.saved is not None) and QMessageBox.question(
+            self, "重新生成", "清除三档手动编辑？"
+        ) != QMessageBox.StandardButton.Yes:
             if self.sender() is self.special:
                 self.special.toggle()
             return
         self.generate()
+        self.project.saved = None
         self.mark()
 
     def shift(self, value):

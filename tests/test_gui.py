@@ -41,3 +41,45 @@ def test_editor(tmp_path, monkeypatch):
     assert target.exists(), editor.status.text()
     assert len(validate(target)) == 3
     assert editor.close()
+
+
+def test_reopen_and_failure(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.show()
+
+    def wait():
+        limit = time.monotonic() + 30
+        while editor.worker and time.monotonic() < limit:
+            app.processEvents()
+            time.sleep(0.01)
+        assert not editor.worker
+
+    editor.try_demo()
+    wait()
+    assert editor.project
+    editor.designer.setText("测试")
+    editor.stars[0].setValue(4)
+    editor.level_checks[1].setChecked(False)
+    editor.variable.setChecked(True)
+    editor.zoom.setCurrentIndex(0)
+    old = editor.notes().copy()
+    editor.edit(*old[0][:2], True)
+    editor.undo()
+    editor.redo()
+    assert len(editor.notes()) == len(old) - 1
+    target = tmp_path / "demo.mdc"
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", lambda *a, **kw: (str(target), "")
+    )
+    editor.save_project()
+    assert target.exists(), editor.status.text()
+    editor.load(target)
+    wait()
+    assert editor.notes() == old[1:] and editor.designer.text() == "测试"
+    assert editor.variable.isChecked() and not editor.level_checks[1].isChecked()
+    assert editor.stars[0].value() == 4
+    editor.load(tmp_path / "missing.mp3")
+    wait()
+    assert editor.body.isEnabled() and editor.notes() == old[1:]
+    assert editor.close()

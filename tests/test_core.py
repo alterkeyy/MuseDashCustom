@@ -261,3 +261,49 @@ def test_invalid_settings():
     ]:
         with pytest.raises(ValueError):
             Settings(**kw).check(12)
+
+
+def test_tempo_segments():
+    from musedashcustom.analysis import tempo_map
+
+    events = [(i * 0.5, 1, 11) for i in range(16)] + [
+        (8 + i * 0.4, 1, 12) for i in range(40)
+    ]
+    changes = tempo_map(events, 24, 120)
+    assert changes == [(5, 150)]
+    info = dict(name="x", author="A", scene="scene_01", bpm="120", difficulty1="4")
+    text = bms(info, [(7.5, 11, "01"), (8.4, 12, "04"), (9.6, 11, "01")], 1, changes)
+    assert "#00503:96" in text
+    assert "#00512:" + "00" * 48 + "04" in text
+    assert "#00611:01" in text
+
+
+def test_stem_adapter(monkeypatch, project):
+    from musedashcustom import analysis
+    from types import SimpleNamespace
+    import shutil
+
+    monkeypatch.setattr(analysis.shutil, "which", lambda name: None)
+    with pytest.raises(ValueError, match="Demucs"):
+        analysis.stem_events(project.folder, "drums", "cpu")
+    monkeypatch.undo()
+    original = shutil.which
+    monkeypatch.setattr(
+        analysis.shutil,
+        "which",
+        lambda name: "demucs" if name == "demucs" else original(name),
+    )
+    run = analysis.subprocess.run
+
+    def fake(cmd, **kwargs):
+        if cmd[0] != "demucs":
+            return run(cmd, **kwargs)
+        assert cmd[-3:-1] == ["--device", "cpu"]
+        output = project.folder / cmd[cmd.index("--out") + 1] / "htdemucs" / "music"
+        output.mkdir(parents=True)
+        ffmpeg("-i", cmd[-1], output / "drums.wav")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(analysis.subprocess, "run", fake)
+    bpm, events = analysis.stem_events(project.folder, "drums", "cpu")
+    assert abs(bpm - 120) < 1 and len(events) > 50

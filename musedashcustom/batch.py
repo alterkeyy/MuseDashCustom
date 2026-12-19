@@ -20,11 +20,12 @@ from .album import Project
 class Queue(QThread):
     progress = Signal(int, str)
 
-    def __init__(self, files, folder, cfg):
+    def __init__(self, files, folder, cfg, stem="mix", device="auto"):
         super().__init__()
         self.files = list(map(Path, files))
         self.folder = Path(folder)
         self.cfg = cfg
+        self.stem, self.device = stem, device
 
     def run(self):
         stems = Counter(f.stem.casefold() for f in self.files)
@@ -38,7 +39,7 @@ class Queue(QThread):
                 if target.exists():
                     raise FileExistsError("已存在，跳过")
                 with TemporaryDirectory() as tmp:
-                    project = Project(source, tmp)
+                    project = Project(source, tmp, stem=self.stem, device=self.device)
                     cfg = replace(
                         self.cfg,
                         title=project.title,
@@ -53,7 +54,11 @@ class Queue(QThread):
                         fade=0,
                         gain=0,
                     )
-                    project.export(target, settings=cfg)
+                    project.export(
+                        target,
+                        settings=project.settings if project.saved else cfg,
+                        charts=project.saved,
+                    )
                 result = "完成"
             except Exception as exc:
                 result = str(exc)
@@ -76,7 +81,7 @@ class BatchDialog(QDialog):
         stop = QPushButton("完成当前歌曲后停止")
         for item in (bar, log, stop):
             v.addWidget(item)
-        self.job = Queue(files, folder, cfg)
+        self.job = Queue(files, folder, cfg, parent.stem, parent.device)
         self.job.progress.connect(
             lambda i, t: (bar.setValue(i), log.appendPlainText(t))
         )

@@ -196,6 +196,7 @@ def build(e, track):
     root.setContentsMargins(24, 16, 24, 15)
     root.setSpacing(16)
     e.open = action("打开歌曲 / 工程", e.choose, "primary", "Ctrl+O")
+    e.analysis_button = action("分析选项", e.analysis_options)
     e.batch_button = action("批量制谱", e.batch)
     e.save_file = action("保存工程", e.save_project, "", "Ctrl+S")
     e.save_file.setEnabled(False)
@@ -204,6 +205,7 @@ def build(e, track):
         label("◉  MuseDashCustom", "logo"),
         label("   STUDIO   /   02", "accent"),
         None,
+        e.analysis_button,
         e.batch_button,
         e.save_file,
         e.open,
@@ -316,6 +318,9 @@ def build(e, track):
     chart.addRow("音符密度", e.density)
     e.special = QCheckBox("长按与齿轮（实验）")
     chart.addRow(e.special)
+    e.variable = QCheckBox("分段变速（实验）")
+    e.variable.clicked.connect(e.mark)
+    chart.addRow(e.variable)
     e.special.clicked.connect(e.reset)
     chart.addRow(action("应用风格并重新生成", e.reset))
     chart.addRow(label("导出难度与星级"))
@@ -414,6 +419,7 @@ def current(e):
         },
         style=STYLES[e.style_box.currentIndex()],
         special=e.special.isChecked(),
+        variable=e.variable.isChecked(),
         scene=e.scene.currentText(),
         stars=tuple(s.value() for s in e.stars),
         levels=tuple(i + 1 for i, w in enumerate(e.level_checks) if w.isChecked()),
@@ -440,6 +446,7 @@ def restore(e, cfg):
     e.last_offset = cfg.offset
     e.scene.setCurrentText(cfg.scene)
     e.special.setChecked(cfg.special)
+    e.variable.setChecked(cfg.variable)
     e.style_box.setCurrentIndex(STYLES.index(cfg.style))
     for i, star in enumerate(e.stars):
         star.setValue(cfg.stars[i])

@@ -34,6 +34,11 @@ def main(argv=None):
         if mode == "generate":
             p.add_argument("--title", default="")
         p.add_argument("--cover", type=Path)
+        p.add_argument("--variable", action="store_true", help="实验性分段变速")
+        p.add_argument(
+            "--stem", choices=["mix", "drums", "bass", "vocals", "other"], default="mix"
+        )
+        p.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
         p.add_argument("--bpm", type=float)
         p.add_argument("--offset", type=int, default=0, help="毫秒，正数延后音符")
         p.add_argument(
@@ -78,7 +83,7 @@ def main(argv=None):
         target = (a.output or source.parent) / (name + ".mdm")
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                project = Project(source, tmp, a.cover)
+                project = Project(source, tmp, a.cover, a.stem, a.device)
                 cfg = Settings(
                     **{
                         key: getattr(a, key)
@@ -103,6 +108,7 @@ def main(argv=None):
                     scene=a.scene,
                     offset=a.offset,
                     special=a.special,
+                    variable=a.variable,
                     levels=(1, 2, 3) if a.difficulty == "all" else [int(a.difficulty)],
                 )
                 if project.saved is not None:
