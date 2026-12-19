@@ -122,13 +122,13 @@ def decode(source, folder):
     return samples_for(music)
 
 
-def samples_for(music):
-    checkpoint("正在读取音频样本…")
+def _decode_pcm(music, *filters):
     raw = ffmpeg(
         "-t",
         MAX_SECONDS + 1,
         "-i",
         music,
+        *filters,
         "-ac",
         1,
         "-ar",
@@ -137,10 +137,34 @@ def samples_for(music):
         "f32le",
         "pipe:1",
     )
-    samples = np.frombuffer(raw, dtype="<f4")
-    duration = len(samples) / RATE
-    if not 3 <= duration <= MAX_SECONDS:
+    pcm = np.frombuffer(raw, dtype="<f4")
+    if not 3 <= len(pcm) / RATE <= MAX_SECONDS:
         raise ValueError("支持 3 秒至 20 分钟的歌曲")
+    if not np.isfinite(pcm).all():
+        raise ValueError("音频包含非有限采样值")
+    return pcm
+
+
+def _peak(pcm):
+    return float(max(pcm.max(), -pcm.min()))
+
+
+def samples_for(music):
+    checkpoint("正在读取音频样本…")
+    samples = _decode_pcm(music)
+    peak = _peak(samples)
+    # Opposite-polarity channels can cancel during mono conversion. For a
+    # suspiciously low mix, compare the first channel before declaring silence.
+    if peak < 0.03:
+        checkpoint("正在检查声道相消…")
+        left = _decode_pcm(music, "-af", "pan=mono|c0=c0")
+        if _peak(left) > max(1e-6, 4 * peak):
+            samples = left
+            peak = _peak(left)
+        del left
+    # Normalize only the detector input, never the audio delivered to the game.
+    if 1e-6 < peak < 0.03:
+        samples = samples * (0.5 / peak)
     return samples
 
 

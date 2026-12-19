@@ -423,3 +423,33 @@ def test_manual_mode_for_steady_tones(tmp_path):
         main(["generate", str(path), "--pulse", "2"])
     with pytest.raises(SystemExit):
         main(["generate", str(path), "--pulse", "2", "--bpm", "130", "--variable"])
+
+
+@pytest.mark.parametrize(
+    "filter_name",
+    ["pan=stereo|c0=c0|c1=-1*c0", "pan=stereo|c0=c0|c1=-0.99*c0", "volume=-65dB"],
+)
+def test_phase_or_quiet_mix_detected_without_rewriting_export(
+    filter_name, source, tmp_path
+):
+    from musedashcustom.audio import _decode_pcm
+
+    media = tmp_path / "quiet.wav"
+    ffmpeg("-i", source, "-t", 10, "-af", filter_name, media)
+    p = Project(media, tmp_path)
+    assert p.bpm == pytest.approx(120, abs=1)
+    assert p.wave.max() > 0.15
+    assert len(p.events) >= 17
+    raw = _decode_pcm(tmp_path / "music.ogg")
+    assert np.max(np.abs(raw)) < 0.03
+    out = tmp_path / "phase.mdm"
+    p.export(out)
+    with zipfile.ZipFile(out) as z:
+        assert z.read("music.ogg") == (tmp_path / "music.ogg").read_bytes()
+
+
+def test_true_silent_file_still_rejected(tmp_path):
+    silent = tmp_path / "silence.wav"
+    ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", 5, silent)
+    with pytest.raises(ValueError, match="静音"):
+        Project(silent, tmp_path)
