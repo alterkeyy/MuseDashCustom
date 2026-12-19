@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -20,7 +21,17 @@ class Review(QDialog):
         self.editor = editor
         self.origin = origin
         self.setMinimumWidth(570)
-        layout = QVBoxLayout(self)
+        frame = QVBoxLayout(self)
+        if editor.height() < 620:
+            scroll = QScrollArea()
+            content = QWidget()
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(content)
+            frame.addWidget(scroll, 1)
+            self.resize(600, max(420, editor.height() - 40))
+            layout = QVBoxLayout(content)
+        else:
+            layout = frame
         layout.setContentsMargins(22, 20, 22, 18)
         layout.setSpacing(12)
         title = QLabel("导出预检")
@@ -77,7 +88,7 @@ class Review(QDialog):
         close = QPushButton("返回编辑")
         close.setDefault(True)
         close.clicked.connect(self.accept)
-        layout.addWidget(close)
+        frame.addWidget(close)
 
     def jump(self, level, ms):
         e = self.editor

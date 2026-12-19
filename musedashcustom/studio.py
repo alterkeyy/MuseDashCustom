@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
     QMenu,
     QPushButton,
@@ -58,6 +59,42 @@ QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
 QCheckBox::indicator{width:15px;height:15px;border:1px solid #68708e;border-radius:5px}
 QCheckBox::indicator:checked{background:#72e6cb;border:1px solid #72e6cb}
 """
+
+
+COMPACT = """
+QWidget {font-size:13px}
+QLabel#logo{font-size:17px}
+QPushButton,QLineEdit,QComboBox,QSpinBox,QDoubleSpinBox,QWidget#panel QPushButton,QWidget#panel QLineEdit,QWidget#panel QComboBox,QWidget#panel QSpinBox,QWidget#panel QDoubleSpinBox{padding:5px 6px}
+QPushButton#primary,QPushButton#mint {padding:7px 10px}
+QTabBar::tab{padding:7px 9px}
+"""
+
+
+def resize_layout(e):
+    compact = e.width() < 1050 or e.height() < 625
+    if getattr(e, "compact", None) == compact:
+        return
+    e.compact = compact
+    e.setStyleSheet(THEME + (COMPACT if compact else ""))
+    e.version_label.setVisible(not compact)
+    e.brush_help.setVisible(not compact)
+    e.volume_caption.setVisible(not compact)
+    e.volume.setFixedWidth(56 if compact else 80)
+    e.track.setMinimumHeight(118 if compact else 148)
+    e.side_panel.setFixedWidth(304 if compact else 334)
+    e.side_panel.layout().setContentsMargins(
+        *((10, 10, 10, 10) if compact else (16, 15, 16, 16))
+    )
+    e.side_panel.layout().setSpacing(6 if compact else 12)
+    e.body.layout().setSpacing(12 if compact else 20)
+    e.layout().setContentsMargins(*((12, 9, 12, 8) if compact else (24, 16, 24, 15)))
+    e.layout().setSpacing(7 if compact else 12)
+    e.controls.setSpacing(6 if compact else 11)
+    e.intro.setContentsMargins(*((28, 20, 16, 20) if compact else (58, 35, 20, 35)))
+    e.hero.setStyleSheet(
+        f"font-size:{30 if compact else 40}px;font-weight:800;color:#fff;background:transparent;padding:14px 0"
+    )
+    e.refresh_counter()
 
 
 def label(text, kind="muted"):
@@ -231,6 +268,8 @@ def build(e, track):
     e.setStyleSheet(THEME)
     e.resize(1200, 790)
     root = QVBoxLayout(e)
+    root.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+    e.setMinimumSize(760, 480)
     root.setContentsMargins(24, 16, 24, 15)
     root.setSpacing(12)
     e.open = action("打开歌曲 / 工程", e.choose, "primary", "Ctrl+O")
@@ -238,10 +277,11 @@ def build(e, track):
     e.batch_button = action("批量制谱", e.batch)
     e.save_file = action("保存工程", e.save_project, "", "Ctrl+S")
     e.save_file.setEnabled(False)
+    e.version_label = label(f"   STUDIO   /   {__version__}", "accent")
     line(
         root,
         label("◉  MuseDashCustom", "logo"),
-        label(f"   STUDIO   /   {__version__}", "accent"),
+        e.version_label,
         None,
         e.analysis_button,
         e.batch_button,
@@ -251,18 +291,16 @@ def build(e, track):
     e.pages = QStackedLayout()
     root.addLayout(e.pages, 1)
     welcome = Record()
-    intro = QVBoxLayout(welcome)
+    intro = e.intro = QVBoxLayout(welcome)
     intro.setContentsMargins(58, 35, 20, 35)
     intro.addStretch()
     intro.addWidget(label("M U S I C    /    C H A R T    S T U D I O", "accent"))
-    hero = QLabel("把喜欢的歌\n做成双轨谱面")
+    hero = e.hero = QLabel("把喜欢的歌\n做成双轨谱面")
     hero.setStyleSheet(
         "font-size:40px;font-weight:800;color:#fff;background:transparent;padding:14px 0"
     )
     intro.addWidget(hero)
-    desc = QLabel(
-        "拖入音视频、.mdc 工程或本工具生成的 .mdm\n多选或拖入文件夹可批量导出 CustomAlbums 谱包。"
-    )
+    desc = QLabel("拖入音视频、.mdc 工程或自制谱包\n多选或拖入文件夹可批量制谱。")
     desc.setStyleSheet("color:#dbd6f6;font-size:15px;background:transparent")
     intro.addWidget(desc)
     intro.addSpacing(25)
@@ -276,7 +314,7 @@ def build(e, track):
     columns = QHBoxLayout(e.body)
     columns.setContentsMargins(0, 0, 0, 0)
     columns.setSpacing(20)
-    left = QWidget()
+    left = e.side_panel = QWidget()
     left.setObjectName("panel")
     left.setFixedWidth(334)
     columns.addWidget(left)
@@ -447,7 +485,7 @@ def build(e, track):
     e.style_box.activated.connect(e.mark)
     e.density.valueChanged.connect(e.mark)
     e.navigation = Navigation(e, page("定位"))
-    right = QVBoxLayout()
+    right = e.controls = QVBoxLayout()
     columns.addLayout(right, 1)
     right.setSpacing(11)
     e.level = choices([v[0] for v in LEVELS.values()])
@@ -479,6 +517,7 @@ def build(e, track):
     e.end.valueChanged.connect(e.overview.update)
     e.seek = QSlider(Qt.Orientation.Horizontal)
     right.addWidget(e.track, 1)
+    e.brush_help = label("左绘制 · 右删除 · Alt+E")
     line(
         right,
         "笔刷",
@@ -488,7 +527,7 @@ def build(e, track):
         action("撤销", e.undo, "", "Ctrl+Z"),
         action("重做", e.redo, "", "Ctrl+Shift+Z"),
         None,
-        "左绘制 · 右删除 · Alt+E",
+        e.brush_help,
     )
     right.addWidget(e.seek)
     e.seek.valueChanged.connect(e.scrub)
@@ -505,7 +544,10 @@ def build(e, track):
     e.rate.currentIndexChanged.connect(e.playback_options)
     e.hit = QCheckBox("打击音")
     e.loop = QCheckBox("循环")
-    line(right, e.play, e.clock, e.rate, e.hit, e.loop, None, "音量", e.volume)
+    e.volume_caption = label("音量")
+    line(
+        right, e.play, e.clock, e.rate, e.hit, e.loop, None, e.volume_caption, e.volume
+    )
     e.destination = choices(["另存为…"])
     from .steam import locations
 

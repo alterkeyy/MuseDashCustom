@@ -71,6 +71,8 @@ def main():
     editor.seek.setValue(13000)
     editor.navigation.endpoint("b")
     shot("navigation")
+    editor.resize(800, 520)
+    shot("compact")
     editor.dirty = False
     editor.close()
 

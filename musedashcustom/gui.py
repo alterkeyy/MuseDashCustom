@@ -36,7 +36,7 @@ from .outputs import fingerprint
 from .recovery import Recovery
 from .review import Review
 from .session import FEATURES, save_session
-from .studio import build, current, restore
+from .studio import build, current, restore, resize_layout
 from .tasks import checkpoint, controlled
 from .timeline import Timeline
 from .timing import BeatGrid, TapTempo
@@ -171,6 +171,11 @@ class Editor(QWidget):
         build(self, Track)
         self.recovery = Recovery(self)
         self.loop.toggled.connect(self.update_loop)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "volume_caption"):
+            resize_layout(self)
 
     def update_loop(self):
         segment = self.navigation.state.span
@@ -691,11 +696,17 @@ class Editor(QWidget):
     def notes(self):
         return self.charts.get(self.level.currentIndex() + 1, [])
 
+    def refresh_counter(self):
+        text = summary(self.notes())
+        self.count.setText(
+            text.split("  ·  ")[0] if getattr(self, "compact", False) else text
+        )
+        self.count.setToolTip(text + "\n双押、长按与连打均按一组统计")
+
     def refresh(self):
         self.show_pending()
         self.track.timeline = Timeline(self.notes())
-        self.count.setText(summary(self.notes()))
-        self.count.setToolTip("双押、长按与连打均按一组统计")
+        self.refresh_counter()
         self.track.drag = None
         self.track.update()
 
@@ -966,6 +977,9 @@ def run(files=()):
 
     app = QApplication([sys.argv[0]])
     window = Editor()
+    if screen := app.primaryScreen():
+        area = screen.availableGeometry()
+        window.resize(min(1200, area.width() - 24), min(790, area.height() - 56))
     window.show()
     if files:
         QTimer.singleShot(0, lambda: window.open_inputs(files))

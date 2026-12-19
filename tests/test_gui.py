@@ -589,3 +589,48 @@ def test_multi_drop_routes_to_batch_without_switching_dirty_song(tmp_path, monke
     editor.dirty = False
     editor.close()
     app.processEvents()
+
+
+def test_compact_editor_keeps_actions_visible_at_800x520():
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QTabWidget
+    import numpy as np
+
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.project = SimpleNamespace(duration=1184, wave=np.ones(1800))
+    editor.parts = []
+    editor.charts = {
+        i: [(0.5, 11, "0F"), (0.7, 12, "04"), (4, 11, "0F")] for i in (1, 2, 3)
+    }
+    editor.pages.setCurrentWidget(editor.body)
+    editor.body.setEnabled(True)
+    editor.tool.setCurrentIndex(2)
+    editor.level.setCurrentIndex(2)
+    editor.loop.setText("循环 A/B")
+    editor.resize(800, 520)
+    editor.show()
+    for _ in range(3):
+        app.processEvents()
+    assert editor.compact and editor.size().width() == 800
+    for control in (
+        editor.save,
+        editor.inspect_button,
+        editor.play,
+        editor.tool,
+        editor.track,
+        editor.hold_time,
+    ):
+        assert control.isVisible() and editor.rect().contains(
+            control.mapTo(editor, control.rect().bottomRight())
+        )
+    tabs = editor.findChild(QTabWidget)
+    for i in range(tabs.count()):
+        tabs.setCurrentIndex(i)
+        app.processEvents()
+        assert tabs.currentWidget().horizontalScrollBar().maximum() == 0
+    editor.resize(1200, 790)
+    app.processEvents()
+    assert not editor.compact and editor.brush_help.isVisible()
+    editor.dirty = False
+    editor.close()
