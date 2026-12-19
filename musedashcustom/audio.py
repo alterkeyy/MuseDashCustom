@@ -368,54 +368,62 @@ def analyze(samples):
     return float(bpm), events
 
 
+def _render_segment(source, target, cfg, full, start, length, quality):
+    """Apply fades on the trimmed song clock, not the excerpt's local clock."""
+    filters = [f"volume={cfg.gain}dB"]
+    if cfg.fade:
+        # Input seeking starts the stream at zero. Restore the segment's
+        # position for the fade envelopes and reset PTS for output duration.
+        filters.extend(
+            [
+                f"asetpts=N/SR/TB+{start}/TB",
+                f"afade=t=in:d={cfg.fade}",
+                f"afade=t=out:st={full - cfg.fade}:d={cfg.fade}",
+                "asetpts=N/SR/TB",
+            ]
+        )
+    ffmpeg(
+        "-ss",
+        round(cfg.start + start, 9),
+        "-i",
+        source,
+        "-map",
+        "0:a:0",
+        "-map_metadata",
+        "-1",
+        "-t",
+        round(length, 9),
+        "-af",
+        ",".join(filters),
+        "-c:a",
+        "libvorbis",
+        "-q:a",
+        quality,
+        target,
+    )
+
+
+def render_preview(folder, output, settings, duration):
+    """Seek directly to the requested excerpt, even on very long tracks."""
+    full = settings.audio_duration(duration)
+    start = (
+        settings.preview
+        if settings.preview >= 0
+        else max(0, min(full * 0.33, full - settings.length))
+    )
+    length = min(settings.length, full - start)
+    checkpoint("正在生成选曲试听片段…")
+    target = output / "demo.ogg"
+    _render_segment(folder / "music.ogg", target, settings, full, start, length, 4)
+    return target
+
+
 def render_song(folder, output, settings, duration):
     checkpoint("正在处理裁剪与音量…")
-    length = settings.check(duration)
+    full = settings.check(duration)
     original = folder / "music.ogg"
     music = original
     if settings.start or settings.end or settings.gain or settings.fade:
         music = output / "music.ogg"
-        filters = [f"volume={settings.gain}dB"]
-        if settings.fade:
-            filters.extend(
-                [
-                    f"afade=t=in:d={settings.fade}",
-                    f"afade=t=out:st={length - settings.fade}:d={settings.fade}",
-                ]
-            )
-        ffmpeg(
-            "-ss",
-            settings.start,
-            "-i",
-            original,
-            "-t",
-            length,
-            "-af",
-            ",".join(filters),
-            "-c:a",
-            "libvorbis",
-            "-q:a",
-            5,
-            music,
-        )
-    preview = (
-        settings.preview
-        if settings.preview >= 0
-        else max(0, min(length * 0.33, length - settings.length))
-    )
-    checkpoint("正在生成选曲试听片段…")
-    demo = output / "demo.ogg"
-    ffmpeg(
-        "-i",
-        music,
-        "-ss",
-        preview,
-        "-t",
-        settings.length,
-        "-c:a",
-        "libvorbis",
-        "-q:a",
-        4,
-        demo,
-    )
-    return music, demo
+        _render_segment(original, music, settings, full, 0, full, 5)
+    return music, render_preview(folder, output, settings, duration)

@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 from .album import Project
 from .analysis import sections, tempo_map
 from .artwork import attachment, picture, replace_cover
-from .audio import render_song
+from .audio import render_preview
 from .batch import BatchDialog
 from .chart import LEVELS
 from .demo import synthesize
@@ -138,7 +138,7 @@ class Preview(MediaWorker):
 
     def process(self):
         with tempfile.TemporaryDirectory(dir=self.project.folder) as tmp:
-            _, demo = render_song(
+            demo = render_preview(
                 self.project.folder, Path(tmp), self.settings, self.project.duration
             )
             checkpoint()

@@ -114,6 +114,9 @@ class Settings:
             ):
                 raise ValueError("工程音频参数超过编辑范围")
             return
+        return self.audio_duration(duration)
+
+    def audio_duration(self, duration):
         stop = self.end or duration
         if not 0 <= self.start <= stop - 3 or stop > duration + 0.001:
             raise ValueError("裁剪范围必须在歌曲内且至少 3 秒")

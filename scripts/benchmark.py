@@ -46,7 +46,7 @@ def viewport():
 
 def long_song():
     from musedashcustom.album import Project
-    from musedashcustom.audio import ffmpeg
+    from musedashcustom.audio import ffmpeg, render_preview
     from musedashcustom.demo import synthesize
     from musedashcustom.session import FEATURES, Settings
 
@@ -65,6 +65,14 @@ def long_song():
         start = time.perf_counter()
         counts = project.export(folder / "long.mdm", settings=cfg)
         print(f"Export {time.perf_counter() - start:.3f} s, events {counts}")
+        cfg = Settings(start=8, end=1160, gain=-1.5, fade=2, preview=1100, length=15)
+        with tempfile.TemporaryDirectory() as dest:
+            elapsed = []
+            for _ in range(2):
+                start = time.perf_counter()
+                render_preview(folder, Path(dest), cfg, project.duration)
+                elapsed.append(time.perf_counter() - start)
+            print(f"15s preview average {statistics.mean(elapsed):.3f} s")
         if sys.platform.startswith("linux"):
             import resource
 
