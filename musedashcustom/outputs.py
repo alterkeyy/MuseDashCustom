@@ -1,11 +1,37 @@
 """Plan the entire queue once. Retries must use the same destinations."""
 
+import hashlib
 import os
+import re
 import shutil
 import stat
 from collections import Counter
 from pathlib import Path
 from unicodedata import normalize
+
+
+def portable_stem(value):
+    """Sanitize only derived names, never the original filename or title."""
+    name = normalize("NFC", value)
+    name = "".join(
+        "_" if c in '<>:"/\\|?*' or ord(c) < 32 or 0xD800 <= ord(c) <= 0xDFFF else c
+        for c in name
+    )
+    name = name.strip(" .") or "track"
+    if re.fullmatch(
+        r"(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])",
+        name.partition(".")[0].rstrip(),
+        re.I,
+    ):
+        name = "_" + name
+    encoded = name.encode("utf-8")
+    if len(encoded) > 210:
+        name = (
+            encoded[:198].decode("utf-8", errors="ignore").rstrip(" .")
+            + "-"
+            + hashlib.sha256(encoded).hexdigest()[:10]
+        )
+    return name
 
 
 def _key(path):
@@ -19,6 +45,7 @@ def plan(files, folder=None):
     jobs = []
     for src in sources:
         name = src.name if stems[_key(src.stem)] > 1 else src.stem
+        name = portable_stem(name)
         if src.suffix.casefold() == ".mdm":
             name += "-edit"
         dest = Path(folder) if folder else src.parent

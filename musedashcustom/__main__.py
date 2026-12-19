@@ -7,7 +7,7 @@ from pathlib import Path
 from . import __version__
 from .gameplay import FEATURES
 from .imports import media_files
-from .outputs import fingerprint, plan
+from .outputs import fingerprint, plan, portable_stem
 
 
 def main(argv=None):
@@ -140,7 +140,7 @@ def main(argv=None):
         if a.source.suffix.lower() not in (".mdm", ".mdc"):
             parser.error("guide 需要 .mdm 或 .mdc")
         target = a.output or a.source.with_name(
-            f"{a.source.stem}-guide-{a.difficulty}.ogg"
+            f"{portable_stem(a.source.stem)}-guide-{a.difficulty}.ogg"
         )
         try:
             expected = fingerprint(target)

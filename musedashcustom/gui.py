@@ -33,7 +33,7 @@ from .doctor import audio_status
 from .gameplay import BRUSHES, change, summary
 from .imports import collect
 from .guide import export_guide
-from .outputs import fingerprint
+from .outputs import fingerprint, portable_stem
 from .recovery import Recovery
 from .review import Review
 from .session import FEATURES, save_session
@@ -316,12 +316,14 @@ class Editor(QWidget):
         self.load(str(path), track=1)
 
     def base(self):
-        source = self.project.source
-        if self.demo_tmp and source.parent == Path(self.demo_tmp.name):
-            return Path.home() / source.name
+        source = self.document_path or self.project.source
+        directory = source.parent
+        if self.demo_tmp and directory == Path(self.demo_tmp.name):
+            directory = Path.home()
+        name = portable_stem(source.stem)
         if source.suffix.lower() == ".mdm":
-            return source.with_name(source.stem + "-edit.mdm")
-        return source
+            name += "-edit"
+        return directory / (name + ".mdm")
 
     @property
     def dirty(self):
@@ -355,7 +357,9 @@ class Editor(QWidget):
             else:
                 suggestion = self.document_path or self.base().with_suffix(".mdc")
                 if save_as and self.document_path:
-                    suggestion = suggestion.with_name(suggestion.stem + "-copy.mdc")
+                    suggestion = suggestion.with_name(
+                        portable_stem(suggestion.stem) + "-copy.mdc"
+                    )
                 name = QFileDialog.getSaveFileName(
                     self,
                     "保存便携工程",

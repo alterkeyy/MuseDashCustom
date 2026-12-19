@@ -8,7 +8,7 @@ from uuid import uuid4
 from PySide6.QtCore import QObject, QThread, QTimer
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-from .outputs import fingerprint
+from .outputs import fingerprint, portable_stem
 from .session import save_session
 
 
@@ -71,7 +71,7 @@ class Recovery(QObject):
             return
         self.path = (
             Path(folder)
-            / f"{self.editor.project.source.stem[:50]}-recovery-{uuid4().hex[:12]}.mdc"
+            / f"{portable_stem(self.editor.project.source.stem)[:50]}-recovery-{uuid4().hex[:12]}.mdc"
         )
         self.editor.recovery_info.setToolTip(str(self.path))
         self.capture()

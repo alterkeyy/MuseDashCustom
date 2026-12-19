@@ -84,3 +84,30 @@ def test_media_folder_order_and_multi_drop_dedup(tmp_path):
         [tmp_path / "B.wav", tmp_path, tmp_path / "song.mdm", tmp_path / "B.wav"]
     )
     assert [p.name for p in files] == ["B.wav", "a.MP3", "c.opus", "d.aif", "song.mdm"]
+
+
+def test_portable_automatic_names_keep_original_title_separate():
+    from musedashcustom.outputs import portable_stem
+
+    assert portable_stem("音乐 · 夜✦") == "音乐 · 夜✦"
+    assert portable_stem("  test?.*  ") == "test_._"
+    assert portable_stem("NUL.live") == "_NUL.live"
+    assert portable_stem("com¹") == "_com¹"
+    assert portable_stem("LPT10") == "LPT10"
+    assert portable_stem("...") == "track"
+    assert portable_stem("test\nfile") == "test_file"
+    assert portable_stem("a" * 230 + "b") != portable_stem("a" * 230 + "c")
+    assert len(portable_stem("歌" * 120).encode()) <= 210
+    assert portable_stem("a\\b:c") == "a_b_c"
+    paths = plan(["A?.wav", "A*.mp3"], Path("safe"))
+    assert [p.name for _, p in paths] == ["A_.mdm", "A_-2.mdm"]
+
+
+def test_stem_normalization_and_file_names():
+    from musedashcustom.outputs import portable_stem
+
+    assert portable_stem("e\u0301") == portable_stem("é")
+    first = Path("冬" * 78 + ".mp3")
+    files = plan([first, first.with_suffix(".flac")])
+    assert files[0][1] != files[1][1]
+    assert all(len(out.name.encode()) < 255 for _, out in files)
