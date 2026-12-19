@@ -121,7 +121,7 @@ def ffmpeg(*args, timeout=600):
     return result.stdout
 
 
-def decode(source, folder, track=1):
+def decode(source, folder, track=1, window=None):
     source = Path(source).resolve(strict=True)
     if not source.is_file():
         raise ValueError("请选择本地媒体文件")
@@ -129,7 +129,15 @@ def decode(source, folder, track=1):
         raise ValueError("音轨编号从 1 开始")
     checkpoint(f"正在转换第 {track} 条音轨…")
     music = folder / "music.ogg"
+    seek = []
+    limit = MAX_SECONDS + 1
+    if window:
+        start, limit = window
+        if not 0 <= start < 1e12 or not 3 <= limit <= MAX_SECONDS:
+            raise ValueError("导入片段起点或时长无效")
+        seek = ["-ss", start]
     ffmpeg(
+        *seek,
         "-i",
         source,
         "-map",
@@ -137,7 +145,7 @@ def decode(source, folder, track=1):
         "-map_metadata",
         "-1",
         "-t",
-        MAX_SECONDS + 1,
+        limit,
         "-ac",
         2,
         "-ar",
@@ -168,7 +176,9 @@ def _decode_pcm(music, *filters):
     )
     pcm = np.frombuffer(raw, dtype="<f4")
     if not 3 <= len(pcm) / RATE <= MAX_SECONDS:
-        raise ValueError("支持 3 秒至 20 分钟的歌曲")
+        raise ValueError(
+            "输入须为 3 秒至 20 分钟。长文件可在分析选项指定片段或使用 --extract"
+        )
     if not np.isfinite(pcm).all():
         raise ValueError("音频包含非有限采样值")
     return pcm

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import __version__
 from .gameplay import FEATURES
-from .imports import media_files
+from .imports import media_files, excerpt
 from .outputs import fingerprint, plan, portable_stem
 
 
@@ -62,6 +62,12 @@ def main(argv=None):
             mode, help="转换单个文件" if mode == "generate" else "批量转换媒体目录"
         )
         p.add_argument("source", type=Path)
+        p.add_argument(
+            "--extract",
+            nargs=2,
+            metavar=("起点", "时长"),
+            help="只导入指定片段，支持秒或时:分:秒",
+        )
         p.add_argument("-o", "--output", type=Path, help="输出目录")
         p.add_argument("--track", type=int, default=1, help="输入音轨序号，从 1 开始")
         p.add_argument("--designer", default="MuseDashCustom")
@@ -213,6 +219,12 @@ def main(argv=None):
                     f"音频解码通过 · 主音轨 {result['duration_seconds']:.3f} 秒 · 试听 {result['preview_seconds']:.3f} 秒"
                 )
         return 0
+    try:
+        window = excerpt(*a.extract) if a.extract else None
+    except ValueError as exc:
+        parser.error(str(exc))
+    if window and a.mode == "generate" and a.source.suffix.lower() in (".mdm", ".mdc"):
+        parser.error("工程与谱包请在编辑器中裁剪")
     if a.track < 1:
         parser.error("--track 从 1 开始")
     if a.pulse and (a.bpm is None or a.stem != "mix" or a.variable):
@@ -246,6 +258,7 @@ def main(argv=None):
                     manual_bpm=a.bpm,
                     embedded=a.embedded_cover,
                     track=a.track,
+                    window=window,
                 )
                 if project.cover_fallback and not a.json:
                     print("未找到可用内嵌封面，已生成波形封面", file=sys.stderr)
@@ -290,6 +303,7 @@ def main(argv=None):
                     bpm=cfg.bpm,
                     seconds=round(project.duration, 4),
                     track=project.input_track,
+                    source_window=project.window,
                     dry_run=a.dry_run,
                     exists=expected is not None,
                     cover_fallback=project.cover_fallback,

@@ -97,12 +97,14 @@ class Project:
         manual_bpm=120,
         embedded=False,
         track=1,
+        window=None,
     ):
         self.source = Path(source)
         self.folder = Path(folder)
         self.saved = None
         self.cover_index = None
         self.input_track = track
+        self.window = window
         self.tracks = []
         self.cover_fallback = False
         self.grids = {}
@@ -113,6 +115,7 @@ class Project:
         kind = self.source.suffix.lower()
         if kind in (".mdc", ".mdm"):
             self.input_track = 1
+            self.window = None
             if kind == ".mdc":
                 settings, self.saved, self.events, self.markers = read_session(
                     self.source, self.folder, self.grids
@@ -177,7 +180,7 @@ class Project:
                 raise ValueError(
                     f"该文件只有 {len(self.tracks)} 条音轨，无法读取第 {track} 条"
                 )
-            samples = decode(source, self.folder, track)
+            samples = decode(source, self.folder, track, window)
             self.title = clean(metadata.get("title", "")) or clean(self.source.stem)
             self.author = clean(metadata.get("artist", ""))
             self.duration = len(samples) / RATE

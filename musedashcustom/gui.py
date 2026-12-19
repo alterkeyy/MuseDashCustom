@@ -13,6 +13,9 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QSoundEffect
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
+    QCheckBox,
+    QLineEdit,
+    QHBoxLayout,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -31,7 +34,7 @@ from .chart import LEVELS
 from .demo import synthesize
 from .doctor import audio_status
 from .gameplay import BRUSHES, change, summary
-from .imports import collect
+from .imports import collect, excerpt
 from .guide import export_guide
 from .outputs import fingerprint, portable_stem
 from .recovery import Recovery
@@ -63,10 +66,11 @@ class MediaWorker(QThread):
 
 
 class Loader(MediaWorker):
-    def __init__(self, file, stem, device, manual_bpm, track=1):
+    def __init__(self, file, stem, device, manual_bpm, track=1, window=None):
         super().__init__()
         self.file = file
         self.input_track = track
+        self.window = window
         self.manual_bpm = manual_bpm
         self.stem, self.device = stem, device
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -80,6 +84,7 @@ class Loader(MediaWorker):
             device=self.device,
             manual_bpm=self.manual_bpm,
             track=self.input_track,
+            window=self.window,
         )
         checkpoint()
 
@@ -181,6 +186,7 @@ class Editor(QWidget):
         self.tick = None
         self.last_ms = 0
         self.input_track = 1
+        self.source_window = None
         self.manual_bpm = 120
         self.tapper = TapTempo()
         self.stem = "mix"
@@ -239,9 +245,27 @@ class Editor(QWidget):
         stems.currentIndexChanged.connect(mode)
         mode()
         form.addRow("手动速度", manual)
+        clip = QCheckBox("仅导入指定片段")
+        clip.setChecked(self.source_window is not None)
+        form.addRow(clip)
+        start, length = self.source_window or (0, 180)
+        clip_start = QLineEdit(str(start))
+        clip_length = QLineEdit(str(length))
+        row = QHBoxLayout()
+        for field, name in ((clip_start, "起点"), (clip_length, "时长")):
+            field.setAccessibleName(name)
+            field.setPlaceholderText("分:秒")
+            field.setMaxLength(32)
+            field.setEnabled(clip.isChecked())
+            clip.toggled.connect(field.setEnabled)
+            row.addWidget(field)
+        form.addRow("起点 / 时长", row)
+        warning = QLabel("可填秒数或时:分:秒。导入最长 20 分钟。")
+        warning.setWordWrap(True)
+        form.addRow(warning)
         form.addRow(
             QLabel(
-                "对下一次导入和批处理生效，谱包保留完整原曲。\nDemucs 需要独立安装，首次运行可能联网下载模型。"
+                "对之后的媒体和批处理生效，只打包已导入的音频。\nDemucs 需要独立安装，首次运行可能联网下载模型。"
             )
         )
         if self.project:
@@ -262,7 +286,20 @@ class Editor(QWidget):
         controls = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
-        controls.accepted.connect(dialog.accept)
+
+        def apply():
+            try:
+                self.source_window = (
+                    excerpt(clip_start.text(), clip_length.text())
+                    if clip.isChecked()
+                    else None
+                )
+            except ValueError as error:
+                warning.setText(str(error))
+                return
+            dialog.accept()
+
+        controls.accepted.connect(apply)
         controls.rejected.connect(dialog.reject)
         form.addRow(controls)
         if dialog.exec():
@@ -270,7 +307,15 @@ class Editor(QWidget):
             self.device = backends[devices.currentIndex()]
             self.manual_bpm = manual.value()
             self.input_track = number.value()
-            self.status.setText("下次导入使用 " + stems.currentText())
+            self.analysis_button.setText(
+                "分析 · 片段" if self.source_window else "分析选项"
+            )
+            hint = (
+                f" · 起点 {self.source_window[0]:g} 秒，时长 {self.source_window[1]:g} 秒"
+                if self.source_window
+                else ""
+            )
+            self.status.setText("下次导入使用 " + stems.currentText() + hint)
 
     def batch(self):
         files = QFileDialog.getOpenFileNames(self, "批量选择媒体")[0]
@@ -313,7 +358,7 @@ class Editor(QWidget):
                 self.demo_tmp.cleanup()
                 self.demo_tmp = None
                 return
-        self.load(str(path), track=1)
+        self.load(str(path), track=1, window=None)
 
     def base(self):
         source = self.document_path or self.project.source
@@ -584,9 +629,9 @@ class Editor(QWidget):
         project = self.project
         self.input_selector.setCurrentIndex(project.input_track - 1)
         if index + 1 != project.input_track:
-            self.load(project.source, track=index + 1)
+            self.load(project.source, track=index + 1, window=project.window)
 
-    def load(self, file, *, track=None):
+    def load(self, file, *, track=None, window=...):
         if self.recovery.worker:
             self.status.setText("恢复副本正在写入，请稍后再打开文件")
             return
@@ -603,6 +648,7 @@ class Editor(QWidget):
                 self.device,
                 self.manual_bpm,
                 track=track or self.input_track,
+                window=self.source_window if window is ... else window,
             ),
             self.ready,
             "正在读取媒体…",

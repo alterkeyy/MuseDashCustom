@@ -36,9 +36,11 @@ class Queue(QThread):
         jobs=None,
         manual_bpm=120,
         track=1,
+        window=None,
     ):
         super().__init__()
         self.track = track
+        self.source_window = window
         self.manual_bpm = manual_bpm
         self.jobs = plan(files, folder) if jobs is None else list(jobs)
         self.cfg = cfg
@@ -61,6 +63,7 @@ class Queue(QThread):
                 device=self.device,
                 manual_bpm=self.manual_bpm,
                 track=self.track,
+                window=self.source_window,
             )
             cfg = replace(
                 self.cfg,
@@ -114,6 +117,7 @@ class BatchDialog(QDialog):
         self.setWindowTitle("批量制谱")
         self.resize(660, 420)
         self.track = parent.input_track
+        self.source_window = parent.source_window
         self.manual_bpm = parent.manual_bpm
         self.folder = Path(folder)
         self.cfg = cfg
@@ -134,6 +138,10 @@ class BatchDialog(QDialog):
         layout.addLayout(controls)
         self.retry = QPushButton("重试失败项 / 继续")
         self.after = QPushButton("当前曲完成后停止")
+        if self.source_window:
+            self.log.appendPlainText(
+                f"仅导入每首歌曲第 {self.source_window[0]:g} 秒起的 {self.source_window[1]:g} 秒"
+            )
         self.stop = QPushButton("立即取消")
         for button in (self.retry, self.after, self.stop):
             controls.addWidget(button)
@@ -158,6 +166,7 @@ class BatchDialog(QDialog):
             jobs=jobs,
             manual_bpm=self.manual_bpm,
             track=self.track,
+            window=self.source_window,
         )
         self.job.progress.connect(self.update_result)
         self.job.phase.connect(self.phase.setText)
