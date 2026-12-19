@@ -4,6 +4,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import __version__
 from .gameplay import FEATURES
 from .outputs import fingerprint, plan
 
@@ -14,6 +15,9 @@ def main(argv=None):
 
         return audio_child()
     parser = argparse.ArgumentParser(description="MuseDashCustom · 本地制谱")
+    parser.add_argument(
+        "--version", action="version", version="MuseDashCustom " + __version__
+    )
     modes = parser.add_subparsers(dest="mode")
     modes.add_parser("gui", help="打开桌面编辑器")
     doctor = modes.add_parser("doctor", help="检查本地转换依赖与可选工具")
@@ -82,7 +86,11 @@ def main(argv=None):
         )
         p.add_argument("--difficulty", choices=["all", "1", "2", "3"], default="all")
         p.add_argument("--special", action="store_true", help="实验性长按、齿轮")
-        p.add_argument("--force", action="store_true")
+        p.add_argument("--force", action="store_true", help="允许覆盖已有输出")
+        p.add_argument("--json", action="store_true", help="每个文件输出一行 JSON")
+        p.add_argument(
+            "--dry-run", action="store_true", help="解码与编译预检，不写入目标目录"
+        )
     a = parser.parse_args(argv)
     if a.mode == "doctor":
         from .doctor import report
@@ -143,7 +151,7 @@ def main(argv=None):
     for source, target in plan(files, a.output):
         try:
             expected = fingerprint(target)
-            if expected is not None and not a.force:
+            if expected is not None and not a.force and not a.dry_run:
                 raise FileExistsError(f"文件已存在 {target}")
             with tempfile.TemporaryDirectory() as tmp:
                 project = Project(
@@ -155,7 +163,7 @@ def main(argv=None):
                     manual_bpm=a.bpm,
                     embedded=a.embedded_cover,
                 )
-                if project.cover_fallback:
+                if project.cover_fallback and not a.json:
                     print("未找到可用内嵌封面，已生成波形封面", file=sys.stderr)
                 cfg = Settings(
                     **{
@@ -191,19 +199,63 @@ def main(argv=None):
                 )
                 if project.saved is not None:
                     cfg = project.settings
-                counts = project.export(
-                    target,
-                    settings=cfg,
-                    charts=project.saved,
-                    overwrite=a.force,
-                    expected=expected,
+                result = dict(
+                    ok=True,
+                    source=str(source),
+                    target=str(target),
+                    bpm=cfg.bpm,
+                    seconds=round(project.duration, 4),
+                    dry_run=a.dry_run,
+                    exists=expected is not None,
+                    cover_fallback=project.cover_fallback,
                 )
-                print(target, "BPM", cfg.bpm, "事件数", counts)
+                if a.dry_run:
+                    _, _, details = project.prepare(cfg, project.saved)
+                    result["report"] = details
+                else:
+                    counts = project.export(
+                        target,
+                        settings=cfg,
+                        charts=project.saved,
+                        overwrite=a.force,
+                        expected=expected,
+                    )
+                    result["events"] = counts
         except Exception as e:
-            print(source, e, file=sys.stderr)
             failed = True
+            result = dict(
+                ok=False,
+                source=str(source),
+                target=str(target),
+                error=str(e),
+                dry_run=a.dry_run,
+            )
+        if a.json:
+            print(json.dumps(result, ensure_ascii=False), flush=True)
+        elif not result["ok"]:
+            print(source, result["error"], file=sys.stderr)
+        elif a.dry_run:
+            print(target, "预检通过", "· 目标已存在" if result["exists"] else "")
+            for line in result["report"]:
+                print("  " + line)
+        else:
+            print(target, "BPM", result["bpm"], "事件数", result["events"])
     return int(failed)
 
 
+def cli():
+    # Keep redirected reports valid UTF-8 even on legacy Windows code pages.
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            if stream.isatty():
+                stream.reconfigure(errors="backslashreplace")
+            else:
+                stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+    try:
+        return main()
+    except KeyboardInterrupt:
+        return 130
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(cli())

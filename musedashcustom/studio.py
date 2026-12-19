@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from . import __version__
 from .chart import LEVELS
 from .gameplay import BRUSHES
 from .navigation import Navigation
@@ -240,7 +241,7 @@ def build(e, track):
     line(
         root,
         label("◉  MuseDashCustom", "logo"),
-        label("   STUDIO   /   04", "accent"),
+        label(f"   STUDIO   /   {__version__}", "accent"),
         None,
         e.analysis_button,
         e.batch_button,

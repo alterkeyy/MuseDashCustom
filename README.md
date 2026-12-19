@@ -2,7 +2,7 @@
 
 离线将本地音乐或视频转换为 [MDMods/CustomAlbums](https://github.com/MDMods/CustomAlbums) 自制谱包。图形界面和命令行共享制谱逻辑。生成谱面无需安装游戏或 Proton。本项目与游戏及模组作者无隶属关系。
 
-**0.4.0 本地试用版** · Linux 已完成合成音频、视频、离屏编辑和包结构测试。Windows 构建、实际扬声器播放和游戏内加载待验收。目前使用信号处理规则，复杂变速、弱节拍和自由节奏歌曲请人工复核。
+**0.4.1 本地试用版** · Linux 已完成合成音频、视频、离屏编辑和包结构测试。Windows 构建、实际扬声器播放和游戏内加载待验收。目前使用信号处理规则，复杂变速、弱节拍和自由节奏歌曲请人工复核。
 
 ![双轨编辑器](docs/images/editor.png)
 
@@ -43,7 +43,7 @@ py -3.12 -m venv .venv
 
 安装依赖后可双击 Windows 的 start.cmd 或在 Linux 执行 ./start.sh。也可以直接运行 python dist/MuseDashCustom.pyz，仍需要本地 Python 依赖和 FFmpeg。
 
-只需命令行时可将安装目标改为 `.`。本地交付的 wheel 也可以用 `python -m pip install "dist/musedashcustom-0.4.0-py3-none-any.whl[gui]"` 安装。wheel 不包含 Python、FFmpeg 和第三方依赖。
+只需命令行时可将安装目标改为 `.`。本地交付的 wheel 也可以用 `python -m pip install "dist/musedashcustom-0.4.1-py3-none-any.whl[gui]"` 安装。wheel 不包含 Python、FFmpeg 和第三方依赖。
 
 ## 环境检查
 
@@ -117,9 +117,12 @@ python launch.py generate dist/Orbit.mdc -o output
 python launch.py generate song.wav --features all --style phrases
 python launch.py generate song.wav --features holds cross doubles mash
 python launch.py generate ambient.wav --pulse 2 --bpm 96 --first 0.375
+python launch.py batch ./Music --dry-run --json -o ./Charts
+python launch.py --version
 python launch.py generate --help
 ```
 
+- generate 和 batch 可加 --dry-run，只在临时目录转码、分析并编译候选谱面，不创建输出目录或修改已有文件。加 --json 后每个输入输出一行 UTF-8 JSON。报告包含本地路径，分享前请删去私人信息。命令参数错误仍以帮助文字写入 stderr。
 - 导入 .mdc 或本工具的 .mdm 时，使用保存的设置与谱面，制谱参数仅用于新媒体。回读 .mdm 默认使用 -edit 后缀。单曲默认在源文件旁生成同名 .mdm，-o 指定目录。默认拒绝覆盖，--force 明确允许替换目标。批量扫描一层目录，常见扩展名见 CLI 源码。同名不同扩展名保留原扩展名。若仍有目标重名，会按顺序追加数字后缀，避免同队列覆盖。单项失败会继续处理，最终返回非零状态。
 - --difficulty 可选 all、1、2、3。--special 选择延音长按与大师档齿轮。--features 可指定 holds、cross、doubles、mash、gears、items、variants 或 all。--bpm 可指定 40 至 300。--offset 单位为毫秒。场景开放 scene_01 至 scene_05。
 - 仅支持 3 秒至 20 分钟，且不能超过 999 个可用小节。静音或瞬态不足会报告错误。视频画面不会打包。默认分析完全离线。可选 Demucs 首次运行可能下载模型。
