@@ -83,3 +83,5 @@ Studio 仅编辑自身支持的三档子集。遇到额外难度、重复谱面�
 同一上游版本的 [LoadPack](https://github.com/MDMods/CustomAlbums/blob/6db6c3f0c8843cd50b20a686b2bb0a084d2073d5/Managers/AlbumManager.cs) 查找一个 JSON 和以小写 .mdm 结尾的条目。[PackAlbum](https://github.com/MDMods/CustomAlbums/blob/6db6c3f0c8843cd50b20a686b2bb0a084d2073d5/Albums/PackAlbum.cs) 后续以内部文件名读取嵌套 ZIP，所以所有 MDM 都在根目录。Studio 写入 pack.json，按 [Pack](https://github.com/MDMods/CustomAlbums/blob/6db6c3f0c8843cd50b20a686b2bb0a084d2073d5/Data/Pack.cs) 使用 title、titleColorHex 和 longTextScroll。外层 ZIP 不重新压缩曲目内容。
 
 Studio 限制每个曲包 256 首、总输入 4 GiB、单曲 256 MiB。重名会被拒绝。独立 MDM 和曲包中的同一首歌可能由模组登记成不同标识，避免同时安装两份。内部文件名和曲包标题参与标识，改名可能影响历史成绩关联。
+
+scripts/check_upstream.py 也接受 Studio 生成的 MDP。传入 MDP 时另校验同一提交下的 Data/Pack.cs、Managers/PackManager.cs、Managers/AlbumManager.cs、Albums/PackAlbum.cs 和 Utilities/PackExtensions.cs。对照流程使用上游 LoadPack、嵌套 LoadOne、CreatePack、PackAlbum 与 GetNestedZip。测试替身检查重复曲目标识和谱面存在性，不注册到游戏。对一个含两首三档歌曲的中文标题曲包，标题、颜色、曲目顺序、标识与六档事件均一致，解析差异最大 0.0066 毫秒。

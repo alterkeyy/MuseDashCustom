@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -22,9 +23,59 @@ FILES = {
 }
 
 
-def stage(upstream, work):
+PACK_FILES = {
+    "Data/Pack.cs": "b4ea18672c1bdddaa493776330149be4d8400cf22c667fe541d8f769ba9eac69",
+    "Managers/PackManager.cs": "96c064eade4eea828305b27a3d638da7620d7f61b32d9c31f93502abc998a8f6",
+    "Managers/AlbumManager.cs": "a37d1a8916544c73e35537f2672d7f6a35912226a88322c4738a8f895ab44c33",
+    "Albums/PackAlbum.cs": "bcefdfb00346760d466a62bb896b8e5e02e36bcd99eec824d4fe37b6fecb6c9e",
+    "Utilities/PackExtensions.cs": "fa34c81c5d79515dc8412a64a5eb2a692318eb8baf29ecdf1350ed28a837e241",
+}
+
+
+def stage_pack(sources, work):
+    build = ["using System.IO.Compression;\nnamespace CustomAlbums.Data;"]
+    for path, marker in [
+        ("Data/Pack.cs", "public class Pack"),
+        ("Albums/PackAlbum.cs", "public class PackAlbum"),
+    ]:
+        src = sources[path]
+        build.append(src[src.index(marker) :])
+    ext = sources["Utilities/PackExtensions.cs"]
+    build.append(
+        "internal static class PackExtensions {"
+        + ext[ext.index("    public static ZipArchive GetNestedZip") :]
+    )
+    manager = sources["Managers/PackManager.cs"]
+    build.append(
+        "internal static class PackManager {"
+        + manager[
+            manager.index("    internal static Pack CreatePack") : manager.index(
+                "    internal static void AddPack"
+            )
+        ]
+        + " public static void AddPack(Pack value) {} }"
+    )
+    album = sources["Managers/AlbumManager.cs"]
+    build.append(
+        "public static partial class AlbumManager {"
+        + album[
+            album.index("    public static Pack LoadPack") : album.index(
+                "    public static Album LoadOne(string path)"
+            )
+        ]
+        + "}"
+    )
+    (work / "Packs.cs").write_text("\n".join(build), encoding="utf-8")
+    shutil.copyfile(HERE / "compat/PackBridge.cs", work / "PackBridge.cs")
+    program = work / "Program.cs"
+    program.write_text(
+        "#define PACK\n" + program.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+
+
+def stage(upstream, work, *, pack=False):
     sources = {}
-    for name, checksum in FILES.items():
+    for name, checksum in (FILES | PACK_FILES if pack else FILES).items():
         code = (upstream / name).read_text(encoding="utf-8-sig").rstrip()
         if hashlib.sha256(code.encode()).hexdigest() != checksum:
             raise ValueError(f"{name} 不匹配上游 {REVISION}，停止编译")
@@ -63,6 +114,8 @@ def stage(upstream, work):
     )
     for name in ("Program.cs", "Bridge.cs"):
         shutil.copyfile(HERE / "compat" / name, work / name)
+    if pack:
+        stage_pack(sources, work)
     (work / "Probe.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
       <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
@@ -127,17 +180,47 @@ def main():
     if not 0 < args.limit_ms < 1000:
         parser.error("limit-ms 应介于 0 与 1000 之间")
     for path, result in probe(args.upstream, args.albums):
-        compare(path, result, args.limit_ms)
+        if path.suffix.lower() == ".mdp":
+            compare_pack(path, result, args.limit_ms)
+        else:
+            compare(path, result, args.limit_ms)
+
+
+def compare_pack(path, result, limit_ms):
+    from musedashcustom.packs import inspect_pack, transfer, MAX_ALBUM
+
+    data = inspect_pack(path)
+    if (
+        result["Title"] != data["pack"]["title"]
+        or result["TitleColorHex"] != data["pack"]["titleColorHex"]
+    ):
+        raise ValueError("曲包元数据不一致")
+    print(f"{path.name} · {result['Title']} · {len(result['items'])} tracks")
+    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(path) as z:
+        for member, observed in zip(data["albums"], result["items"], strict=True):
+            if observed["key"] != f"album_{member['file'][:-4]}_{result['Title']}":
+                raise ValueError("登记名称不一致")
+            inner = Path(tmp) / "check.mdm"
+            with z.open(member["file"]) as src, inner.open("wb") as out:
+                transfer(src, out, MAX_ALBUM)
+            compare(inner, observed["levels"], limit_ms)
 
 
 def probe(upstream, albums):
     from musedashcustom.album import validate
 
+    from musedashcustom.packs import inspect_pack
+
+    pack = False
     for path in albums:
-        validate(path)
+        if path.suffix.lower() == ".mdp":
+            pack = True
+            inspect_pack(path)
+        else:
+            validate(path)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        stage(upstream, work)
+        stage(upstream, work, pack=pack)
         env = dict(
             os.environ,
             DOTNET_CLI_HOME=tmp,

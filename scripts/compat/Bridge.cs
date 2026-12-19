@@ -26,6 +26,7 @@ public static class Mathf
 public static class Logger
 {
     public static void Msg(string _) {}
+    public static void Error(string message) => throw new InvalidDataException(message);
     public static void Warning(string message) => throw new InvalidDataException(message);
 }
 public static class Conversions
