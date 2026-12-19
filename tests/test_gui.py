@@ -494,3 +494,24 @@ def test_phrase_cross_difficulty_undo_and_reset(monkeypatch):
     assert not nav.phrase
     editor.dirty = False
     editor.close()
+
+
+def test_history_offsets_are_lazy_and_apply_once_after_redo():
+    app = QApplication.instance() or QApplication([])
+    w = Editor()
+    w.charts = {1: [(0.0, 11, "01")], 2: [], 3: []}
+    w.commit_notes([(0.0, 11, "01"), (1.0, 12, "04")])
+    snapshot = w.history[0][1]
+    w.offset.setValue(150)
+    w.offset.setValue(320)
+    assert w.history[0][1] is snapshot
+    w.undo()
+    assert w.notes() == [(0.32, 11, "01")]
+    w.offset.setValue(-13)
+    w.redo()
+    assert w.notes() == [(-0.013, 11, "01"), (0.987, 12, "04")]
+    w.offset.setValue(0)
+    assert w.notes() == [(0.0, 11, "01"), (1.0, 12, "04")]
+    w.dirty = False
+    w.close()
+    app.processEvents()

@@ -612,15 +612,19 @@ class Editor(QWidget):
         self.project.saved = None
         self.mark()
 
+    @staticmethod
+    def at_offset(notes, source_ms, target_ms):
+        if source_ms == target_ms:
+            return notes
+        delta = (target_ms - source_ms) / 1000
+        # Suppress sub-nanosecond drift at zero after repeated offset edits.
+        return [(round(t + delta, 10), lane, kind) for t, lane, kind in notes]
+
     def shift(self, value):
-        delta = (value - self.last_offset) / 1000
-
-        def moved(notes):
-            return [(t + delta, track_lane, c) for t, track_lane, c in notes]
-
-        self.charts = {i: moved(v) for i, v in self.charts.items()}
-        self.history = [(i, moved(v)) for i, v in self.history]
-        self.future = [(i, moved(v)) for i, v in self.future]
+        self.charts = {
+            i: self.at_offset(notes, self.last_offset, value)
+            for i, notes in self.charts.items()
+        }
         self.last_offset = value
         self.mark()
         self.refresh()
@@ -685,29 +689,27 @@ class Editor(QWidget):
         level = self.level.currentIndex() + 1
         self.status.setText("已编辑 · 拖动长按或连打的端点可调整时长")
         self.future.clear()
-        self.history.append((level, notes))
+        self.history.append((level, notes, self.last_offset))
         self.history = self.history[-64:]
         self.charts[level] = new
         self.mark()
         self.refresh()
 
+    def restore_edit(self, source, destination):
+        if not source:
+            return
+        level, notes, original_offset = source.pop()
+        destination.append((level, self.charts[level], self.last_offset))
+        self.charts[level] = self.at_offset(notes, original_offset, self.last_offset)
+        self.level.setCurrentIndex(level - 1)
+        self.mark()
+        self.refresh()
+
     def undo(self):
-        if self.history:
-            level, notes = self.history.pop()
-            self.future.append((level, self.charts[level]))
-            self.charts[level] = notes
-            self.level.setCurrentIndex(level - 1)
-            self.mark()
-            self.refresh()
+        self.restore_edit(self.history, self.future)
 
     def redo(self):
-        if self.future:
-            level, notes = self.future.pop()
-            self.history.append((level, self.charts[level]))
-            self.charts[level] = notes
-            self.level.setCurrentIndex(level - 1)
-            self.mark()
-            self.refresh()
+        self.restore_edit(self.future, self.history)
 
     def toggle(self):
         if not self.project or self.worker:
