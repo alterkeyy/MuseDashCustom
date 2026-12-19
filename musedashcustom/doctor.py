@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -113,6 +114,13 @@ def vorbis_status():
     return False, "FFmpeg 转换失败，请使用带 libvorbis 的版本"
 
 
+def version_result(value, minimum):
+    match = re.match(r"^(\d+)\.(\d+)\.(\d+)(?:$|[+.-])", value)
+    valid = bool(match and tuple(map(int, match.groups())) >= minimum)
+    floor = ".".join(map(str, minimum))
+    return valid, value if valid else f"{value} · 请使用 {floor} 或更高稳定版"
+
+
 def inspect_environment(audio=False, gui=False):
     from .steam import locations
 
@@ -126,7 +134,7 @@ def inspect_environment(audio=False, gui=False):
         import numpy
 
         numpy.fft.rfft(numpy.ones(8))
-        add("NumPy", True, True, numpy.__version__)
+        add("NumPy", True, *version_result(numpy.__version__, (1, 26, 0)))
     except (ImportError, OSError, RuntimeError):
         add("NumPy", True, False, "请安装 numpy")
     try:
@@ -134,7 +142,7 @@ def inspect_environment(audio=False, gui=False):
         from PIL import Image
 
         Image.new("RGB", (1, 1))
-        add("Pillow", True, True, PIL.__version__)
+        add("Pillow", True, *version_result(PIL.__version__, (13, 0, 0)))
     except (ImportError, OSError, RuntimeError):
         add("Pillow", True, False, "请安装 Pillow")
     add("FFmpeg", True, *vorbis_status())
@@ -143,12 +151,8 @@ def inspect_environment(audio=False, gui=False):
         from PySide6.QtMultimedia import QMediaPlayer
         from PySide6.QtWidgets import QApplication
 
-        add(
-            "PySide6",
-            gui or audio,
-            bool(QApplication and QMediaPlayer),
-            PySide6.__version__,
-        )
+        ok, detail = version_result(PySide6.__version__, (6, 7, 0))
+        add("PySide6", gui or audio, ok and bool(QApplication and QMediaPlayer), detail)
     except (ImportError, OSError, RuntimeError):
         add("PySide6", gui or audio, False, "请安装 PySide6 和 Qt Multimedia 运行库")
     if audio:
@@ -171,7 +175,7 @@ def report(args):
     else:
         for row in result["checks"]:
             status = (
-                "通过" if row["ok"] else "缺失" if row["required"] else "可选未发现"
+                "通过" if row["ok"] else "未通过" if row["required"] else "可选未就绪"
             )
             print(f"[{status}] {row['name']}  {row['detail']}")
     return 0 if result["ok"] else 1

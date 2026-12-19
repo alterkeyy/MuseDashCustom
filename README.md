@@ -10,7 +10,7 @@
 
 ## 快速开始
 
-需要 Python 3.11+，建议 3.12。安装带 libvorbis 编码器的 FFmpeg，将 ffmpeg 和 ffprobe 加入 PATH。ffprobe 用于读取曲名和作者，可选。支持本地 FFmpeg 可解码的常规媒体文件，默认取第一条音轨。仅处理有使用权的音频和图片。
+需要 Python 3.11+、NumPy 1.26+ 和 Pillow 13.0.0+。桌面版另需 PySide6 6.7+，建议使用 Python 3.12。安装带 libvorbis 编码器的 FFmpeg，将 ffmpeg 和 ffprobe 加入 PATH。ffprobe 用于读取曲名和作者，可选。支持本地 FFmpeg 可解码的常规媒体文件，默认取第一条音轨。仅处理有使用权的音频和图片。
 
 ### Linux
 
@@ -173,6 +173,7 @@ python launch.py generate --help
 - [变更记录](CHANGELOG.md)
 - [时间轴与文件边界](docs/ARCHITECTURE.md)
 - [性能与音频基准](docs/PERFORMANCE.md)
+- [依赖与本地文件安全](docs/SECURITY.md)
 
 - [开发、测试与打包](docs/DEVELOPMENT.md)
 - [格式依据和游戏验收](docs/COMPATIBILITY.md)

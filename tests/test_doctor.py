@@ -39,3 +39,14 @@ def test_timeout_in_probe(monkeypatch):
     monkeypatch.setattr(doctor, "run_tool", timeout)
     ok, msg = doctor.audio_status()
     assert not ok and "超时" in msg
+
+
+def test_old_pillow_detected_without_using_network(monkeypatch):
+    import PIL
+
+    monkeypatch.setattr(PIL, "__version__", "12.3.0")
+    report = doctor.inspect_environment()
+    pillow = next(r for r in report["checks"] if r["name"] == "Pillow")
+    assert not report["ok"] and not pillow["ok"] and "13.0.0" in pillow["detail"]
+    assert not doctor.version_result("13.0.0rc1", (13, 0, 0))[0]
+    assert doctor.version_result("13.0.1+local", (13, 0, 0))[0]
