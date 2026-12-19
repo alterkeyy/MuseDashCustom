@@ -56,12 +56,12 @@ jobs:
           ./dist/MuseDashCustom/MuseDashCustom doctor --gui
           python examples/demo.py
           ./dist/MuseDashCustom/MuseDashCustom generate Orbit.wav --features all --style phrases
-          ./dist/MuseDashCustom/MuseDashCustom check Orbit.mdm
+          ./dist/MuseDashCustom/MuseDashCustom check Orbit.mdm --deep
       - name: Verify portable archive
         run: |
           python scripts/build_portable.py
           python dist/MuseDashCustom.pyz doctor --gui
-          python dist/MuseDashCustom.pyz check dist/Orbit.mdm
+          python dist/MuseDashCustom.pyz check dist/Orbit.mdm --deep
       - name: Fetch pinned CustomAlbums parser sources
         if: runner.os == 'Linux' && matrix.python == '3.12'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

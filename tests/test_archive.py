@@ -97,3 +97,40 @@ def test_ambiguous_duplicate_file(data, tmp_path):
         z.writestr("project.json", "{}")
     with pytest.raises(ValueError, match="重复"):
         read_session(bad, tmp_path)
+
+
+def test_deep_check_audio_and_structured_stats(data, capsys):
+    from musedashcustom.__main__ import main
+
+    assert main(["check", str(data.folder / "source.mdm"), "--deep", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["duration_seconds"] == pytest.approx(32, abs=0.03)
+    assert result["preview_seconds"] == pytest.approx(20, abs=0.03)
+    assert result["charts"]["1"]["events"] > 0
+    assert result["charts"]["1"]["objects"] == sum(
+        result["charts"]["1"]["types"].values()
+    )
+
+
+def test_truncated_ogg_passes_magic_but_not_deep_check(data, tmp_path, capsys):
+    from musedashcustom.__main__ import main
+
+    target = tmp_path / "truncated.mdm"
+    with zipfile.ZipFile(data.folder / "source.mdm") as original:
+        header = original.read("music.ogg")[:80]
+    mutate(data.folder / "source.mdm", target, **{"music.ogg": header})
+    assert validate(target)
+    assert main(["check", str(target), "--json", "--deep"]) == 2
+    error = json.loads(capsys.readouterr().out)
+    assert not error["ok"] and "music.ogg" in error["error"]
+
+
+def test_chart_outside_music_rejected(data, tmp_path):
+    from musedashcustom.inspection import inspect_album
+
+    target = tmp_path / "late.mdm"
+    with zipfile.ZipFile(data.folder / "source.mdm") as original:
+        chart = original.read("map1.bms") + b"#03011:01" + b"00" * 191 + b"\n"
+    mutate(data.folder / "source.mdm", target, **{"map1.bms": chart})
+    with pytest.raises(ValueError, match="末尾音符"):
+        inspect_album(target, True)

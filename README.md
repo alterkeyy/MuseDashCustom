@@ -107,7 +107,7 @@ py -3.12 -m venv .venv
 ```bash
 python examples/demo.py
 python launch.py generate Orbit.wav -o output --author MuseDashCustom
-python launch.py check output/Orbit.mdm
+python launch.py check output/Orbit.mdm --deep --json
 python launch.py generate "song.mp4" --cover art.png --difficulty 2 --offset 35 --scene scene_02
 python launch.py batch ./Music -o ./Charts
 python launch.py generate song.flac --designer Alice --keywords "pop,live" --stars 2 5 8 --style alternate --density 110 --variable
@@ -123,7 +123,7 @@ python launch.py generate --help
 - 导入 .mdc 或本工具的 .mdm 时，使用保存的设置与谱面，制谱参数仅用于新媒体。回读 .mdm 默认使用 -edit 后缀。单曲默认在源文件旁生成同名 .mdm，-o 指定目录。默认拒绝覆盖，--force 明确允许替换目标。批量扫描一层目录，常见扩展名见 CLI 源码。同名不同扩展名保留原扩展名。若仍有目标重名，会按顺序追加数字后缀，避免同队列覆盖。单项失败会继续处理，最终返回非零状态。
 - --difficulty 可选 all、1、2、3。--special 选择延音长按与大师档齿轮。--features 可指定 holds、cross、doubles、mash、gears、items、variants 或 all。--bpm 可指定 40 至 300。--offset 单位为毫秒。场景开放 scene_01 至 scene_05。
 - 仅支持 3 秒至 20 分钟，且不能超过 999 个可用小节。静音或瞬态不足会报告错误。视频画面不会打包。默认分析完全离线。可选 Demucs 首次运行可能下载模型。
-- check 只检查本工具生成的格式子集。其他工具生成的有效包也可能不符合这些规则。
+- check 只检查本工具生成的格式子集。--deep 实际解码主音轨与试听，检查时长和末尾音符。--json 输出每档操作组、事件、星级、时间与变速统计。其他工具生成的有效包也可能不符合这些规则。
 
 ## 编辑与恢复
 

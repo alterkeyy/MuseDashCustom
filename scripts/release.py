@@ -67,7 +67,9 @@ def handoff(folder, history=False):
         version = config["project"]["version"]
         run(root, "scripts/build_portable.py", "--output", result)
         run(root, "-m", "build", "--no-isolation", "--wheel", "-o", result)
-        run(root, result / "MuseDashCustom.pyz", "check", result / "Orbit.mdm")
+        run(
+            root, result / "MuseDashCustom.pyz", "check", result / "Orbit.mdm", "--deep"
+        )
         with tempfile.TemporaryDirectory() as check:
             run(
                 root,

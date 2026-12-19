@@ -1,4 +1,5 @@
 import argparse
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -21,9 +22,19 @@ def main(argv=None):
     doctor.add_argument(
         "--audio", action="store_true", help="在独立进程探测 Qt 音频设备"
     )
-    modes.add_parser("check").add_argument("file", type=Path)
+    inspect = modes.add_parser("check", help="校验本工具导出的谱包")
+    inspect.add_argument("file", type=Path)
+    inspect.add_argument(
+        "--json", action="store_true", help="输出每档事件、操作组和变速统计"
+    )
+    inspect.add_argument(
+        "--deep", action="store_true", help="实际解码两份音频并核对曲尾"
+    )
+
     for mode in ("generate", "batch"):
-        p = modes.add_parser(mode)
+        p = modes.add_parser(
+            mode, help="转换单个文件" if mode == "generate" else "批量转换媒体目录"
+        )
         p.add_argument("source", type=Path)
         p.add_argument("-o", "--output", type=Path, help="输出目录")
         p.add_argument("--designer", default="MuseDashCustom")
@@ -78,7 +89,7 @@ def main(argv=None):
 
         return report(a)
     try:
-        from .album import Project, validate
+        from .album import Project
         from .session import Settings
     except (ImportError, OSError) as exc:
         parser.error(f"缺少核心依赖，请运行 doctor 检查环境 · {exc}")
@@ -90,10 +101,26 @@ def main(argv=None):
         return run()
     if a.mode == "check":
         try:
-            print("结构校验通过，事件数", validate(a.file))
-            return 0
-        except Exception as e:
-            parser.error(str(e))
+            from .inspection import inspect_album
+
+            result = inspect_album(a.file, a.deep)
+        except Exception as exc:
+            if a.json:
+                print(json.dumps(dict(ok=False, error=str(exc)), ensure_ascii=False))
+                return 2
+            parser.error(str(exc))
+        if a.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            print(
+                "结构校验通过，事件数",
+                {k: v["events"] for k, v in result["charts"].items()},
+            )
+            if a.deep:
+                print(
+                    f"音频解码通过 · 主音轨 {result['duration_seconds']:.3f} 秒 · 试听 {result['preview_seconds']:.3f} 秒"
+                )
+        return 0
     if a.pulse and (a.bpm is None or a.stem != "mix" or a.variable):
         parser.error("人工铺拍需要 --bpm，不能与分轨或变速同时启用")
     if a.first and not a.pulse:
