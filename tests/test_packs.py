@@ -96,3 +96,49 @@ def test_cancel_mid_pack(library, tmp_path):
         create_pack(library, path, "cancel")
     assert not path.exists()
     assert not list(tmp_path.iterdir())
+
+
+def test_collection_editor_order_and_background_export(library, tmp_path, monkeypatch):
+    import time
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from musedashcustom.gui import QApplication, Editor, QFileDialog
+    from musedashcustom.collection import Collection
+
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.show()
+    editor.dirty = True
+    a, b = library
+
+    def confirm(dialog):
+        assert dialog.files() == [a, b]
+        dialog.list.setCurrentRow(1)
+        dialog.move(-1)
+        assert dialog.files() == [b, a]
+        dialog.append([a])
+        assert dialog.files() == [b, a] and "同名" in dialog.status.text()
+        dialog.remove()
+        assert dialog.files() == [a]
+        dialog.append([b])
+        dialog.title.setText("测试曲包")
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(Collection, "exec", confirm)
+    result = tmp_path / "collection.mdp"
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", lambda *a, **k: (str(result), "")
+    )
+    editor.open_inputs([a, b])
+    assert editor.worker and editor.cancel_button.isVisible()
+    deadline = time.monotonic() + 30
+    while editor.worker and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert editor.dirty and editor.pack_button.isEnabled()
+    assert inspect_pack(result)["pack"]["title"] == "测试曲包"
+    editor.dirty = False
+    editor.close()

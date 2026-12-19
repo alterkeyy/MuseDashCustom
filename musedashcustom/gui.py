@@ -195,6 +195,51 @@ class Editor(QWidget):
             )
             self.status.setText("下次导入使用 " + stems.currentText() + hint)
 
+    def make_collection(self, files=()):
+        from .collection import Collection, PackJob
+
+        if self.worker:
+            return
+        dialog = Collection(self, files)
+        if not dialog.exec():
+            return
+        base = dialog.files()[0].parent / (portable_stem(dialog.title.text()) + ".mdp")
+        chosen = QFileDialog.getSaveFileName(
+            self,
+            "保存曲包",
+            str(base),
+            "CustomAlbums (*.mdp)",
+            options=QFileDialog.Option.DontConfirmOverwrite,
+        )[0]
+        if not chosen:
+            return
+        path = Path(chosen)
+        if path.suffix.lower() != ".mdp":
+            path = Path(chosen + ".mdp")
+        try:
+            expected = fingerprint(path)
+        except (OSError, ValueError) as exc:
+            self.status.setText(str(exc))
+            return
+        button = QMessageBox.StandardButton
+        if (
+            expected is not None
+            and QMessageBox.question(
+                self, "确认覆盖", f"覆盖 {path}？", button.Yes | button.No, button.No
+            )
+            != button.Yes
+        ):
+            return
+        self.begin(
+            PackJob(dialog, path, expected), self.collection_done, "正在打包曲目…"
+        )
+
+    def collection_done(self):
+        job = self.finish()
+        self.status.setText(
+            job.error or f"已生成曲包 · {len(job.files)} 首 · {job.path}"
+        )
+
     def batch(self):
         files = QFileDialog.getOpenFileNames(self, "批量选择媒体")[0]
         if files:
@@ -202,6 +247,9 @@ class Editor(QWidget):
 
     def open_inputs(self, paths, *, force_batch=False):
         if self.worker or not paths:
+            return
+        if len(paths) > 1 and all(Path(p).suffix.lower() == ".mdm" for p in paths):
+            self.make_collection(paths)
             return
         if len(paths) == 1 and not force_batch and not Path(paths[0]).is_dir():
             self.load(paths[0])
@@ -222,7 +270,9 @@ class Editor(QWidget):
             self, f"为 {len(files)} 首歌曲选择输出目录"
         )
         if folder:
-            BatchDialog(self, files, folder, current(self)).exec()
+            dialog = BatchDialog(self, files, folder, current(self))
+            if dialog.exec() and dialog.pack_files:
+                self.make_collection(dialog.pack_files)
 
     def try_demo(self):
         try:
@@ -430,6 +480,7 @@ class Editor(QWidget):
             self.open,
             self.analysis_button,
             self.batch_button,
+            self.pack_button,
             self.new_button,
             self.try_button,
         ):

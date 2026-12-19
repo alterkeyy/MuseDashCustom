@@ -277,6 +277,7 @@ def build(e, track):
     root.setSpacing(12)
     e.open = action("打开歌曲 / 工程", e.choose, "primary", "Ctrl+O")
     e.analysis_button = action("分析选项", e.analysis_options)
+    e.pack_button = action("组曲包", lambda: e.make_collection(), "", "Ctrl+M")
     e.batch_button = action("批量制谱", e.batch)
     e.save_file = action("保存工程", e.save_project, "", "Ctrl+S")
     e.save_file.setEnabled(False)
@@ -288,6 +289,7 @@ def build(e, track):
         None,
         e.analysis_button,
         e.batch_button,
+        e.pack_button,
         e.save_file,
         e.open,
     )

@@ -47,6 +47,7 @@ class Queue(QThread):
         self.stem, self.device = stem, device
         self.results = Counter()
         self.remaining = []
+        self.completed = []
         self.stop_after_current = False
 
     def convert(self, source, target):
@@ -107,6 +108,8 @@ class Queue(QThread):
                     state, detail = "失败", explain(exc)
             if state in ("失败", "取消"):
                 self.remaining.append((source, target))
+            if state == "完成":
+                self.completed.append(target)
             self.results[state] += 1
             self.progress.emit(index + 1, f"{state}  ·  {source.name}  →  {detail}")
 
@@ -136,6 +139,11 @@ class BatchDialog(QDialog):
             layout.addWidget(item)
         controls = QHBoxLayout()
         layout.addLayout(controls)
+        self.completed = set()
+        self.pack_files = []
+        self.pack = QPushButton("收录成功项")
+        self.pack.clicked.connect(self.pack_finished)
+        controls.addWidget(self.pack)
         self.retry = QPushButton("重试失败项 / 继续")
         self.after = QPushButton("当前曲完成后停止")
         if self.source_window:
@@ -148,12 +156,14 @@ class BatchDialog(QDialog):
         self.stop.clicked.connect(self.reject)
         self.after.clicked.connect(self.stop_after)
         self.retry.clicked.connect(self.retry_pending)
-        self.start(plan(files, self.folder))
+        self.original = plan(files, self.folder)
+        self.start(self.original)
 
     def start(self, jobs):
         self.bar.setRange(0, len(jobs))
         self.bar.setValue(0)
         self.retry.setEnabled(False)
+        self.pack.setEnabled(False)
         self.after.setEnabled(True)
         self.stop.setEnabled(True)
         self.stop.setText("立即取消")
@@ -177,7 +187,16 @@ class BatchDialog(QDialog):
         self.bar.setValue(index)
         self.log.appendPlainText(text)
 
+    def pack_finished(self):
+        if not self.job.isRunning():
+            self.pack_files = [
+                target for _, target in self.original if target in self.completed
+            ]
+            self.accept()
+
     def finished_queue(self):
+        self.completed.update(self.job.completed)
+        self.pack.setEnabled(bool(self.completed))
         self.after.setEnabled(False)
         self.stop.setEnabled(True)
         self.stop.setText("关闭")
