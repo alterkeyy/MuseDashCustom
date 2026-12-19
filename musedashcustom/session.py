@@ -8,6 +8,7 @@ import zipfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .archive import copy_assets, opened, read_json
 from .chart import LEVELS
 from .gameplay import check
 
@@ -73,15 +74,19 @@ class Settings:
             "treble",
         ) or self.scene not in [f"scene_0{i}" for i in range(1, 6)]:
             raise ValueError("未知风格或场景")
+        if not isinstance(self.stars, (tuple, list)) or not isinstance(
+            self.levels, (tuple, list)
+        ):
+            raise ValueError("难度设置必须为列表")
         if len(self.stars) != 3 or any(
             type(s) is not int or not 1 <= s <= 12 for s in self.stars
         ):
             raise ValueError("星级应在 1–12 之间")
         if (
             not self.levels
+            or not all(type(x) is int for x in self.levels)
             or not set(self.levels) <= set(LEVELS)
             or len(set(self.levels)) != len(self.levels)
-            or not all(type(x) is int for x in self.levels)
         ):
             raise ValueError("请选择导出难度")
         if not (
@@ -92,6 +97,7 @@ class Settings:
             raise ValueError("BPM、密度或偏移超出范围")
         if (
             not isinstance(self.features, (tuple, list))
+            or not all(isinstance(x, str) for x in self.features)
             or not set(self.features) <= FEATURES.keys()
         ):
             raise ValueError("未知玩法")
@@ -129,30 +135,69 @@ def save_session(path, project, settings, charts):
                 json.dumps(data, ensure_ascii=False, allow_nan=False),
                 zipfile.ZIP_DEFLATED,
             )
+        # Re-read the staged file using the same limits as the next launch.
+        with opened(file, session=True) as z:
+            parse_session(z)
+            if z.testzip():
+                raise ValueError("工程文件完整性检查失败")
         os.replace(file, path)
 
 
-def read_session(path, folder):
-    with zipfile.ZipFile(path) as z:
-        for name, limit in [("music.ogg", 160), ("cover.png", 5), ("project.json", 20)]:
-            if z.getinfo(name).file_size > limit * 1024**2:
-                raise ValueError("工程超限")
-        data = json.loads(z.read("project.json"))
-        if data["version"] != 1:
-            raise ValueError("工程版本不受支持")
-        for name in ("music.ogg", "cover.png"):
-            (folder / name).write_bytes(z.read(name))
-    settings = Settings(**data["settings"])
-    settings.features = tuple(settings.features)
-    charts = {i: [tuple(n) for n in data["charts"][str(i)]] for i in LEVELS}
+def _triples(rows, *, chart):
+    if not isinstance(rows, list) or len(rows) > (32766 if chart else 125000):
+        raise ValueError("工程记录数量异常")
+    result = []
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 3:
+            raise ValueError("工程事件结构错误")
+        t, x, y = row
+        if type(t) not in (int, float) or not -10 <= t <= 1210:
+            raise ValueError("工程时间超出范围")
+        if chart:
+            if type(x) is not int or not isinstance(y, str):
+                raise ValueError("工程音符类型错误")
+        elif not (
+            0 <= t <= 1201
+            and type(x) in (int, float)
+            and 0 <= x < 1e6
+            and type(y) is int
+            and y in (11, 12)
+        ):
+            raise ValueError("工程分析数据无效")
+        if result and t < result[-1][0]:
+            raise ValueError("工程事件时间倒序")
+        result.append((t, x, y))
+    return result
+
+
+def parse_session(z):
+    data = read_json(z, "project.json")
+    if type(data.get("version")) is not int or data["version"] != 1:
+        raise ValueError("工程版本不受支持")
+    if not isinstance(data.get("charts"), dict) or set(data["charts"]) != {
+        "1",
+        "2",
+        "3",
+    }:
+        raise ValueError("工程必须包含三档谱面")
+    try:
+        settings = Settings(**data["settings"])
+        if not isinstance(settings.features, (tuple, list)):
+            raise TypeError
+        settings.features = tuple(settings.features)
+    except (TypeError, KeyError) as exc:
+        raise ValueError("工程设置不完整或不兼容") from exc
+    charts = {i: _triples(data["charts"][str(i)], chart=True) for i in LEVELS}
     for notes in charts.values():
         check(notes)
-        if any(t < -10 or t > 1210 for t, _, _ in notes):
-            raise ValueError("工程音符越界")
-    events = [tuple(n) for n in data["events"]]
-    if not events or any(
-        not (0 <= t <= 1201 and 0 <= strength < 1e6 and lane in (11, 12))
-        for t, strength, lane in events
-    ):
-        raise ValueError("工程分析数据无效")
+    events = _triples(data.get("events"), chart=False)
+    if not events:
+        raise ValueError("工程缺少分析数据")
     return settings, charts, events
+
+
+def read_session(path, folder):
+    with opened(path, session=True) as z:
+        result = parse_session(z)
+        copy_assets(z, folder)
+        return result

@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
 from .analysis import stem_events, tempo_map
+from .archive import copy_assets, opened, read_json
 from .audio import RATE, analyze, decode, render_song, samples_for, tags
 from .chart import LEVELS, SLOTS, arrange, bms, clipped
 from .gameplay import check, sustains
@@ -47,30 +48,37 @@ def artwork(folder, samples, cover):
 
 
 def validate(path, *, parsed=None):
-    with zipfile.ZipFile(path) as z:
-        names = z.namelist()
+    with opened(path) as z:
+        info = read_json(z, "info.json")
         if (
-            len(names) != len(set(names))
-            or sum(i.file_size for i in z.infolist()) > 256 * 1024**2
+            not isinstance(info.get("name"), str)
+            or not info["name"].strip()
+            or info.get("scene") not in [f"scene_0{i}" for i in range(1, 6)]
         ):
-            raise ValueError("重复条目或包过大")
+            raise ValueError("无效元数据")
+        for key in ("name", "author", "levelDesigner", "name_romanized"):
+            val = info.get(key, "")
+            if not isinstance(val, str) or len(val) > 500:
+                raise ValueError("歌曲文字字段无效")
+        keywords = info.get("searchTags", [])
+        if not isinstance(keywords, list) or not all(
+            isinstance(v, str) for v in keywords
+        ):
+            raise ValueError("搜索标签无效")
+        if not isinstance(info.get("bpm"), str):
+            raise ValueError("BPM 字段无效")
         if z.testzip():
             raise ValueError("CRC 校验失败")
-        info = json.loads(z.read("info.json"))
-        if not info["name"] or not re.fullmatch("scene_0[1-5]", info["scene"]):
-            raise ValueError("无效元数据")
-        for name, magic in [
-            ("cover.png", b"\x89PNG"),
-            ("music.ogg", b"OggS"),
-            ("demo.ogg", b"OggS"),
-        ]:
-            with z.open(name) as f:
-                if f.read(4) != magic:
-                    raise ValueError(name + " 文件头错误")
         counts = {}
         for level in LEVELS:
-            if info.get(f"difficulty{level}", "0") == "0":
+            rating = info.get(f"difficulty{level}", "0")
+            present = f"map{level}.bms" in z.namelist()
+            if (rating != "0") != present:
+                raise ValueError(f"难度 {level} 与谱面文件不匹配")
+            if not present:
                 continue
+            if rating not in {str(i) for i in range(1, 13)}:
+                raise ValueError("无效星级")
             lines = z.read(f"map{level}.bms").decode().splitlines()
             if (
                 not 40 <= float(info["bpm"]) <= 300
@@ -104,6 +112,8 @@ def validate(path, *, parsed=None):
                     if code == "00":
                         continue
                     slot = (int(bar) - 1) * SLOTS + i // 2
+                    if len(timeline) >= 32766:
+                        raise ValueError("事件过多，请降低密度或分段导出")
                     timeline.append((slot, int(lane), code))
             timeline.sort()
             count = len(timeline)
@@ -138,6 +148,8 @@ class Project:
         self.source = Path(source)
         self.folder = Path(folder)
         self.saved = None
+        if any((self.folder / name).exists() for name in ("music.ogg", "cover.png")):
+            raise FileExistsError("工作目录已包含媒体，请使用新的临时目录")
         kind = self.source.suffix.lower()
         if kind in (".mdc", ".mdm"):
             if kind == ".mdc":
@@ -148,10 +160,9 @@ class Project:
             else:
                 decoded = {}
                 validate(self.source, parsed=decoded)
-                with zipfile.ZipFile(self.source) as z:
-                    info = json.loads(z.read("info.json"))
-                    for name in ("music.ogg", "cover.png"):
-                        (self.folder / name).write_bytes(z.read(name))
+                with opened(self.source) as z:
+                    info = read_json(z, "info.json")
+                    copy_assets(z, self.folder)
                 samples = samples_for(self.folder / "music.ogg")
                 self.saved = {key: value[0] for key, value in decoded.items()}
                 try:
@@ -193,10 +204,6 @@ class Project:
                 settings.author,
                 settings.bpm,
             )
-            with Image.open(self.folder / "cover.png") as image:
-                if image.size != (512, 512):
-                    raise ValueError("工程封面尺寸错误")
-                image.verify()
         else:
             samples = decode(source, self.folder)
             metadata = tags(self.source.resolve())
