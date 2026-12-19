@@ -1,0 +1,56 @@
+"""Decode once to a common clock, then derive previews and onset features."""
+from pathlib import Path
+import shutil, subprocess, sys
+import numpy as np
+
+RATE = 11025
+HOP = 110
+MAX_SECONDS = 1200
+
+def ffmpeg(*args):
+    binary = Path(sys.executable).with_name("ffmpeg.exe" if sys.platform=="win32" else "ffmpeg")
+    exe = str(binary) if binary.is_file() else shutil.which("ffmpeg")
+    if not exe:
+        raise ValueError("未找到 FFmpeg，请安装并加入 PATH")
+    result = subprocess.run([exe,"-nostdin","-loglevel","error","-y","-protocol_whitelist","file,pipe",*map(str,args)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+    if result.returncode:
+        raise ValueError(result.stderr.decode(errors="replace")[-600:] or "FFmpeg 转换失败")
+    return result.stdout
+
+def decode(source, folder):
+    source=Path(source).resolve(strict=True)
+    if not source.is_file(): raise ValueError("请选择本地媒体文件")
+    music=folder/"music.ogg"
+    ffmpeg("-i",source,"-map","0:a:0","-t",MAX_SECONDS+1,"-ac",2,"-ar",44100,"-c:a","libvorbis","-q:a",5,music)
+    raw=ffmpeg("-i",music,"-ac",1,"-ar",RATE,"-f","f32le","pipe:1")
+    samples=np.frombuffer(raw,dtype="<f4")
+    duration=len(samples)/RATE
+    if not 3<=duration<=MAX_SECONDS: raise ValueError("支持 3 秒至 20 分钟的歌曲")
+    ffmpeg("-i",music,"-ss",max(0,min(duration*.33,duration-20)),"-t",20,"-c:a","libvorbis","-q:a",4,folder/"demo.ogg")
+    return samples
+
+def analyze(samples):
+    # Positive spectral flux in overlapping windows. Keep FFT memory bounded.
+    windows=np.lib.stride_tricks.sliding_window_view(samples,512)[::HOP]
+    bands=[]
+    previous=np.zeros(257)
+    for start in range(0,len(windows),512):
+        spec=np.log1p(abs(np.fft.rfft(windows[start:start+512]*np.hanning(512))))
+        delta=np.maximum(0,np.diff(spec,axis=0,prepend=previous[None,:]))
+        previous=spec[-1]
+        bands.append(np.stack([delta[:,:12].mean(1),delta[:,12:].mean(1)],axis=1))
+    low,high=np.concatenate(bands).T
+    flux=low+high
+    if flux.max()<1e-5: raise ValueError("音频静音或未检测到节奏")
+    floor=np.convolve(flux,np.ones(51)/51,"same")
+    strength=np.maximum(0,flux-floor*1.25)
+    peaks=np.where((strength>np.percentile(strength,98)*.16)&(strength>np.roll(strength,1))&(strength>=np.roll(strength,-1)))[0]
+    if len(peaks)<3: raise ValueError("瞬态太少，无法可靠生成谱面")
+    # Autocorrelation tempo estimate; actual placements follow measured timestamps.
+    corr=np.fft.irfft(abs(np.fft.rfft(strength,n=2*len(strength)))**2)
+    lag=max(range(32,86),key=lambda k:corr[k]+.35*corr[k*2])
+    bpm=round(60*RATE/HOP/lag,1)
+    balance=high[peaks]/(low[peaks]+1e-8)
+    split=np.median(balance)
+    events=[(float((i*HOP+170)/RATE),float(strength[i]),11 if ratio>split else 12) for i,ratio in zip(peaks,balance)]
+    return bpm,events

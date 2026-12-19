@@ -1,0 +1,9 @@
+.localgit/
+*.bundle
+__pycache__/
+*.egg-info/
+.venv/
+.*cache/
+build/
+dist/
+*.mdm
