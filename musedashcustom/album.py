@@ -17,6 +17,7 @@ from .audio import RATE, analyze, decode, render_song, samples_for, tags
 from .chart import LEVELS, SLOTS, arrange, bms, clipped
 from .gameplay import check, sustains
 from .session import Settings, read_session
+from .tasks import checkpoint
 
 
 def clean(value):
@@ -217,6 +218,7 @@ class Project:
             )
             artwork(self.folder, samples, cover)
             self.settings = Settings(title=self.title, author=self.author, bpm=self.bpm)
+        checkpoint("正在检测持续音…")
         self.spans = sustains(samples, RATE)
         step = max(1, len(samples) // 1800)
         self.wave = np.max(
@@ -282,6 +284,7 @@ class Project:
                 z.write(demo, "demo.ogg")
                 z.write(self.folder / "cover.png", "cover.png")
                 for level in cfg.levels:
+                    checkpoint(f"正在生成{LEVELS[level][0]}谱面…")
                     info[f"difficulty{level}"] = str(cfg.stars[level - 1])
                     notes = (
                         charts[level]
@@ -306,7 +309,9 @@ class Project:
                         zipfile.ZIP_DEFLATED,
                     )
                 z.writestr("info.json", json.dumps(info, ensure_ascii=False, indent=2))
+            checkpoint("正在校验谱包…")
             counts = validate(archive)
+            checkpoint()
             if overwrite:
                 os.replace(archive, target)
             else:

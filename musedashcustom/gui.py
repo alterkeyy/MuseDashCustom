@@ -6,7 +6,7 @@ import wave
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import Qt, QThread, QUrl
+from PySide6.QtCore import Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QSoundEffect
 from PySide6.QtWidgets import (
@@ -29,28 +29,44 @@ from .chart import LEVELS, arrange
 from .demo import synthesize
 from .gameplay import BRUSHES, RANGES, change, objects_at, summary
 from .session import FEATURES, save_session
+from .tasks import controlled, checkpoint
 from .studio import STYLES, build, current, restore
 
 
-class Loader(QThread):
+class MediaWorker(QThread):
+    progress = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        self.error = ""
+
+    def run(self):
+        try:
+            with controlled(self.isInterruptionRequested, self.progress.emit):
+                self.process()
+        except Exception as exc:
+            self.error = str(exc) or type(exc).__name__
+
+    def process(self):
+        raise NotImplementedError
+
+
+class Loader(MediaWorker):
     def __init__(self, file, stem, device):
         super().__init__()
         self.file = file
         self.stem, self.device = stem, device
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.project = None
-        self.error = ""
 
-    def run(self):
-        try:
-            self.project = Project(
-                self.file, self.tmp.name, stem=self.stem, device=self.device
-            )
-        except Exception as e:
-            self.error = str(e)
+    def process(self):
+        self.project = Project(
+            self.file, self.tmp.name, stem=self.stem, device=self.device
+        )
+        checkpoint()
 
 
-class Exporter(QThread):
+class Exporter(MediaWorker):
     def __init__(self, project, path, settings, charts, replace):
         super().__init__()
         self.project = project
@@ -58,18 +74,30 @@ class Exporter(QThread):
         self.settings = settings
         self.charts = charts
         self.replace = replace
-        self.error = ""
 
-    def run(self):
-        try:
-            self.project.export(
-                self.path,
-                settings=self.settings,
-                charts=self.charts,
-                overwrite=self.replace,
+    def process(self):
+        self.project.export(
+            self.path,
+            settings=self.settings,
+            charts=self.charts,
+            overwrite=self.replace,
+        )
+
+
+class Preview(MediaWorker):
+    def __init__(self, project, settings):
+        super().__init__()
+        self.project = project
+        self.settings = settings
+        self.file = project.folder / "listen.ogg"
+
+    def process(self):
+        with tempfile.TemporaryDirectory(dir=self.project.folder) as tmp:
+            _, demo = render_song(
+                self.project.folder, Path(tmp), self.settings, self.project.duration
             )
-        except Exception as exc:
-            self.error = str(exc)
+            checkpoint()
+            demo.replace(self.file)
 
 
 class Track(QWidget):
@@ -408,38 +436,87 @@ class Editor(QWidget):
         return True
 
     def listen_demo(self):
-        if getattr(self, "demo_player", None) and self.demo_player.isPlaying():
-            self.demo_player.stop()
-            self.status.setText("试听已停止")
+        if self.worker or self.project is None:
             return
-        try:
-            if self.player:
-                self.player.pause()
-            if not getattr(self, "demo_player", None):
-                self.demo_player = QMediaPlayer(self)
-                self.demo_audio = QAudioOutput(self)
-                self.demo_player.setAudioOutput(self.demo_audio)
+        if getattr(self, "demo_player", None):
+            if self.demo_player.isPlaying():
+                self.demo_player.stop()
+                self.status.setText("试听已停止")
+                return
             self.demo_player.setSource(QUrl())
-            with tempfile.TemporaryDirectory() as tmp:
-                _, demo = render_song(
-                    self.project.folder, Path(tmp), current(self), self.project.duration
-                )
-                file = self.project.folder / "listen.ogg"
-                file.write_bytes(demo.read_bytes())
-            self.demo_audio.setVolume(self.volume.value() / 100)
-            self.demo_player.setSource(QUrl.fromLocalFile(str(file)))
-            self.demo_player.play()
-            self.status.setText("正在试听导出片段，再次点击可停止")
-        except Exception as exc:
-            self.status.setText(str(exc))
+        if self.player:
+            self.player.pause()
+        self.begin(
+            Preview(self.project, current(self)),
+            self.preview_ready,
+            "正在准备选曲片段…",
+        )
+
+    def preview_ready(self):
+        job = self.finish()
+        if job.error:
+            self.status.setText(job.error)
+            return
+        self.play_demo(job.file)
+
+    def play_demo(self, file):
+        if not getattr(self, "demo_player", None):
+            self.demo_player = QMediaPlayer(self)
+            self.demo_audio = QAudioOutput(self)
+            self.demo_player.setAudioOutput(self.demo_audio)
+            self.demo_player.errorOccurred.connect(
+                lambda *_: self.status.setText(self.demo_player.errorString())
+            )
+            self.demo_player.playbackStateChanged.connect(self.demo_state)
+        self.demo_audio.setVolume(self.volume.value() / 100)
+        self.demo_player.setSource(QUrl.fromLocalFile(str(file)))
+        self.demo_player.play()
+
+    def demo_state(self):
+        playing = self.demo_player.isPlaying()
+        self.preview_button.setText("停止试听" if playing else "试听选曲片段")
+        if playing:
+            self.status.setText("正在试听导出片段")
+        elif self.status.text() == "正在试听导出片段":
+            self.status.setText("试听结束")
 
     def playback_options(self, *args):
+        if getattr(self, "demo_audio", None):
+            self.demo_audio.setVolume(self.volume.value() / 100)
         if self.player:
             self.player.setPlaybackRate(0.5 + self.rate.currentIndex() * 0.25)
             self.output.setVolume(self.volume.value() / 100)
             self.tick.setVolume(self.volume.value() / 150)
 
+    def begin(self, worker, done, message):
+        self.worker = worker
+        self.set_busy(True)
+        self.status.setText(message)
+        worker.progress.connect(self.show_progress)
+        worker.finished.connect(done)
+        worker.start()
+
+    def show_progress(self, message):
+        if self.worker and not self.worker.isInterruptionRequested():
+            self.status.setText(message)
+
+    def finish(self):
+        worker = self.worker
+        self.worker = None
+        self.set_busy(False)
+        return worker
+
+    def cancel_task(self):
+        if self.worker:
+            self.worker.requestInterruption()
+            self.cancel_button.setEnabled(False)
+            self.status.setText("正在取消并清理临时文件…")
+
     def set_busy(self, busy):
+        self.body.setEnabled(not busy and self.project is not None)
+        self.cancel_button.setVisible(busy)
+        self.cancel_button.setEnabled(busy)
+
         for widget in (
             self.open,
             self.analysis_button,
@@ -487,19 +564,12 @@ class Editor(QWidget):
             return
         if self.player:
             self.player.stop()
-        self.set_busy(True)
         if getattr(self, "demo_player", None):
             self.demo_player.setSource(QUrl())
-        self.body.setEnabled(False)
-        self.status.setText("正在转码并分析节拍…")
-        self.worker = Loader(file, self.stem, self.device)
-        self.worker.finished.connect(self.ready)
-        self.worker.start()
+        self.begin(Loader(file, self.stem, self.device), self.ready, "正在读取媒体…")
 
     def ready(self):
-        job = self.worker
-        self.worker = None
-        self.set_busy(False)
+        job = self.finish()
         if job.error:
             self.status.setText(job.error)
             self.body.setEnabled(bool(self.project))
@@ -773,18 +843,14 @@ class Editor(QWidget):
             return
         if self.player:
             self.player.pause()
-        self.set_busy(True)
-        self.body.setEnabled(False)
-        self.status.setText("正在处理音频并校验谱包…")
-        self.worker = Exporter(self.project, path, current(self), self.charts, replace)
-        self.worker.finished.connect(self.exported)
-        self.worker.start()
+        self.begin(
+            Exporter(self.project, path, current(self), self.charts, replace),
+            self.exported,
+            "正在准备导出…",
+        )
 
     def exported(self):
-        job = self.worker
-        self.worker = None
-        self.set_busy(False)
-        self.body.setEnabled(True)
+        job = self.finish()
         if job.error:
             self.status.setText(job.error)
         else:

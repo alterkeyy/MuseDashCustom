@@ -354,3 +354,18 @@ def test_full_playable_roundtrip(project, tmp_path):
     folder.mkdir()
     p = Project(tmp_path / "save.mdc", folder)
     assert p.saved[3] == notes and p.settings.features == cfg.features
+
+
+def test_cancel_before_publish_preserves_old_output(project, tmp_path):
+    from musedashcustom.tasks import controlled, Cancelled
+
+    output = tmp_path / "existing.mdm"
+    output.write_bytes(b"existing")
+    progress = []
+    with (
+        pytest.raises(Cancelled),
+        controlled(lambda: "正在校验谱包…" in progress, progress.append),
+    ):
+        project.export(output, overwrite=True)
+    assert output.read_bytes() == b"existing"
+    assert list(tmp_path.iterdir()) == [output]

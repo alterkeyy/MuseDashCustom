@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from .audio import analyze, samples_for
+from .tasks import checkpoint, run_tool
 
 
 def stem_events(folder, stem, device):
@@ -28,12 +29,19 @@ def stem_events(folder, stem, device):
         if device != "auto":
             cmd += ["--device", device]
         cmd.append(str(folder / "music.ogg"))
-        job = subprocess.run(
-            cmd,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        checkpoint("Demucs 正在分轨，首次使用可能需要下载模型…")
+        try:
+            job = run_tool(
+                cmd,
+                timeout=3600,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ValueError(
+                "Demucs 超过一小时未完成，请检查模型或切换到原曲分析"
+            ) from exc
         if job.returncode:
             raise ValueError(
                 "Demucs 分轨失败 " + job.stderr.decode(errors="replace")[-350:]

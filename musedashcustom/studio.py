@@ -311,7 +311,8 @@ def build(e, track):
         audio.addRow(name, field)
         field.valueChanged.connect(e.mark)
     audio.addRow(label("试听起点相对于裁剪后的音频。"))
-    audio.addRow(action("试听选曲片段", e.listen_demo))
+    e.preview_button = action("试听选曲片段", e.listen_demo)
+    audio.addRow(e.preview_button)
     chart = page("制谱")
     e.style_box = choices(
         ["均衡分轨", "上下交替", "镜像分轨", "偏重低频", "偏重高频", "乐句轮换"]
@@ -416,7 +417,10 @@ def build(e, track):
     e.status = label("就绪   ·   支持 MP3、FLAC、WAV、OGG、MP4、MKV 等本地媒体")
     e.status.setWordWrap(True)
     e.status.setMaximumHeight(42)
-    root.addWidget(e.status)
+    e.cancel_button = action("取消任务", e.cancel_task, "", "Esc")
+    e.cancel_button.hide()
+    e.status.setTextFormat(Qt.TextFormat.PlainText)
+    line(root, e.status, e.cancel_button).setStretch(0, 1)
     e.body.setEnabled(False)
 
 

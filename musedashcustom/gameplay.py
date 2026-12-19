@@ -4,6 +4,8 @@ from collections import Counter
 from itertools import groupby
 from math import isfinite
 
+from .tasks import checkpoint
+
 BRUSHES = {
     "01": "单击",
     "04": "重击",
@@ -128,6 +130,7 @@ def sustains(samples, rate):
     tracks = {}
     result = []
     for start in range(0, len(frames), 512):
+        checkpoint()
         spectrum = np.abs(np.fft.rfft(frames[start : start + 512] * window))[:, 6:190]
         peaks = (
             (spectrum[:, 1:-1] > spectrum[:, :-2])

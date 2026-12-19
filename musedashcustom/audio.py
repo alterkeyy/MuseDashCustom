@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .tasks import checkpoint, run_tool
+
 RATE = 11025
 HOP = 110
 MAX_SECONDS = 1200
@@ -26,7 +28,7 @@ def tags(source):
     if not probe:
         return {}
     try:
-        result = subprocess.run(
+        result = run_tool(
             [
                 probe,
                 "-v",
@@ -39,11 +41,13 @@ def tags(source):
                 "json",
                 str(source),
             ],
-            capture_output=True,
-            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             timeout=10,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
+        if result.returncode:
+            return {}
         data = json.loads(result.stdout)
         values = {}
         for group in [*data.get("streams", []), data.get("format", {})]:
@@ -55,25 +59,31 @@ def tags(source):
         return {}
 
 
-def ffmpeg(*args):
+def ffmpeg(*args, timeout=600):
     exe = executable("ffmpeg")
     if not exe:
         raise ValueError("未找到 FFmpeg，请安装并加入 PATH")
-    result = subprocess.run(
-        [
-            exe,
-            "-nostdin",
-            "-loglevel",
-            "error",
-            "-y",
-            "-protocol_whitelist",
-            "file,pipe",
-            *map(str, args),
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-    )
+    try:
+        result = run_tool(
+            [
+                exe,
+                "-nostdin",
+                "-loglevel",
+                "error",
+                "-y",
+                "-protocol_whitelist",
+                "file,pipe",
+                *map(str, args),
+            ],
+            timeout=timeout,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(
+            f"FFmpeg 超过 {timeout} 秒未完成，请检查媒体文件或缩短歌曲"
+        ) from exc
     if result.returncode:
         raise ValueError(
             result.stderr.decode(errors="replace")[-600:] or "FFmpeg 转换失败"
@@ -85,6 +95,7 @@ def decode(source, folder):
     source = Path(source).resolve(strict=True)
     if not source.is_file():
         raise ValueError("请选择本地媒体文件")
+    checkpoint("正在转换第一条音轨…")
     music = folder / "music.ogg"
     ffmpeg(
         "-i",
@@ -109,6 +120,7 @@ def decode(source, folder):
 
 
 def samples_for(music):
+    checkpoint("正在读取音频样本…")
     raw = ffmpeg(
         "-t",
         MAX_SECONDS + 1,
@@ -131,10 +143,12 @@ def samples_for(music):
 
 def analyze(samples):
     # Positive spectral flux in overlapping windows. Keep FFT memory bounded.
+    checkpoint("正在分析节拍和音符强度…")
     windows = np.lib.stride_tricks.sliding_window_view(samples, 512)[::HOP]
     bands = []
     previous = np.zeros(257)
     for start in range(0, len(windows), 512):
+        checkpoint()
         spec = np.log1p(
             abs(np.fft.rfft(windows[start : start + 512] * np.hanning(512)))
         )
@@ -184,6 +198,7 @@ def analyze(samples):
 
 
 def render_song(folder, output, settings, duration):
+    checkpoint("正在处理裁剪与音量…")
     length = settings.check(duration)
     original = folder / "music.ogg"
     music = original
@@ -217,6 +232,7 @@ def render_song(folder, output, settings, duration):
         if settings.preview >= 0
         else max(0, min(length * 0.33, length - settings.length))
     )
+    checkpoint("正在生成选曲试听片段…")
     demo = output / "demo.ogg"
     ffmpeg(
         "-i",

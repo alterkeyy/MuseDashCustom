@@ -204,3 +204,46 @@ def test_failed_save_aborts_switch_and_keeps_source(tmp_path, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", lambda *a: button.Discard)
     assert editor.close()
     app.processEvents()
+
+
+def test_preview_and_cancel(tmp_path, monkeypatch):
+    from musedashcustom.tasks import checkpoint
+    import threading
+
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.show()
+
+    def wait():
+        deadline = time.monotonic() + 30
+        while editor.worker and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        assert not editor.worker
+
+    editor.try_demo()
+    wait()
+    project = editor.project
+    assert project
+    files = []
+    monkeypatch.setattr(editor, "play_demo", files.append)
+    editor.listen_demo()
+    assert editor.worker and not editor.body.isEnabled()
+    wait()
+    assert files[0].read_bytes().startswith(b"OggS")
+    gate = threading.Event()
+
+    def delayed(*args, **kwargs):
+        gate.wait(5)
+        checkpoint()
+        raise AssertionError("cancelled load continued")
+
+    monkeypatch.setattr("musedashcustom.gui.Project", delayed)
+    editor.load(tmp_path / "slow.wav")
+    editor.cancel_button.click()
+    gate.set()
+    wait()
+    assert editor.project is project and editor.body.isEnabled()
+    assert "取消" in editor.status.text()
+    assert editor.cancel_button.isHidden()
+    assert editor.close()
