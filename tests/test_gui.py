@@ -515,3 +515,29 @@ def test_history_offsets_are_lazy_and_apply_once_after_redo():
     w.dirty = False
     w.close()
     app.processEvents()
+
+
+def test_bpm_shortcuts_do_not_destroy_manual_edits():
+    from types import SimpleNamespace
+
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.project = SimpleNamespace(bpm=185.0)
+    editor.charts = {1: [(0.12, 11, "01")], 2: [], 3: []}
+    editor.body.setEnabled(True)
+    editor.bpm.setValue(185.0)
+    editor.applied = editor.signature()
+    editor.half.click()
+    assert editor.bpm.value() == 92.5 and editor.pending()
+    editor.twice.click()
+    assert editor.bpm.value() == 185.0 and not editor.pending()
+    editor.twice.click()
+    assert editor.bpm.value() == 185.0
+    assert "超出" in editor.status.text()
+    editor.bpm.setValue(40)
+    editor.original_tempo.click()
+    assert editor.bpm.value() == 185.0
+    assert editor.notes() == [(0.12, 11, "01")]
+    editor.dirty = False
+    editor.close()
+    app.processEvents()

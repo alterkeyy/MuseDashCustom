@@ -339,6 +339,19 @@ def build(e, track):
     bpm_row.addWidget(e.bpm, 1)
     bpm_row.addWidget(action("敲击", e.tap_bpm, "", "Ctrl+T"))
     song.addRow("BPM", bpm_row)
+    adjust = QHBoxLayout()
+    e.half = action("÷ 2", lambda: e.change_tempo(0.5))
+    e.twice = action("× 2", lambda: e.change_tempo(2))
+    e.original_tempo = action("还原", lambda: e.change_tempo())
+    for widget, description in [
+        (e.half, "将当前 BPM 减半"),
+        (e.twice, "将当前 BPM 加倍"),
+        (e.original_tempo, "还原载入时的 BPM"),
+    ]:
+        widget.setAccessibleName(description)
+        widget.setToolTip(description + "，不改变播放速度")
+        adjust.addWidget(widget)
+    song.addRow("节拍校准", adjust)
     e.offset = box(-5000, 5000, 0, " ms")
     e.offset.valueChanged.connect(e.shift)
     song.addRow("全局偏移", e.offset)

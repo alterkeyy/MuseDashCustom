@@ -585,6 +585,19 @@ class Editor(QWidget):
         self.mark()
         self.status.setText("已更新封面 · 512 × 512 PNG")
 
+    def change_tempo(self, factor=None):
+        if not self.project:
+            return
+        target = self.project.bpm if factor is None else self.bpm.value() * factor
+        if not self.bpm.minimum() <= target <= self.bpm.maximum():
+            self.status.setText("调整后超出 40–300 BPM，已保留原速度")
+            return
+        self.bpm.setValue(target)
+        self.tapper = TapTempo()
+        self.status.setText(
+            f"当前 {self.bpm.value():g} BPM · 已保留原音符时间，重制可重新分组"
+        )
+
     def tap_bpm(self):
         bpm = self.tapper.tap(time.monotonic())
         if bpm is not None:
