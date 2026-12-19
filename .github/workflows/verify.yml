@@ -4,19 +4,29 @@ permissions:
   contents: read
 jobs:
   verify:
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest]
+        python: ["3.12"]
+        include:
+          - os: ubuntu-24.04
+            python: "3.11"
+          - os: ubuntu-24.04
+            python: "3.14"
     runs-on: ${{ matrix.os }}
     env:
+      PYTHONUTF8: "1"
       QT_QPA_PLATFORM: offscreen
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          python-version: "3.12"
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
       - name: Linux runtime
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg libegl1 libxkbcommon0 libpulse0 libgl1 libxcb-cursor0
@@ -24,32 +34,47 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
       - run: python -m pip install ".[gui,dev]" build
+      - run: python -m pip check
       - run: ruff check .
+      - run: ruff format --check .
+      - run: python -c "from PySide6.QtMultimedia import QMediaPlayer"
+      - run: python -m pip list --format=freeze > resolved-dependencies.txt
       - run: python -m pytest -q
       - run: python -m build --wheel
-      - run: python -m PyInstaller --clean --noconfirm --onedir --name MuseDashCustom launch.py
+      - name: Audit resolved dependencies
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: |
+          grep -vi '^musedashcustom==' resolved-dependencies.txt > "$RUNNER_TEMP/packages.txt"
+          python -m pip install pip-audit
+          python -m pip_audit --no-deps --disable-pip -r "$RUNNER_TEMP/packages.txt"
+      - if: matrix.python == '3.12'
+        run: python -m PyInstaller --clean --noconfirm --onedir --name MuseDashCustom launch.py
       - name: Test packaged CLI
+        if: matrix.python == '3.12'
         shell: bash
         run: |
           python examples/demo.py
-          ./dist/MuseDashCustom/MuseDashCustom generate Orbit.wav
+          ./dist/MuseDashCustom/MuseDashCustom generate Orbit.wav --features all --style phrases
           ./dist/MuseDashCustom/MuseDashCustom check Orbit.mdm
       - name: Verify portable archive
         run: |
           python scripts/build_portable.py
           python dist/MuseDashCustom.pyz check dist/Orbit.mdm
       - name: Build Linux AppImage
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.python == '3.12'
         run: |
-          curl --fail --location --retry 3 https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o "$RUNNER_TEMP/appimagetool"
-          chmod +x "$RUNNER_TEMP/appimagetool"
-          APPIMAGETOOL="$RUNNER_TEMP/appimagetool" bash scripts/appimage.sh
+          python scripts/ci_assets.py "$RUNNER_TEMP"
+          export APPIMAGETOOL="$RUNNER_TEMP/appimagetool-x86_64.AppImage"
+          export APPIMAGETOOL_RUNTIME_FILE="$RUNNER_TEMP/runtime-x86_64"
+          chmod +x "$APPIMAGETOOL"
+          bash scripts/appimage.sh
           APPIMAGE_EXTRACT_AND_RUN=1 dist/MuseDashCustom-x86_64.AppImage check dist/Orbit.mdm
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: MuseDashCustom-${{ runner.os }}
+          name: MuseDashCustom-${{ runner.os }}-${{ matrix.python }}
+          if-no-files-found: error
           path: |
             dist/
             README.md
             docs/
-            Orbit.mdm
+            resolved-dependencies.txt

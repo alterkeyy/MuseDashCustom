@@ -65,3 +65,9 @@ gameplay.py 统一处理对象分组、双押、持续段、冲突检查、整�
 在 Git 工作树中执行 python scripts/release.py -o dist/release-04。输出目录必须不存在。工具取当前 HEAD 已跟踪内容，在临时目录构建源码、wheel、pyz、示例工程和谱包，完成回读后移交整套目录。未提交修改不进入交付。不要在含用户数据的分支上添加 --include-history。该参数用于获准的本地历史交接，默认不包含 Git 历史。
 
 进入输出目录运行 sha256sum -c SHA256SUMS，核对 BUILD.json 的 commit 和版本。Windows 可用 Get-FileHash -Algorithm SHA256 分别检查。源码包只含跟踪文件，完整包另含 dist 子目录和构建信息。pyz 与 wheel 都需要外部依赖。命令不会联网发布。CI 原生二进制和本地源码交付分别验证。
+
+### CI 检查范围
+
+verify.yml 在 Linux 的 Python 3.11、3.12、3.14 和 Windows 的 3.12 上执行校验，原生构建目标使用 3.12。保留已解析包名版本清单。Linux 3.12 任务向 pip-audit 提交第三方包名与版本检查公告，排除本地项目名。若网络或服务异常请单独检查任务日志，禁止把未完成的审计记为通过。
+
+Actions 固定到提交。CI 从 GitHub 获取连续构建发布中的 AppImage 工具和运行时，逐个核对 GitHub 提供的 SHA-256 后再调用。缺少摘要、下载不一致均会失败。该校验不提供跨时间版本锁定或独立签名保证。仅测试过资源校验器的本地模拟分支。

@@ -34,3 +34,32 @@ def test_source_extraction_confined(tmp_path):
     with pytest.raises(ValueError):
         release.source_tree(source, tmp_path / "stage")
     assert not (tmp_path / "outside.txt").exists()
+
+
+def test_release_asset_requires_matching_digest(monkeypatch, tmp_path):
+    import hashlib
+    import io
+    import json
+    from scripts import ci_assets
+
+    def simulate(digest, body):
+        def fetch(url, timeout):
+            if url.startswith("https://api.github.com/"):
+                return io.BytesIO(
+                    json.dumps(
+                        {"assets": [dict(name="runtime-x86_64", digest=digest)]}
+                    ).encode()
+                )
+            return io.BytesIO(body)
+
+        monkeypatch.setattr(ci_assets, "urlopen", fetch)
+
+    target = tmp_path / "runtime"
+    for wrong in (None, "sha256:" + "0" * 64):
+        simulate(wrong, b"data")
+        with pytest.raises(ValueError):
+            ci_assets.checked_asset("type2-runtime", "runtime-x86_64", target)
+        assert not target.exists()
+    simulate("sha256:" + hashlib.sha256(b"data").hexdigest(), b"data")
+    ci_assets.checked_asset("type2-runtime", "runtime-x86_64", target)
+    assert target.read_bytes() == b"data"
