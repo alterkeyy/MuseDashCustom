@@ -11,6 +11,7 @@ from pathlib import Path
 from .archive import copy_assets, opened, read_json
 from .chart import LEVELS
 from .gameplay import check
+from .timing import read_grids
 
 FEATURES = {
     "holds": "延音长按",
@@ -123,7 +124,14 @@ def save_session(path, project, settings, charts):
     for notes in charts.values():
         check(notes)
     data = dict(
-        version=1, settings=asdict(settings), charts=charts, events=project.events
+        version=1,
+        settings=asdict(settings),
+        charts=charts,
+        events=project.events,
+        grids={
+            level: dict(bpm=grid.bpm, changes=grid.changes)
+            for level, grid in project.grids.items()
+        },
     )
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
         file = Path(tmp) / "save.mdc"
@@ -170,7 +178,7 @@ def _triples(rows, *, chart):
     return result
 
 
-def parse_session(z):
+def parse_session(z, grids=None):
     data = read_json(z, "project.json")
     if type(data.get("version")) is not int or data["version"] != 1:
         raise ValueError("工程版本不受支持")
@@ -193,11 +201,14 @@ def parse_session(z):
     events = _triples(data.get("events"), chart=False)
     if not events:
         raise ValueError("工程缺少分析数据")
+    saved = read_grids(data.get("grids", {}))
+    if grids is not None:
+        grids.update(saved)
     return settings, charts, events
 
 
-def read_session(path, folder):
+def read_session(path, folder, grids=None):
     with opened(path, session=True) as z:
-        result = parse_session(z)
+        result = parse_session(z, grids)
         copy_assets(z, folder)
         return result

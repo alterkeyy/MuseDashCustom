@@ -32,6 +32,7 @@ from .session import FEATURES, save_session
 from .studio import STYLES, build, current, restore
 from .tasks import checkpoint, controlled
 from .timeline import Timeline
+from .timing import BeatGrid
 
 
 class MediaWorker(QThread):
@@ -134,12 +135,10 @@ class Track(QWidget):
             return round((t - start) * w)
 
         if self.editor.snap.currentIndex():
-            interval = self.editor.interval()
+            grid, origin, step = self.editor.snap_grid()
             p.setPen(QColor("#21263f"))
-            for tick in range(
-                int(start / interval) - 1, int((start + self.span) / interval) + 2
-            ):
-                x = pos(tick * interval + self.editor.offset.value() / 1000 % interval)
+            for tick in grid.ticks(start - origin, start + self.span - origin, step):
+                x = pos(tick + origin)
                 p.drawLine(x, 28, x, self.height())
         p.setPen(QColor("#343b55"))
         for i in range(int(start) - 1, int(start) + self.span + 2):
@@ -693,13 +692,24 @@ class Editor(QWidget):
         self.track.drag = None
         self.track.update()
 
-    def interval(self):
-        return (0, 0.25, 0.5, 1)[self.snap.currentIndex()] * 60 / self.bpm.value()
+    def snap_grid(self):
+        cfg = current(self)
+        grid = (
+            self.project.grid(cfg, self.level.currentIndex() + 1)
+            if cfg.variable and self.project
+            else BeatGrid(cfg.bpm)
+        )
+        return (
+            grid,
+            cfg.start + cfg.offset / 1000,
+            (0, 12, 24, 48)[self.snap.currentIndex()],
+        )
 
     def snap_time(self, t):
-        interval = self.interval()
-        origin = self.offset.value() / 1000
-        return round((t - origin) / interval) * interval + origin if interval else t
+        if not self.snap.currentIndex():
+            return t
+        grid, origin, step = self.snap_grid()
+        return grid.snap(t - origin, step) + origin
 
     def draw_range(self, a, b, lane, code, obj):
         try:

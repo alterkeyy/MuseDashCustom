@@ -18,6 +18,7 @@ from .chart import LEVELS, SLOTS, arrange, bms, clipped
 from .gameplay import check, sustains
 from .session import Settings, read_session
 from .tasks import checkpoint
+from .timing import BeatGrid
 
 
 def waveform(samples, columns=1800):
@@ -134,21 +135,8 @@ def validate(path, *, parsed=None):
                 raise ValueError("谱面为空或事件早于音乐")
             check(timeline)
             if parsed is not None:
-                notes = []
-                bar = 1
-                start = 0.0
-                tempo = float(info["bpm"])
-                index = 0
-                for slot, lane, code in sorted(timeline):
-                    measure = 1 + slot / SLOTS
-                    while index < len(changes) and measure >= changes[index][0]:
-                        next_bar, new = changes[index]
-                        start += (next_bar - bar) * 240 / tempo
-                        bar, tempo = next_bar, new
-                        index += 1
-                    notes.append(
-                        (start + (measure - bar) * 240 / tempo, int(lane), code)
-                    )
+                grid = BeatGrid(float(info["bpm"]), changes)
+                notes = [(grid.at(slot), lane, code) for slot, lane, code in timeline]
                 parsed[level] = (notes, changes)
             counts[level] = count
         if not counts:
@@ -161,13 +149,15 @@ class Project:
         self.source = Path(source)
         self.folder = Path(folder)
         self.saved = None
+        self.grids = {}
+        self._estimated = None
         if any((self.folder / name).exists() for name in ("music.ogg", "cover.png")):
             raise FileExistsError("工作目录已包含媒体，请使用新的临时目录")
         kind = self.source.suffix.lower()
         if kind in (".mdc", ".mdm"):
             if kind == ".mdc":
                 settings, self.saved, self.events = read_session(
-                    self.source, self.folder
+                    self.source, self.folder, self.grids
                 )
                 samples = samples_for(self.folder / "music.ogg")
             else:
@@ -177,6 +167,10 @@ class Project:
                     info = read_json(z, "info.json")
                     copy_assets(z, self.folder)
                 samples = samples_for(self.folder / "music.ogg")
+                self.grids = {
+                    key: BeatGrid(float(info["bpm"]), value[1])
+                    for key, value in decoded.items()
+                }
                 self.saved = {key: value[0] for key, value in decoded.items()}
                 try:
                     _, self.events = analyze(samples)
@@ -234,6 +228,38 @@ class Project:
         self.spans = sustains(samples, RATE)
         self.wave = waveform(samples)
 
+    def grid(self, cfg, level):
+        if not cfg.variable:
+            return BeatGrid(cfg.bpm)
+        end = cfg.end or self.duration
+        source = self.grids.get(level)
+        if source is not None and cfg.bpm == source.bpm and not cfg.start:
+            if not cfg.end:
+                return source
+            return BeatGrid(
+                cfg.bpm,
+                [
+                    pair
+                    for pair, t in zip(source.changes, source.seconds[1:])
+                    if t < end
+                ],
+            )
+        key = (cfg.bpm, cfg.start, end)
+        cached = self._estimated
+        if cached and cached[0] == key:
+            return cached[1]
+        length = end - cfg.start
+        if length <= 0:
+            return BeatGrid(cfg.bpm)
+        events = [
+            (t - cfg.start, p, lane)
+            for t, p, lane in self.events
+            if cfg.start <= t < end
+        ]
+        grid = BeatGrid(cfg.bpm, tempo_map(events, length, cfg.bpm))
+        self._estimated = key, grid
+        return grid
+
     def export(
         self,
         target,
@@ -263,16 +289,7 @@ class Project:
             special=special,
             offset=offset,
         )
-        seconds = cfg.check(self.duration)
-        changes = (
-            tempo_map(
-                [(t - cfg.start, p, lane) for t, p, lane in self.events],
-                seconds,
-                cfg.bpm,
-            )
-            if cfg.variable
-            else []
-        )
+        cfg.check(self.duration)
         info = dict(
             name=clean(cfg.title) or self.title,
             author=clean(cfg.author) or self.author or "Unknown",
@@ -314,7 +331,7 @@ class Project:
                     notes = clipped(notes, cfg.start, cfg.end or self.duration)
                     z.writestr(
                         f"map{level}.bms",
-                        bms(info, notes, level, changes),
+                        bms(info, notes, level, self.grid(cfg, level).changes),
                         zipfile.ZIP_DEFLATED,
                     )
                 z.writestr("info.json", json.dumps(info, ensure_ascii=False, indent=2))

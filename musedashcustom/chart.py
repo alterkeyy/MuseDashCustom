@@ -1,13 +1,12 @@
 """CustomAlbums BMS subset. Time in seconds relative to music start."""
 
-import math
 from collections import defaultdict
 
 import numpy as np
 
 from .gameplay import crop, enrich
+from .timing import SLOTS, BeatGrid
 
-SLOTS = 192
 LEVELS = {1: ("简单", 3, 0.39), 2: ("困难", 6, 0.235), 3: ("大师", 9, 0.135)}
 
 
@@ -72,8 +71,7 @@ def arrange(
 
 def bms(info, notes, level, changes=()):
     bpm = float(info["bpm"])
-    if not math.isfinite(bpm) or not 40 <= bpm <= 300:
-        raise ValueError("BPM 须在 40–300 之间")
+    grid = BeatGrid(bpm, changes)
     if not notes:
         raise ValueError("谱面为空，请调整偏移或更换音乐")
     lines = [
@@ -87,20 +85,9 @@ def bms(info, notes, level, changes=()):
         "#00115:10",
     ]
     rows = defaultdict(lambda: ["00"] * SLOTS)
-    segment_time = 0.0
-    segment_bar = 1
-    cursor = 0
-    lines.extend(f"#{bar:03}03:{tempo:02X}" for bar, tempo in changes)
+    lines.extend(f"#{bar:03}03:{tempo:02X}" for bar, tempo in grid.changes)
     for t, lane, code in notes:
-        while cursor < len(changes):
-            next_bar, next_tempo = changes[cursor]
-            boundary = segment_time + (next_bar - segment_bar) * 240 / bpm
-            if t < boundary:
-                break
-            segment_time, segment_bar, bpm = boundary, next_bar, next_tempo
-            cursor += 1
-        bar, index = divmod(round((t - segment_time) * bpm * SLOTS / 240), SLOTS)
-        bar += segment_bar - 1
+        bar, index = divmod(round(grid.position(t)), SLOTS)
         if not 0 <= bar < 999:
             raise ValueError("歌曲超过 BMS 小节范围，请降低 BPM 或裁剪")
         row = rows[bar + 1, lane]
