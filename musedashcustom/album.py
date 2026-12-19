@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw, ImageOps
 from .analysis import stem_events, tempo_map
 from .audio import RATE, analyze, decode, render_song, samples_for, tags
 from .chart import LEVELS, SLOTS, arrange, bms, clipped
+from .gameplay import check, sustains
 from .session import Settings, read_session
 
 
@@ -81,9 +82,6 @@ def validate(path, *, parsed=None):
                 or lines.count("#00115:10") != 1
             ):
                 raise ValueError("谱面头或音乐事件错误")
-            count = 0
-            held = set()
-            last = -1
             timeline = []
             changes = []
             last_change = 1
@@ -106,20 +104,12 @@ def validate(path, *, parsed=None):
                     if code == "00":
                         continue
                     slot = (int(bar) - 1) * SLOTS + i // 2
-                    timeline.append((slot, lane, code))
-            for slot, lane, code in sorted(timeline):
-                if slot < 0 or slot <= last or code not in ("01", "04", "0F", "0H"):
-                    raise ValueError("谱面时间或音符错误")
-                last = slot
-                count += 1
-                if held:
-                    if code != "0F" or lane not in held:
-                        raise ValueError("长按冲突")
-                    held.clear()
-                elif code == "0F":
-                    held.add(lane)
-            if not count or held:
-                raise ValueError("空谱或长按未闭合")
+                    timeline.append((slot, int(lane), code))
+            timeline.sort()
+            count = len(timeline)
+            if not count or timeline[0][0] < 0:
+                raise ValueError("谱面为空或事件早于音乐")
+            check(timeline)
             if parsed is not None:
                 notes = []
                 bar = 1
@@ -220,6 +210,7 @@ class Project:
             )
             artwork(self.folder, samples, cover)
             self.settings = Settings(title=self.title, author=self.author, bpm=self.bpm)
+        self.spans = sustains(samples, RATE)
         step = max(1, len(samples) // 1800)
         self.wave = np.max(
             np.abs(samples[: len(samples) // step * step].reshape(-1, step)), axis=1
@@ -296,6 +287,9 @@ class Project:
                             cfg.special,
                             cfg.density,
                             cfg.style,
+                            features=cfg.features,
+                            spans=self.spans,
+                            bpm=cfg.bpm,
                         )
                     )
                     notes = clipped(notes, cfg.start, cfg.end or self.duration)

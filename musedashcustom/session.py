@@ -9,6 +9,17 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .chart import LEVELS
+from .gameplay import check
+
+FEATURES = {
+    "holds": "延音长按",
+    "cross": "长按跨轨",
+    "doubles": "双押",
+    "mash": "密集连打",
+    "gears": "齿轮",
+    "items": "爱心与音符",
+    "variants": "幽灵与变体",
+}
 
 
 @dataclass
@@ -23,6 +34,7 @@ class Settings:
     offset: int = 0
     density: int = 100
     style: str = "balanced"
+    features: tuple = ()
     special: bool = False
     variable: bool = False
     start: float = 0
@@ -53,6 +65,7 @@ class Settings:
         ):
             raise ValueError("设置类型错误")
         if self.style not in (
+            "phrases",
             "balanced",
             "alternate",
             "mirror",
@@ -77,6 +90,11 @@ class Settings:
             and -5000 <= self.offset <= 5000
         ):
             raise ValueError("BPM、密度或偏移超出范围")
+        if (
+            not isinstance(self.features, (tuple, list))
+            or not set(self.features) <= FEATURES.keys()
+        ):
+            raise ValueError("未知玩法")
         stop = self.end or duration
         if not 0 <= self.start <= stop - 3 or stop > duration + 0.001:
             raise ValueError("裁剪范围必须在歌曲内且至少 3 秒")
@@ -96,6 +114,8 @@ def save_session(path, project, settings, charts):
     if path.suffix.lower() != ".mdc":
         raise ValueError("请选择 .mdc 工程")
     settings.check(project.duration)
+    for notes in charts.values():
+        check(notes)
     data = dict(
         version=1, settings=asdict(settings), charts=charts, events=project.events
     )
@@ -123,26 +143,12 @@ def read_session(path, folder):
         for name in ("music.ogg", "cover.png"):
             (folder / name).write_bytes(z.read(name))
     settings = Settings(**data["settings"])
+    settings.features = tuple(settings.features)
     charts = {i: [tuple(n) for n in data["charts"][str(i)]] for i in LEVELS}
     for notes in charts.values():
-        held = None
-        last = -math.inf
-        for t, lane, code in notes:
-            if (
-                not math.isfinite(t)
-                or not last < t <= 1300
-                or t < -6
-                or lane not in (11, 12)
-                or code not in ("01", "04", "0F", "0H")
-            ):
-                raise ValueError("工程音符无效")
-            if held and (code != "0F" or lane != held):
-                raise ValueError("工程长按冲突")
-            if code == "0F":
-                held = None if held else lane
-            last = t
-        if held:
-            raise ValueError("长按未闭合")
+        check(notes)
+        if any(t < -10 or t > 1210 for t, _, _ in notes):
+            raise ValueError("工程音符越界")
     events = [tuple(n) for n in data["events"]]
     if not events or any(
         not (0 <= t <= 1201 and 0 <= strength < 1e6 and lane in (11, 12))

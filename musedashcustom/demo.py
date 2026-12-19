@@ -28,6 +28,19 @@ def synthesize(path):
         if i >= 96 and i % 4 == 3:
             sound += np.roll(chime, grid // 2) * 0.38
         audio[i * grid : (i + 1) * grid] = sound
+    # Legato lines over short drum transients, with space for paired notes.
+    for at, hz, length in [
+        (4, 494, 1.6),
+        (10, 784, 2.1),
+        (18, 988, 1.7),
+        (26, 587, 2.3),
+    ]:
+        u = np.arange(int(length * rate)) / rate
+        envelope = np.clip(np.minimum(u, length - u) * 15, 0, 1)
+        audio[at * rate : at * rate + len(u)] += (
+            0.18 * np.sin(2 * np.pi * hz * u) * envelope
+        )
+    audio = np.clip(audio, -1, 1)
     with wave.open(str(path), "wb") as wav:
         wav.setparams((1, 2, rate, 0, "NONE", ""))
         wav.writeframes((audio * 30000).astype("<i2").tobytes())

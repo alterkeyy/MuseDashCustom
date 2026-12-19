@@ -33,7 +33,9 @@ def main():
         time.sleep(0.01)
     if not editor.project:
         raise RuntimeError(editor.status.text())
-    editor.seek.setValue(12500)
+    editor.seek.setValue(10000)
+    editor.snap.setCurrentIndex(1)
+    editor.tool.setCurrentIndex(2)
     editor.level.setCurrentIndex(2)
     editor.author.setText("MuseDashCustom")
     shot("editor")

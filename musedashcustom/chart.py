@@ -5,12 +5,24 @@ from collections import defaultdict
 
 import numpy as np
 
+from .gameplay import crop, enrich
+
 SLOTS = 192
 LEVELS = {1: ("简单", 3, 0.39), 2: ("困难", 6, 0.235), 3: ("大师", 9, 0.135)}
 
 
 def arrange(
-    events, duration, level, offset=0, special=False, density=100, style="balanced"
+    events,
+    duration,
+    level,
+    offset=0,
+    special=False,
+    density=100,
+    style="balanced",
+    *,
+    features=(),
+    spans=(),
+    bpm=120,
 ):
     gap = max(0.10, LEVELS[level][2] * 100 / density)
     threshold = np.percentile(
@@ -29,6 +41,8 @@ def arrange(
                 selected[-1] = (t, power, lane)
         else:
             selected.append((t, power, lane))
+    if features or style == "phrases":
+        return enrich(selected, duration, level, bpm, features, spans, offset, style)
     notes = []
     for i, (t, power, lane) in enumerate(selected):
         if style == "alternate":
@@ -96,21 +110,4 @@ def bms(info, notes, level, changes=()):
 
 
 def clipped(notes, start, end):
-    """Drop whole holds crossing a trim boundary; keep both endpoints together."""
-    output = []
-    held = None
-    for t, lane, kind in notes:
-        if kind == "0F":
-            if held is None:
-                held = (t, lane)
-                continue
-            if held[0] >= start and t < end:
-                output.extend(
-                    [(held[0] - start, held[1], kind), (t - start, lane, kind)]
-                )
-            held = None
-        elif start <= t < end:
-            output.append((t - start, lane, kind))
-    if held:
-        raise ValueError("未闭合长按")
-    return output
+    return crop(notes, start, end)

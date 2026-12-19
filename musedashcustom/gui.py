@@ -27,7 +27,8 @@ from .audio import render_song
 from .batch import BatchDialog
 from .chart import LEVELS, arrange
 from .demo import synthesize
-from .session import save_session
+from .gameplay import BRUSHES, RANGES, change, objects_at, summary
+from .session import FEATURES, save_session
 from .studio import STYLES, build, current, restore
 
 
@@ -75,6 +76,8 @@ class Track(QWidget):
     def __init__(self, editor):
         super().__init__()
         self.editor = editor
+        self.drag = None
+        self.setMouseTracking(True)
         self.setMinimumHeight(148)
 
     @property
@@ -100,6 +103,14 @@ class Track(QWidget):
         def pos(t):
             return round((t - start) * w)
 
+        if self.editor.snap.currentIndex():
+            interval = self.editor.interval()
+            p.setPen(QColor("#21263f"))
+            for tick in range(
+                int(start / interval) - 1, int((start + self.span) / interval) + 2
+            ):
+                x = pos(tick * interval)
+                p.drawLine(x, 28, x, self.height())
         p.setPen(QColor("#343b55"))
         for i in range(int(start) - 1, int(start) + self.span + 2):
             x = pos(i)
@@ -115,22 +126,76 @@ class Track(QWidget):
             for t, track_lane, kind in self.editor.notes():
                 if track_lane != lane:
                     continue
-                if kind == "0F":
+                if kind in RANGES:
                     if held is None:
                         held = t
                     else:
                         p.fillRect(
-                            pos(held), y - 4, pos(t) - pos(held), 8, QColor(color)
+                            pos(held),
+                            y - 5,
+                            pos(t) - pos(held),
+                            10,
+                            QColor("#ffbc52" if kind == "0G" else color),
                         )
                         held = None
                 if not start <= t <= start + self.span:
                     continue
-                r = 10 if kind == "04" else 7
+                if kind == "0E" and lane == 11:
+                    p.setPen(QColor("#bb93ff"))
+                    p.drawLine(pos(t), y, pos(t), round(self.height() * 0.76))
+                    p.setPen(QColor(color))
+                r = {"0A": 13, "04": 10, "0E": 11}.get(kind, 8)
                 p.setBrush(QColor(color))
                 if kind == "0H":
                     p.fillRect(pos(t) - 9, y - 9, 18, 18, QColor("#ffe565"))
                 else:
+                    glyph = {
+                        "0E": "双",
+                        "0G": "连",
+                        "21": "幽",
+                        "22": "♥",
+                        "23": "♪",
+                        "02": "↑",
+                        "03": "↓",
+                        "0A": "大",
+                    }.get(kind)
+                    if glyph:
+                        r = 12
+                        p.setBrush(
+                            QColor(
+                                {
+                                    "0E": "#cba7ff",
+                                    "0G": "#ffc565",
+                                    "22": "#ff9fc4",
+                                    "23": "#ffe695",
+                                    "21": "#d4defc",
+                                }.get(kind, color)
+                            )
+                        )
                     p.drawEllipse(pos(t) - r, y - r, 2 * r, 2 * r)
+                    if glyph:
+                        p.setPen(QColor("#141829"))
+                        p.drawText(
+                            pos(t) - r,
+                            y - r,
+                            2 * r,
+                            2 * r,
+                            Qt.AlignmentFlag.AlignCenter,
+                            glyph,
+                        )
+                        p.setPen(QColor(color))
+        if self.drag:
+            a, lane, _, b, _ = self.drag
+            y = round(self.height() * (0.37 if lane == 11 else 0.76))
+            p.fillRect(
+                min(pos(a), pos(b)),
+                y - 8,
+                abs(pos(a) - pos(b)) + 2,
+                16,
+                QColor(238, 231, 255, 166),
+            )
+            p.setPen(QColor("#dcceff"))
+            p.drawText(pos(b) + 3, y - 17, f"{abs(a - b):.2f} s")
         p.setPen(QColor("#ffffff"))
         p.drawLine(self.width() // 4, 0, self.width() // 4, self.height())
         p.end()
@@ -138,7 +203,56 @@ class Track(QWidget):
     def mousePressEvent(self, event):
         t = self.time(event.position().x())
         lane = 11 if event.position().y() < self.height() * 0.56 else 12
-        self.editor.edit(t, lane, event.button() == Qt.MouseButton.RightButton)
+        e = self.editor
+        if event.button() == Qt.MouseButton.RightButton:
+            e.edit(t, lane, True)
+            return
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        target = objects_at(e.notes(), t, lane, 0.075)
+        if (
+            target
+            and target[0][2] in RANGES
+            and min(abs(t - n[0]) for n in target) < 0.075
+        ):
+            index = 0 if abs(target[0][0] - t) < abs(target[-1][0] - t) else 1
+            self.drag = (
+                target[1 - index][0],
+                lane,
+                target[0][2],
+                target[index][0],
+                target,
+            )
+        else:
+            code = tuple(BRUSHES)[e.tool.currentIndex()]
+            if code in RANGES:
+                self.drag = (e.snap_time(t), lane, code, e.snap_time(t), ())
+            else:
+                e.edit(e.snap_time(t), lane, False)
+        self.update()
+
+    def mouseMoveEvent(self, event):
+        if self.drag:
+            a, lane, code, _, obj = self.drag
+            self.drag = (
+                a,
+                lane,
+                code,
+                self.editor.snap_time(self.time(event.position().x())),
+                obj,
+            )
+            self.update()
+
+    def mouseReleaseEvent(self, event):
+        if not self.drag:
+            return
+        a, lane, code, _, obj = self.drag
+        self.drag = None
+        b = self.editor.snap_time(self.time(event.position().x()))
+        if not obj and abs(b - a) < 0.06:
+            b = a + self.editor.hold_time.value()
+        self.editor.draw_range(min(a, b), max(a, b), lane, code, obj)
+        self.update()
 
 
 class Editor(QWidget):
@@ -364,6 +478,9 @@ class Editor(QWidget):
         self.session = job.tmp
         self.project = job.project
         self.parts = sections(self.project.events, self.project.duration)
+        if self.project.saved is None:
+            self.project.settings.features = tuple(FEATURES)
+            self.project.settings.style = "phrases"
         restore(self, self.project.settings)
         self.future.clear()
         self.history.clear()
@@ -410,15 +527,19 @@ class Editor(QWidget):
                 self.status.setText(str(e))
 
     def generate(self):
+        cfg = current(self)
         self.charts = {
             i: arrange(
                 self.project.events,
                 self.project.duration,
                 i,
                 self.offset.value(),
-                self.special.isChecked(),
+                False,
                 self.density.value(),
                 STYLES[self.style_box.currentIndex()],
+                features=cfg.features,
+                spans=self.project.spans,
+                bpm=cfg.bpm,
             )
             for i in LEVELS
         }
@@ -455,40 +576,46 @@ class Editor(QWidget):
         return self.charts.get(self.level.currentIndex() + 1, [])
 
     def refresh(self):
-        self.count.setText(f"{len(self.notes())} 个事件")
+        self.count.setText(summary(self.notes()))
+        self.track.drag = None
         self.track.update()
 
+    def interval(self):
+        return (0, 0.25, 0.5, 1)[self.snap.currentIndex()] * 60 / self.bpm.value()
+
+    def snap_time(self, t):
+        interval = self.interval()
+        return round(t / interval) * interval if interval else t
+
+    def draw_range(self, a, b, lane, code, obj):
+        try:
+            notes = [n for n in self.notes() if n not in obj]
+            self.commit_notes(change(notes, a, lane, code, self.project.duration, b))
+        except ValueError as exc:
+            self.status.setText(str(exc))
+
     def edit(self, t, lane, remove):
-        if not 0 <= t < self.project.duration:
-            return
+        code = None if remove else tuple(BRUSHES)[self.tool.currentIndex()]
+        try:
+            self.commit_notes(
+                change(
+                    self.notes(),
+                    t,
+                    lane,
+                    code,
+                    self.project.duration,
+                    t + self.hold_time.value(),
+                )
+            )
+        except ValueError as exc:
+            self.status.setText(str(exc))
+
+    def commit_notes(self, new):
         notes = self.notes()
+        if notes == new:
+            return
         level = self.level.currentIndex() + 1
-        new = notes.copy()
-        if remove:
-            near = [n for n in notes if n[1] == lane and abs(n[0] - t) < 0.1]
-            if not near:
-                return
-            note = min(near, key=lambda n: abs(n[0] - t))
-            if note[2] == "0F":
-                holds = [n for n in notes if n[2] == "0F"]
-                new.remove(holds[holds.index(note) ^ 1])
-            new.remove(note)
-        else:
-            if any(abs(n[0] - t) < 0.1 for n in notes):
-                return
-            if sum(1 for n in notes if n[2] == "0F" and n[0] < t) % 2:
-                return
-            code = ("01", "04", "0F", "0H")[self.tool.currentIndex()]
-            if code == "0H":
-                lane = 12
-            if code == "0F":
-                if t + 0.5 >= self.project.duration or any(
-                    t < n[0] < t + 0.6 for n in notes
-                ):
-                    return
-                new.append((t + 0.5, lane, code))
-            new.append((t, lane, code))
-            new.sort()
+        self.status.setText("已编辑 · 拖动长按或连打的端点可调整时长")
         self.future.clear()
         self.history.append((level, notes))
         self.history = self.history[-64:]

@@ -14,7 +14,7 @@ def main():
     from musedashcustom.album import Project
     from musedashcustom.chart import LEVELS, arrange
     from musedashcustom.demo import synthesize
-    from musedashcustom.session import save_session
+    from musedashcustom.session import save_session, FEATURES
 
     out = ROOT / "dist"
     out.mkdir(exist_ok=True)
@@ -37,7 +37,20 @@ def main():
         cfg = project.settings
         cfg.author = "MuseDashCustom"
         cfg.keywords = "Orbit, Demo"
-        charts = {i: arrange(project.events, project.duration, i) for i in LEVELS}
+        cfg.features = tuple(FEATURES)
+        cfg.style = "phrases"
+        charts = {
+            i: arrange(
+                project.events,
+                project.duration,
+                i,
+                style=cfg.style,
+                features=cfg.features,
+                spans=project.spans,
+                bpm=cfg.bpm,
+            )
+            for i in LEVELS
+        }
         save_session(out / "Orbit.mdc", project, cfg, charts)
         print(
             project.export(

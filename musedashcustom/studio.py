@@ -21,7 +21,8 @@ from PySide6.QtWidgets import (
 )
 
 from .chart import LEVELS
-from .session import Settings
+from .gameplay import BRUSHES
+from .session import FEATURES, Settings
 
 THEME = """
 QWidget { background:#0e101b; color:#eff0fa; font-size:14px; }
@@ -186,7 +187,7 @@ class Overview(QWidget):
     mouseMoveEvent = mousePressEvent
 
 
-STYLES = ("balanced", "alternate", "mirror", "bass", "treble")
+STYLES = ("balanced", "alternate", "mirror", "bass", "treble", "phrases")
 
 
 def build(e, track):
@@ -203,7 +204,7 @@ def build(e, track):
     line(
         root,
         label("◉  MuseDashCustom", "logo"),
-        label("   STUDIO   /   02", "accent"),
+        label("   STUDIO   /   03", "accent"),
         None,
         e.analysis_button,
         e.batch_button,
@@ -312,12 +313,23 @@ def build(e, track):
     audio.addRow(label("试听起点相对于裁剪后的音频。"))
     audio.addRow(action("试听选曲片段", e.listen_demo))
     chart = page("制谱")
-    e.style_box = choices(["均衡分轨", "上下交替", "镜像分轨", "偏重低频", "偏重高频"])
+    e.style_box = choices(
+        ["均衡分轨", "上下交替", "镜像分轨", "偏重低频", "偏重高频", "乐句轮换"]
+    )
     e.density = box(40, 180, 100, " %")
     chart.addRow("分轨风格", e.style_box)
     chart.addRow("音符密度", e.density)
-    e.special = QCheckBox("长按与齿轮（实验）")
+    e.special = QCheckBox("启用组合玩法")
     chart.addRow(e.special)
+    e.features = {k: QCheckBox(v) for k, v in FEATURES.items()}
+    fields = list(e.features.values())
+    for w in fields:
+        w.setChecked(True)
+        w.clicked.connect(e.mark)
+    for a, b in zip(fields[::2], fields[1::2]):
+        chart.addRow(a, b)
+    chart.addRow(fields[-1])
+    e.special.setChecked(True)
     e.variable = QCheckBox("分段变速（实验）")
     e.variable.clicked.connect(e.mark)
     chart.addRow(e.variable)
@@ -344,8 +356,17 @@ def build(e, track):
     e.count = label("", "accent")
     e.zoom = choices(["3 秒", "6 秒", "12 秒"])
     e.zoom.setCurrentIndex(1)
-    e.tool = choices(["单击", "重击", "长按 0.5 s", "齿轮"])
+    e.tool = choices(list(BRUSHES.values()))
+    e.snap = choices(["自由", "1/4 拍", "1/2 拍", "整拍"])
+    e.hold_time = box(0.15, 12, 0.5, " s", True)
+    e.hold_time.setToolTip("长按和连打的点击时长，拖动可自由指定")
+    e.hold_time.hide()
+    e.tool.currentIndexChanged.connect(
+        lambda i: e.hold_time.setVisible(tuple(BRUSHES)[i] in ("0F", "0G"))
+    )
     e.track = track(e)
+    e.snap.currentIndexChanged.connect(e.track.update)
+    e.bpm.valueChanged.connect(lambda *_: e.track.update())
     e.level.currentIndexChanged.connect(e.refresh)
     e.zoom.currentIndexChanged.connect(e.track.update)
     line(right, label("双轨编辑", "logo"), e.level, e.count, None, "视窗", e.zoom)
@@ -359,10 +380,12 @@ def build(e, track):
         right,
         "笔刷",
         e.tool,
+        e.hold_time,
+        e.snap,
         action("撤销", e.undo, "", "Ctrl+Z"),
         action("重做", e.redo, "", "Ctrl+Shift+Z"),
         None,
-        "左键添加 · 右键删除",
+        "左绘制 · 右删除",
     )
     right.addWidget(e.seek)
     e.seek.valueChanged.connect(e.scrub)
@@ -418,7 +441,10 @@ def current(e):
             )
         },
         style=STYLES[e.style_box.currentIndex()],
-        special=e.special.isChecked(),
+        features=tuple(k for k, w in e.features.items() if w.isChecked())
+        if e.special.isChecked()
+        else (),
+        special=False,
         variable=e.variable.isChecked(),
         scene=e.scene.currentText(),
         stars=tuple(s.value() for s in e.stars),
@@ -445,7 +471,9 @@ def restore(e, cfg):
     e.offset.blockSignals(False)
     e.last_offset = cfg.offset
     e.scene.setCurrentText(cfg.scene)
-    e.special.setChecked(cfg.special)
+    e.special.setChecked(bool(cfg.features) or cfg.special)
+    for k, w in e.features.items():
+        w.setChecked(not cfg.features or k in cfg.features)
     e.variable.setChecked(cfg.variable)
     e.style_box.setCurrentIndex(STYLES.index(cfg.style))
     for i, star in enumerate(e.stars):

@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 from .album import Project, validate
-from .session import Settings
+from .session import FEATURES, Settings
 
 
 def main(argv=None):
@@ -22,9 +22,10 @@ def main(argv=None):
         p.add_argument("--stars", nargs=3, type=int, default=[3, 6, 9])
         p.add_argument(
             "--style",
-            choices=["balanced", "alternate", "mirror", "bass", "treble"],
+            choices=["balanced", "alternate", "mirror", "bass", "treble", "phrases"],
             default="balanced",
         )
+        p.add_argument("--features", nargs="+", choices=[*FEATURES, "all"], default=[])
         p.add_argument("--density", type=int, default=100)
         for key, default in dict(
             start=0, end=0, preview=-1, length=20, gain=0, fade=0
@@ -110,6 +111,9 @@ def main(argv=None):
                     scene=a.scene,
                     offset=a.offset,
                     special=a.special,
+                    features=tuple(FEATURES)
+                    if "all" in a.features
+                    else tuple(a.features),
                     variable=a.variable,
                     levels=(1, 2, 3) if a.difficulty == "all" else [int(a.difficulty)],
                 )
