@@ -8,3 +8,5 @@ build/
 dist/
 *.mdm
 *.mdc
+/Orbit.wav
+*-guide-*.ogg

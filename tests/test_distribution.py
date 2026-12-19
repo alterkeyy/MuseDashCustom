@@ -63,3 +63,13 @@ def test_release_asset_requires_matching_digest(monkeypatch, tmp_path):
     simulate("sha256:" + hashlib.sha256(b"data").hexdigest(), b"data")
     ci_assets.checked_asset("type2-runtime", "runtime-x86_64", target)
     assert target.read_bytes() == b"data"
+
+
+def test_example_cannot_replace_existing_song(tmp_path):
+    from musedashcustom.demo import synthesize
+
+    source = tmp_path / "Orbit.wav"
+    source.write_bytes(b"personal recording")
+    with pytest.raises(FileExistsError):
+        synthesize(source)
+    assert source.read_bytes() == b"personal recording"

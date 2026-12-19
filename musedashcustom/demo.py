@@ -7,6 +7,9 @@ import numpy as np
 
 
 def synthesize(path):
+    path = Path(path)
+    if path.exists():
+        raise FileExistsError(f"已存在 {path}，示例生成不会覆盖该文件")
     rate = 44100
     grid = rate // 4
     t = np.arange(grid) / rate
@@ -41,10 +44,27 @@ def synthesize(path):
             0.18 * np.sin(2 * np.pi * hz * u) * envelope
         )
     audio = np.clip(audio, -1, 1)
-    with wave.open(str(path), "wb") as wav:
+    with path.open("xb") as media, wave.open(media, "wb") as wav:
         wav.setparams((1, 2, rate, 0, "NONE", ""))
         wav.writeframes((audio * 30000).astype("<i2").tobytes())
 
 
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="合成 32 秒 Orbit 测试曲，不覆盖已有文件"
+    )
+    parser.add_argument("path", type=Path, nargs="?", default=Path("Orbit.wav"))
+    path = parser.parse_args().path
+    if path.suffix.lower() != ".wav":
+        parser.error("示例路径须以 .wav 结尾")
+    try:
+        synthesize(path)
+    except OSError as exc:
+        parser.error(str(exc))
+    print(path)
+
+
 if __name__ == "__main__":
-    synthesize(Path("Orbit.wav"))
+    main()

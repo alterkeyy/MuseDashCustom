@@ -301,7 +301,14 @@ class Editor(QWidget):
         if not self.demo_tmp:
             self.demo_tmp = tempfile.TemporaryDirectory()
         path = Path(self.demo_tmp.name) / "Orbit.wav"
-        synthesize(path)
+        if not path.exists():
+            try:
+                synthesize(path)
+            except OSError as exc:
+                self.status.setText("示例创建失败 · " + str(exc))
+                self.demo_tmp.cleanup()
+                self.demo_tmp = None
+                return
         self.load(str(path), track=1)
 
     def base(self):
