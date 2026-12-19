@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSlider,
@@ -289,7 +290,15 @@ def build(e, track):
     data.addWidget(label("AUDIO   /   44.1 kHz", "accent"))
     e.duration_label = label("")
     data.addWidget(e.duration_label)
-    data.addWidget(action("更换封面", e.pick_cover))
+    covers = QPushButton("更换封面")
+    menu = QMenu(covers)
+    menu.addAction("选择图片…", e.pick_cover)
+    e.embedded_action = menu.addAction(
+        "使用音频内嵌封面", lambda: e.change_cover("embedded")
+    )
+    menu.addAction("恢复波形封面", lambda: e.change_cover("wave"))
+    covers.setMenu(menu)
+    data.addWidget(covers)
     head.addLayout(data, 1)
     side.addLayout(head)
     tabs = QTabWidget()

@@ -22,8 +22,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .album import Project, artwork
+from .album import Project
 from .analysis import sections, tempo_map
+from .artwork import attachment, picture, replace_cover
 from .audio import render_song
 from .batch import BatchDialog
 from .chart import LEVELS
@@ -93,6 +94,23 @@ class Exporter(MediaWorker):
             charts=self.charts,
             overwrite=self.replace,
         )
+
+
+class CoverChange(MediaWorker):
+    def __init__(self, project, path):
+        super().__init__()
+        self.project = project
+        self.path = path
+
+    def process(self):
+        checkpoint("正在处理封面…")
+        if self.path == "embedded":
+            data = attachment(self.project.source, self.project.cover_index)
+        elif self.path == "wave":
+            data = self.project.wave_cover
+        else:
+            data = picture(self.path)
+        replace_cover(self.project.folder, data)
 
 
 class AudioProbe(MediaWorker):
@@ -526,6 +544,7 @@ class Editor(QWidget):
         self.dirty = False
 
     def show_cover(self):
+        self.embedded_action.setEnabled(self.project.cover_index is not None)
         self.cover.setPixmap(
             QPixmap(str(self.project.folder / "cover.png")).scaled(
                 88,
@@ -537,15 +556,24 @@ class Editor(QWidget):
 
     def pick_cover(self):
         path = QFileDialog.getOpenFileName(
-            self, "封面", "", "图片 (*.png *.jpg *.jpeg *.webp)"
+            self, "封面", "", "图片 (*.png *.jpg *.jpeg *.webp *.bmp)"
         )[0]
         if path:
-            try:
-                artwork(self.project.folder, None, path)
-                self.show_cover()
-                self.mark()
-            except Exception as e:
-                self.status.setText(str(e))
+            self.change_cover(Path(path))
+
+    def change_cover(self, source):
+        if self.worker or not self.project:
+            return
+        self.begin(CoverChange(self.project, source), self.cover_ready, "正在准备封面…")
+
+    def cover_ready(self):
+        job = self.finish()
+        if job.error:
+            self.status.setText("封面未更换 · " + job.error)
+            return
+        self.show_cover()
+        self.mark()
+        self.status.setText("已更新封面 · 512 × 512 PNG")
 
     def tap_bpm(self):
         bpm = self.tapper.tap(time.monotonic())

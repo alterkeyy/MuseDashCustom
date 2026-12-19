@@ -28,7 +28,7 @@ def tags(source):
                 "-protocol_whitelist",
                 "file,pipe",
                 "-show_entries",
-                "format_tags=title,artist:stream_tags=title,artist",
+                "format_tags=title,artist:stream_tags=title,artist:stream=index,codec_type,codec_name:stream_disposition=attached_pic",
                 "-of",
                 "json",
                 str(source),
@@ -42,7 +42,18 @@ def tags(source):
             return {}
         data = json.loads(result.stdout)
         values = {}
-        for group in [*data.get("streams", []), data.get("format", {})]:
+        streams = data.get("streams", [])
+        for stream in streams:
+            if (
+                stream.get("codec_type") == "video"
+                and stream.get("disposition", {}).get("attached_pic") == 1
+                and stream.get("codec_name") in ("png", "mjpeg", "webp")
+                and type(stream.get("index")) is int
+            ):
+                values["cover_stream"] = stream["index"]
+                break
+        audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
+        for group in [audio, data.get("format", {})]:
             values.update(
                 {k.lower(): v for k, v in group.get("tags", {}).items() if v.strip()}
             )

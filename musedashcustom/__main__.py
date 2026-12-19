@@ -44,7 +44,13 @@ def main(argv=None):
         p.add_argument("--author", default="")
         if mode == "generate":
             p.add_argument("--title", default="")
-        p.add_argument("--cover", type=Path)
+        images = p.add_mutually_exclusive_group()
+        images.add_argument("--cover", type=Path)
+        images.add_argument(
+            "--embedded-cover",
+            action="store_true",
+            help="优先使用内嵌封面，没有时生成波形",
+        )
         p.add_argument("--variable", action="store_true", help="实验性分段变速")
         p.add_argument(
             "--stem", choices=["mix", "drums", "bass", "vocals", "other"], default="mix"
@@ -119,7 +125,10 @@ def main(argv=None):
                     "manual" if a.pulse else a.stem,
                     a.device,
                     manual_bpm=a.bpm,
+                    embedded=a.embedded_cover,
                 )
+                if project.cover_fallback:
+                    print("未找到可用内嵌封面，已生成波形封面", file=sys.stderr)
                 cfg = Settings(
                     **{
                         key: getattr(a, key)

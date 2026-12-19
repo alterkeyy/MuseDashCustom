@@ -9,10 +9,10 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps
 
 from .analysis import stem_events, tempo_map
 from .archive import copy_assets, opened, read_json
+from .artwork import attachment, picture, replace_cover, waveform_cover
 from .audio import RATE, analyze, decode, render_song, samples_for, tags
 from .chart import LEVELS, SLOTS, arrange, bms, clipped
 from .gameplay import check, summary, sustains
@@ -36,30 +36,6 @@ def waveform(samples, columns=1800):
 
 def clean(value):
     return " ".join(value.split())[:150]
-
-
-def artwork(folder, samples, cover):
-    if cover:
-        with Image.open(cover) as src:
-            image = ImageOps.fit(
-                ImageOps.exif_transpose(src).convert("RGB"), (512, 512)
-            )
-    else:
-        image = Image.new("RGB", (512, 512), "#10132c")
-        draw = ImageDraw.Draw(image)
-        for y in range(512):
-            draw.line((0, y, 512, y), fill=(30 + y // 6, 25, 80 + y // 7))
-        draw.ellipse((90, 90, 422, 422), outline="#ffb69a", width=3)
-        values = np.array(
-            [np.sqrt(np.mean(chunk**2)) for chunk in np.array_split(samples, 108)]
-        )
-        for i, value in enumerate(values):
-            h = int(152 * value / max(values.max(), 0.00001)) + 2
-            x = 42 + i * 4
-            draw.line(
-                (x, 256 - h, x, 256 + h), fill=(255, 210 - i, 150 + i // 2), width=3
-            )
-    image.save(folder / "cover.png")
 
 
 def validate(path, *, parsed=None):
@@ -151,11 +127,20 @@ def validate(path, *, parsed=None):
 
 class Project:
     def __init__(
-        self, source, folder, cover=None, stem="mix", device="auto", manual_bpm=120
+        self,
+        source,
+        folder,
+        cover=None,
+        stem="mix",
+        device="auto",
+        manual_bpm=120,
+        embedded=False,
     ):
         self.source = Path(source)
         self.folder = Path(folder)
         self.saved = None
+        self.cover_index = None
+        self.cover_fallback = False
         self.grids = {}
         self.markers = Markers()
         self._estimated = None
@@ -235,13 +220,23 @@ class Project:
                 self.bpm, self.events = analyze(samples)
             else:
                 self.bpm, self.events = stem_events(self.folder, stem, device)
-            artwork(self.folder, samples, cover)
+            self.cover_index = metadata.get("cover_stream")
             self.settings = Settings(
                 title=self.title,
                 author=self.author,
                 bpm=self.bpm,
                 pulse=1 if stem == "manual" else 0,
             )
+        self.wave_cover = waveform_cover(samples)
+        if kind not in (".mdm", ".mdc"):
+            if cover:
+                cover_data = picture(cover)
+            elif embedded and self.cover_index is not None:
+                cover_data = attachment(self.source, self.cover_index)
+            else:
+                cover_data = self.wave_cover
+                self.cover_fallback = embedded
+            replace_cover(self.folder, cover_data)
         checkpoint("正在检测持续音…")
         self.spans = sustains(samples, RATE)
         self.wave = waveform(samples)
