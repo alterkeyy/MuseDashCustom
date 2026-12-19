@@ -3,7 +3,6 @@
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
@@ -12,8 +11,8 @@ from PySide6.QtWidgets import (
     QLayout,
     QLineEdit,
     QMenu,
-    QPushButton,
     QProgressBar,
+    QPushButton,
     QScrollArea,
     QSlider,
     QSpinBox,
@@ -25,7 +24,7 @@ from PySide6.QtWidgets import (
 
 from . import __version__
 from .chart import LEVELS
-from .feedback import SettingsWheel, Status
+from .feedback import CheckBox, SettingsWheel, Status
 from .gameplay import BRUSHES
 from .navigation import Navigation
 from .session import FEATURES, Settings
@@ -60,6 +59,8 @@ QScrollBar::handle:vertical{background:#464d6b;border-radius:3px}
 QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
 QCheckBox::indicator{width:15px;height:15px;border:1px solid #68708e;border-radius:5px}
 QCheckBox::indicator:checked{background:#72e6cb;border:1px solid #72e6cb}
+QCheckBox:disabled,QWidget#panel QCheckBox:disabled,QWidget#panel QSpinBox:disabled,QWidget#panel QDoubleSpinBox:disabled{color:#8d95b0}
+QCheckBox::indicator:checked:disabled{background:#8894af;border:1px solid #8894af}
 """
 
 
@@ -396,7 +397,7 @@ def build(e, track):
     e.offset = box(-5000, 5000, 0, " ms")
     e.offset.valueChanged.connect(e.shift)
     song.addRow("全局偏移", e.offset)
-    e.recover = QCheckBox("保存恢复副本到指定目录")
+    e.recover = CheckBox("保存恢复副本到指定目录")
     e.recover.setToolTip("仅对当前歌曲生效。停用或退出后，副本仍保留在所选目录。")
     e.recovery_info = label("可选 · 每分钟备份改动，包含完整歌曲")
     e.recovery_info.setTextFormat(Qt.TextFormat.PlainText)
@@ -452,9 +453,9 @@ def build(e, track):
     e.pulse.activated.connect(e.mark)
     chart.addRow("分轨风格", e.style_box)
     chart.addRow("音符密度", e.density)
-    e.special = QCheckBox("启用组合玩法")
+    e.special = CheckBox("启用组合玩法")
     chart.addRow(e.special)
-    e.features = {k: QCheckBox(v) for k, v in FEATURES.items()}
+    e.features = {k: CheckBox(v) for k, v in FEATURES.items()}
     fields = list(e.features.values())
     for w in fields:
         w.setChecked(True)
@@ -463,7 +464,7 @@ def build(e, track):
         chart.addRow(a, b)
     chart.addRow(fields[-1])
     e.special.setChecked(True)
-    e.variable = QCheckBox("分段变速（实验）")
+    e.variable = CheckBox("分段变速（实验）")
     e.variable.clicked.connect(e.mark)
 
     def pulse_mode():
@@ -474,6 +475,27 @@ def build(e, track):
         if manual:
             e.variable.setChecked(False)
 
+    def update_features():
+        manual = e.pulse.currentIndex() != 0
+        enabled = e.special.isChecked()
+        for key, field in e.features.items():
+            allowed = enabled and not (manual and key in ("holds", "cross"))
+            if key == "cross":
+                allowed = allowed and e.features["holds"].isChecked()
+            field.setEnabled(allowed)
+            if not enabled:
+                field.setToolTip("先启用组合玩法")
+            elif manual and key in ("holds", "cross"):
+                field.setToolTip("人工铺拍不推断延音，可使用长按笔刷")
+            elif key == "cross":
+                field.setToolTip("先勾选延音长按，再在大师档穿插另一轨的击打")
+            else:
+                field.setToolTip("")
+
+    e.special.toggled.connect(update_features)
+    e.features["holds"].toggled.connect(update_features)
+    e.pulse.currentIndexChanged.connect(update_features)
+    update_features()
     e.pulse.currentIndexChanged.connect(pulse_mode)
     pulse_mode()
     chart.addRow(e.variable)
@@ -492,12 +514,13 @@ def build(e, track):
     e.level_checks = []
     e.stars = []
     for name, stars, _ in LEVELS.values():
-        flag = QCheckBox(name)
+        flag = CheckBox(name)
         flag.setChecked(True)
         star = box(1, 12, stars, " ★")
         chart.addRow(flag, star)
         e.level_checks.append(flag)
         e.stars.append(star)
+        flag.toggled.connect(star.setEnabled)
         flag.clicked.connect(e.mark)
         star.valueChanged.connect(e.mark)
     e.style_box.activated.connect(e.mark)
@@ -560,8 +583,8 @@ def build(e, track):
     e.volume.setFixedWidth(80)
     e.volume.valueChanged.connect(e.playback_options)
     e.rate.currentIndexChanged.connect(e.playback_options)
-    e.hit = QCheckBox("打击音")
-    e.loop = QCheckBox("循环")
+    e.hit = CheckBox("打击音")
+    e.loop = CheckBox("循环")
     e.volume_caption = label("音量")
     line(
         right, e.play, e.clock, e.rate, e.hit, e.loop, None, e.volume_caption, e.volume

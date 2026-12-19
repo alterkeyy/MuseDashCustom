@@ -4,20 +4,20 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
     QDialogButtonBox,
-    QCheckBox,
-    QLabel,
     QHBoxLayout,
-    QVBoxLayout,
+    QHeaderView,
+    QLabel,
     QPushButton,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
-    QHeaderView,
+    QVBoxLayout,
 )
 
 from .chart import LEVELS
+from .feedback import CheckBox
 from .navigation import clock
-from .timing import BeatGrid, SLOTS
+from .timing import SLOTS, BeatGrid
 
 
 class TempoEditor(QDialog):
@@ -64,7 +64,7 @@ class TempoEditor(QDialog):
             row.addWidget(button)
         layout.addLayout(row)
         tools = QHBoxLayout()
-        self.all = QCheckBox("应用到三档")
+        self.all = CheckBox("应用到三档")
         tools.addWidget(self.all)
         tools.addStretch()
         for name, slot in [

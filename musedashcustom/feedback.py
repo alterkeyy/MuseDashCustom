@@ -1,17 +1,44 @@
 """Keyboard-readable task feedback and wheel handling for scrollable settings."""
 
 from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
     QLabel,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QStyle,
+    QStyleOptionButton,
     QVBoxLayout,
 )
+
+
+class CheckBox(QCheckBox):
+    """Add a shape cue to the colored indicator without changing Qt semantics."""
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.isChecked():
+            return
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        rect = self.style().subElementRect(
+            QStyle.SubElement.SE_CheckBoxIndicator, option, self
+        )
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.translate(rect.center())
+        p.setPen(
+            QPen(QColor("#142335"), 2.1, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        )
+        p.drawLine(-4, 0, -1, 3)
+        p.drawLine(-1, 3, 4, -3)
+        p.end()
 
 
 class SettingsWheel(QObject):

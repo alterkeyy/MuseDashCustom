@@ -13,14 +13,13 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QSoundEffect
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
-    QCheckBox,
-    QLineEdit,
-    QHBoxLayout,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QWidget,
 )
@@ -33,14 +32,15 @@ from .batch import BatchDialog
 from .chart import LEVELS
 from .demo import synthesize
 from .doctor import audio_status
+from .feedback import CheckBox
 from .gameplay import BRUSHES, change, summary
-from .imports import collect, excerpt
 from .guide import export_guide
+from .imports import collect, excerpt
 from .outputs import fingerprint, portable_stem
 from .recovery import Recovery
 from .review import Review
 from .session import FEATURES, save_session
-from .studio import build, current, restore, resize_layout
+from .studio import build, current, resize_layout, restore
 from .tasks import checkpoint, controlled
 from .timeline import Timeline
 from .timing import BeatGrid, TapTempo
@@ -245,7 +245,7 @@ class Editor(QWidget):
         stems.currentIndexChanged.connect(mode)
         mode()
         form.addRow("手动速度", manual)
-        clip = QCheckBox("仅导入指定片段")
+        clip = CheckBox("仅导入指定片段")
         clip.setChecked(self.source_window is not None)
         form.addRow(clip)
         start, length = self.source_window or (0, 180)
@@ -1121,7 +1121,7 @@ class Editor(QWidget):
 
 
 def run(files=()):
-    from PySide6.QtCore import QTimer, QLocale, QLibraryInfo, QTranslator
+    from PySide6.QtCore import QLibraryInfo, QLocale, QTimer, QTranslator
 
     app = QApplication([sys.argv[0]])
     app.setApplicationName("MuseDashCustom")

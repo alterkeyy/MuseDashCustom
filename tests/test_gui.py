@@ -814,3 +814,27 @@ def test_save_shortcut_survives_caption_change_and_protects_external_edits(
         assert not w.play.shortcut().isEmpty()
     w.player = None
     w.close()
+
+
+def test_dependent_controls_keep_choices_without_enabling_impossible_combinations():
+    app = QApplication.instance() or QApplication([])
+    e = Editor()
+    e.pages.setCurrentWidget(e.body)
+    e.body.setEnabled(True)
+    e.show()
+    app.processEvents()
+    e.features["holds"].setChecked(False)
+    assert not e.features["cross"].isEnabled()
+    e.features["holds"].setChecked(True)
+    assert e.features["cross"].isEnabled()
+    e.pulse.setCurrentIndex(1)
+    assert not e.features["holds"].isEnabled() and not e.features["cross"].isEnabled()
+    assert not e.variable.isEnabled()
+    e.pulse.setCurrentIndex(0)
+    e.special.setChecked(False)
+    assert not any(w.isEnabled() for w in e.features.values())
+    e.special.setChecked(True)
+    assert e.features["holds"].isEnabled() and e.features["cross"].isChecked()
+    e.level_checks[1].setChecked(False)
+    assert not e.stars[1].isEnabled() and e.stars[1].value() == 6
+    e.close()
