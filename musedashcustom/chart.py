@@ -21,7 +21,7 @@ def arrange(
     style="balanced",
     *,
     features=(),
-    spans=(),
+    spans=None,
     bpm=120,
 ):
     gap = max(0.10, LEVELS[level][2] * 100 / density)
@@ -41,8 +41,12 @@ def arrange(
                 selected[-1] = (t, power, lane)
         else:
             selected.append((t, power, lane))
+    if special and not features and spans is not None:
+        features = ("holds", "gears")
     if features or style == "phrases":
-        return enrich(selected, duration, level, bpm, features, spans, offset, style)
+        return enrich(
+            selected, duration, level, bpm, features, spans or (), offset, style
+        )
     notes = []
     for i, (t, power, lane) in enumerate(selected):
         if style == "alternate":

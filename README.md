@@ -2,7 +2,7 @@
 
 离线将本地音乐或视频转换为 [MDMods/CustomAlbums](https://github.com/MDMods/CustomAlbums) 自制谱包。图形界面和命令行共享制谱逻辑。生成谱面无需安装游戏或 Proton。本项目与游戏及模组作者无隶属关系。
 
-**0.2.0 试用版** · Linux 已完成合成音频、视频、离屏编辑和包结构测试。Windows 构建、实际扬声器播放和游戏内加载待验收。目前使用信号处理规则，复杂变速、弱节拍和自由节奏歌曲请人工复核。
+**0.3.0 试用版** · Linux 已完成合成音频、视频、离屏编辑和包结构测试。Windows 构建、实际扬声器播放和游戏内加载待验收。目前使用信号处理规则，复杂变速、弱节拍和自由节奏歌曲请人工复核。
 
 ![双轨编辑器](docs/images/editor.png)
 
@@ -43,7 +43,7 @@ py -3.12 -m venv .venv
 
 安装依赖后可双击 Windows 的 start.cmd 或在 Linux 执行 ./start.sh。也可以直接运行 python dist/MuseDashCustom.pyz，仍需要本地 Python 依赖和 FFmpeg。
 
-只需命令行时可将安装目标改为 `.`。本地交付的 wheel 也可以用 `python -m pip install "dist/musedashcustom-0.2.0-py3-none-any.whl[gui]"` 安装。wheel 不包含 Python、FFmpeg 和第三方依赖。
+只需命令行时可将安装目标改为 `.`。本地交付的 wheel 也可以用 `python -m pip install "dist/musedashcustom-0.3.0-py3-none-any.whl[gui]"` 安装。wheel 不包含 Python、FFmpeg 和第三方依赖。
 
 ## 制作第一首歌
 
@@ -53,6 +53,15 @@ py -3.12 -m venv .venv
 4. 选择另存为或自动发现的 Custom_Albums 目录，导出三档。按 Ctrl+S 保存便携工程，保留原始转码音轨、封面、分析结果、设置与三档手动编辑。重新打开 .mdm 时读取的是最终裁剪后的内容，缺失的难度会补生成并默认取消勾选。
 5. 按[游戏验收步骤](docs/COMPATIBILITY.md)检查。首次建议用随附的 32 秒合成示例，避免用未知歌曲排查加载问题。
 
+## 组合玩法
+
+点击「体验示例曲」，切换大师难度，将播放位置移至 10 秒附近。上轨出现长按时，下轨仍有节拍可打。紫色竖线连接双押，橙色横条代表连打。新媒体在桌面编辑器默认使用乐句轮换，CLI 默认保留基础模式。
+
+- 「制谱」页可以单独启用延音长按、长按跨轨、双押、密集连打、齿轮、爱心与音符、幽灵与变体。调整后点击「应用风格并重新生成」，这会替换三档手动编辑。长按跨轨需要同时启用延音长按。
+- 简单档以单击和收集为主，困难档增加延音、双押和外形变化，大师档可在长按间插入另一轨的击打，并将密集段落合并为连打。是否生成取决于音乐内容。
+- 长按与连打可点击放置，数值框设定 0.15–12 秒。也可按住左键左右拖动绘制，松开确认。拖动已有端点可以缩短或延长。右键删除整段，另一轨单击保留。双押在任一轨添加或删除都会同时处理两轨。
+- 支持自由、四分之一拍、半拍、整拍吸附。网格根据主 BPM 和全局偏移计算，不跟随实验性分段变速。上方数值按操作组统计，命令行校验按独立事件统计。
+
 ## 工作室操作
 
 | 区域 | 操作 |
@@ -60,7 +69,7 @@ py -3.12 -m venv .venv
 | 歌曲 | 曲名、作者、谱师、罗马音、搜索标签、场景、BPM 和偏移。标签使用中英文逗号分隔 |
 | 音频 | 以秒为单位裁剪，终点 0 表示歌曲结尾。设置增益、淡入淡出和选曲试听片段。试听起点相对于裁剪后的音频，-1 自动选择 |
 | 制谱 | 选择分轨风格、40%–180% 密度，点击应用重新生成。自定义导出难度与各档星级。长按、齿轮、分段变速可选 |
-| 波形与双轨 | 点击或拖动波形跳转，切换 3、6、12 秒视窗。手动笔刷含单击、重击、0.5 秒长按、地面齿轮。越界、间隔过短和长按冲突的插入会被忽略 |
+| 波形与双轨 | 点击或拖动波形跳转，切换 3、6、12 秒视窗。支持 12 种笔刷，按需开启节拍吸附。越界、间隔过短和长按冲突的插入会提示冲突 |
 | 播放 | 主时间轴播放未裁剪的音轨，支持变速、音量、打击音、循环。音频页可试听导出处理后的选曲片段。高增益可能产生削波 |
 | 批量制谱 | 选择多个媒体文件和输出目录。保留每首歌的元数据与原始时长，套用风格、密度、谱师、场景和难度。跳过已有文件，停止请求在当前曲结束后生效 |
 | 快捷键 | Ctrl+O 打开、Ctrl+S 保存工程、Ctrl+E 导出、Ctrl+Z 撤销、Ctrl+Shift+Z 重做、空格播放或暂停 |
@@ -87,11 +96,13 @@ python launch.py generate song.flac --designer Alice --keywords "pop,live" --sta
 python launch.py generate song.wav --start 4 --end 65 --gain -2 --fade 1 --preview 12 --length 15
 python launch.py generate song.mp3 --stem drums --device cpu
 python launch.py generate dist/Orbit.mdc -o output
+python launch.py generate song.wav --features all --style phrases
+python launch.py generate song.wav --features holds cross doubles mash
 python launch.py generate --help
 ```
 
 - 导入 .mdc 或本工具的 .mdm 时，使用保存的设置与谱面，制谱参数仅用于新媒体。回读 .mdm 默认使用 -edit 后缀。单曲默认在源文件旁生成同名 .mdm，-o 指定目录。默认拒绝覆盖，--force 明确允许替换目标。批量扫描一层目录，常见扩展名见 CLI 源码。同名不同扩展名保留原扩展名。单项失败会继续处理，最终返回非零状态。
-- --difficulty 可选 all、1、2、3。--special 启用实验性长按与大师档齿轮。--bpm 可指定 40 至 300。--offset 单位为毫秒。场景开放 scene_01 至 scene_05。
+- --difficulty 可选 all、1、2、3。--special 选择延音长按与大师档齿轮。--features 可指定 holds、cross、doubles、mash、gears、items、variants 或 all。--bpm 可指定 40 至 300。--offset 单位为毫秒。场景开放 scene_01 至 scene_05。
 - 仅支持 3 秒至 20 分钟，且不能超过 999 个可用小节。静音或瞬态不足会报告错误。视频画面不会打包。默认分析完全离线。可选 Demucs 首次运行可能下载模型。
 - check 只检查本工具生成的格式子集。其他工具生成的有效包也可能不符合这些规则。
 

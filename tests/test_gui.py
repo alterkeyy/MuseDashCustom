@@ -113,3 +113,52 @@ def test_queue_existing_and_invalid(tmp_path):
     assert reports[-1][0] == 3
     assert keep.read_bytes() == b"keep"
     assert list(validate(tmp_path / "ok.mdm")) == [2]
+
+
+def test_drag_brush_and_pair_deletion():
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from types import SimpleNamespace
+    import numpy as np
+
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.project = SimpleNamespace(duration=20, wave=np.zeros(100))
+    editor.parts = []
+    editor.pages.setCurrentWidget(editor.body)
+    editor.charts = {1: [], 2: [], 3: []}
+    editor.body.setEnabled(True)
+    editor.show()
+    editor.tool.setCurrentIndex(2)
+    editor.snap.setCurrentIndex(1)
+    app.processEvents()
+    track = editor.track
+
+    def point(t):
+        return QPoint(
+            round((t / 6 + 0.25) * track.width()), round(track.height() * 0.37)
+        )
+
+    def drag(start, end):
+        QTest.mousePress(track, Qt.MouseButton.LeftButton, pos=point(start))
+        QTest.mouseMove(track, point(end))
+        QTest.mouseRelease(track, Qt.MouseButton.LeftButton, pos=point(end))
+
+    drag(0.5, 2)
+    assert editor.notes() == [(0.5, 11, "0F"), (2.0, 11, "0F")]
+    drag(2.0, 2.75)
+    assert editor.notes()[-1][0] == 2.75
+    editor.tool.setCurrentIndex(0)
+    editor.edit(1.5, 12, False)
+    assert len(editor.notes()) == 3
+    QTest.mouseClick(track, Qt.MouseButton.RightButton, pos=point(1))
+    assert editor.notes() == [(1.5, 12, "01")]
+    editor.undo()
+    assert len(editor.notes()) == 3
+    editor.tool.setCurrentIndex(4)
+    editor.edit(3, 11, False)
+    assert len(editor.notes()) == 5
+    editor.edit(3, 12, True)
+    assert len(editor.notes()) == 3
+    editor.dirty = False
+    editor.close()

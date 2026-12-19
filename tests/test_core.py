@@ -329,3 +329,28 @@ def test_read_mdm(project, tmp_path):
         )
         == counts
     )
+
+
+def test_full_playable_roundtrip(project, tmp_path):
+    from musedashcustom.session import FEATURES, Settings, save_session
+    from musedashcustom.gameplay import groups
+
+    cfg = Settings(features=tuple(FEATURES), style="phrases", bpm=project.bpm)
+    path = tmp_path / "mix.mdm"
+    project.export(path, settings=cfg)
+    parsed = {}
+    validate(path, parsed=parsed)
+    notes = parsed[3][0]
+    assert {"0E", "0F", "0G", "0H"} <= {c for _, _, c in notes}
+    assert any(
+        any(obj[0][0] < t < obj[-1][0] and lane != obj[0][1] for t, lane, _ in notes)
+        for obj in groups(notes)
+        if obj[0][2] == "0F"
+    )
+    save_session(
+        tmp_path / "save.mdc", project, cfg, {k: v[0] for k, v in parsed.items()}
+    )
+    folder = tmp_path / "reopen"
+    folder.mkdir()
+    p = Project(tmp_path / "save.mdc", folder)
+    assert p.saved[3] == notes and p.settings.features == cfg.features

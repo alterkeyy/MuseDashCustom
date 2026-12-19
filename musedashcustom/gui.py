@@ -109,7 +109,7 @@ class Track(QWidget):
             for tick in range(
                 int(start / interval) - 1, int((start + self.span) / interval) + 2
             ):
-                x = pos(tick * interval)
+                x = pos(tick * interval + self.editor.offset.value() / 1000 % interval)
                 p.drawLine(x, 28, x, self.height())
         p.setPen(QColor("#343b55"))
         for i in range(int(start) - 1, int(start) + self.span + 2):
@@ -207,6 +207,8 @@ class Track(QWidget):
         if event.button() == Qt.MouseButton.RightButton:
             e.edit(t, lane, True)
             return
+        if e.player and e.player.isPlaying():
+            e.player.pause()
         if event.button() != Qt.MouseButton.LeftButton:
             return
         target = objects_at(e.notes(), t, lane, 0.075)
@@ -545,7 +547,9 @@ class Editor(QWidget):
         }
         self.history.clear()
         self.future.clear()
-        self.status.setText("三档已生成。正偏移延后音符，BPM 仅调整小节网格。")
+        self.status.setText(
+            f"已生成三档 · 检出 {len(self.project.spans)} 段延音候选 · 用长按或连打笔刷拖出持续时间"
+        )
         self.refresh()
 
     def reset(self):
@@ -577,6 +581,7 @@ class Editor(QWidget):
 
     def refresh(self):
         self.count.setText(summary(self.notes()))
+        self.count.setToolTip("双押、长按与连打均按一组统计")
         self.track.drag = None
         self.track.update()
 
@@ -585,7 +590,8 @@ class Editor(QWidget):
 
     def snap_time(self, t):
         interval = self.interval()
-        return round(t / interval) * interval if interval else t
+        origin = self.offset.value() / 1000
+        return round((t - origin) / interval) * interval + origin if interval else t
 
     def draw_range(self, a, b, lane, code, obj):
         try:

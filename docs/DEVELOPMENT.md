@@ -50,3 +50,11 @@ git log --oneline
 - analysis.py 负责按 8 秒窗口划分强弱段落、变速候选与可选 Demucs 子进程。单曲分轨在临时目录中完成，默认不启动外部模型。
 - python scripts/build_portable.py 重新生成 dist 中的 pyz、Orbit.wav、Orbit.mdc 和 Orbit.mdm，会替换这些示例。请勿将自己的作品保存为同名文件。python scripts/screenshots.py 更新 docs/images 下的离屏截图。
 - 变更后执行双平台游戏内验收，特别关注齿轮、长按、分段变速及不同场景。实验功能通过结构测试后还需单独验证手感。
+
+## 0.3 玩法模型
+
+gameplay.py 统一处理对象分组、双押、持续段、冲突检查、整组删除与裁剪。新增类型应同步更新 BRUSHES、持续事件映射、绘制方式、导出与回读测试。Settings.features 是可选字段，旧工程可继续读取。
+
+持续音检测在 11025 Hz 单声道上以 1024 点窗、约 40 毫秒步长追踪局部频谱峰值，允许少量频率漂移和一个弱帧。连续至少 14 个步长才成为候选。该方法不能区分人声与乐器。自动谱面优先延音，在远离延音的密集区域尝试连打，强拍附近留出双押间隔。不同曲风仍需人工校正。验证时对照 tests/test_gameplay.py 的纯音、静音、随机节奏以及 tests/test_gui.py 的鼠标事件。
+
+桌面新媒体选择组合模式，命令行需显式选择 --features all --style phrases。新增玩法必须保留普通模式和旧工程回读能力。
