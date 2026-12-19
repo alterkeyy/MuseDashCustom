@@ -45,7 +45,7 @@ def artwork(folder, samples, cover):
     image.save(folder / "cover.png")
 
 
-def validate(path):
+def validate(path, *, parsed=None):
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
         if (
@@ -85,6 +85,7 @@ def validate(path):
             held = set()
             last = -1
             timeline = []
+            changes = []
             last_change = 1
             for line in lines:
                 if not re.match(r"^#\d", line) or line == "#00115:10":
@@ -94,6 +95,7 @@ def validate(path):
                     if int(change[1]) <= last_change or int(change[2], 16) < 40:
                         raise ValueError("变速事件无效")
                     last_change = int(change[1])
+                    changes.append((last_change, int(change[2], 16)))
                     continue
                 match = re.fullmatch(r"#(\d{3})(11|12):([0-9A-Z]{384})", line)
                 if not match:
@@ -118,6 +120,23 @@ def validate(path):
                     held.add(lane)
             if not count or held:
                 raise ValueError("空谱或长按未闭合")
+            if parsed is not None:
+                notes = []
+                bar = 1
+                start = 0.0
+                tempo = float(info["bpm"])
+                index = 0
+                for slot, lane, code in sorted(timeline):
+                    measure = 1 + slot / SLOTS
+                    while index < len(changes) and measure >= changes[index][0]:
+                        next_bar, new = changes[index]
+                        start += (next_bar - bar) * 240 / tempo
+                        bar, tempo = next_bar, new
+                        index += 1
+                    notes.append(
+                        (start + (measure - bar) * 240 / tempo, int(lane), code)
+                    )
+                parsed[level] = (notes, changes)
             counts[level] = count
         if not counts:
             raise ValueError("没有难度")
@@ -129,9 +148,53 @@ class Project:
         self.source = Path(source)
         self.folder = Path(folder)
         self.saved = None
-        if self.source.suffix.lower() == ".mdc":
-            settings, self.saved, self.events = read_session(self.source, self.folder)
-            samples = samples_for(self.folder / "music.ogg")
+        kind = self.source.suffix.lower()
+        if kind in (".mdc", ".mdm"):
+            if kind == ".mdc":
+                settings, self.saved, self.events = read_session(
+                    self.source, self.folder
+                )
+                samples = samples_for(self.folder / "music.ogg")
+            else:
+                decoded = {}
+                validate(self.source, parsed=decoded)
+                with zipfile.ZipFile(self.source) as z:
+                    info = json.loads(z.read("info.json"))
+                    for name in ("music.ogg", "cover.png"):
+                        (self.folder / name).write_bytes(z.read(name))
+                samples = samples_for(self.folder / "music.ogg")
+                self.saved = {key: value[0] for key, value in decoded.items()}
+                try:
+                    _, self.events = analyze(samples)
+                except ValueError:
+                    self.events = [
+                        (t, 1.0, lane) for t, lane, _ in self.saved[max(decoded)]
+                    ]
+                for level in LEVELS:
+                    if level not in self.saved:
+                        self.saved[level] = arrange(
+                            self.events, len(samples) / RATE, level
+                        )
+                settings = Settings(
+                    title=info["name"],
+                    author=info.get("author", ""),
+                    designer=info.get("levelDesigner", ""),
+                    romanized=info.get("name_romanized", ""),
+                    keywords=", ".join(info.get("searchTags", [])),
+                    scene=info["scene"],
+                    bpm=float(info["bpm"]),
+                    levels=tuple(decoded),
+                    stars=tuple(
+                        int(info[f"difficulty{i}"]) if i in decoded else LEVELS[i][1]
+                        for i in LEVELS
+                    ),
+                    variable=any(pair[1] for pair in decoded.values()),
+                    special=any(
+                        code in ("0F", "0H")
+                        for notes in self.saved.values()
+                        for _, _, code in notes
+                    ),
+                )
             self.duration = len(samples) / RATE
             settings.check(self.duration)
             self.settings = settings

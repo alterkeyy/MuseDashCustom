@@ -307,3 +307,25 @@ def test_stem_adapter(monkeypatch, project):
     monkeypatch.setattr(analysis.subprocess, "run", fake)
     bpm, events = analysis.stem_events(project.folder, "drums", "cpu")
     assert abs(bpm - 120) < 1 and len(events) > 50
+
+
+def test_read_mdm(project, tmp_path):
+    from musedashcustom.session import Settings
+
+    path = tmp_path / "portable.mdm"
+    cfg = Settings(levels=(2,), title="Night", bpm=100, variable=True)
+    counts = project.export(path, settings=cfg)
+    folder = tmp_path / "read"
+    folder.mkdir()
+    imported = Project(path, folder)
+    assert imported.title == "Night" and imported.settings.levels == (2,)
+    assert len(imported.saved[2]) == counts[2]
+    assert [n[0] for n in imported.saved[2]] == pytest.approx(
+        [n[0] for n in arrange(project.events, project.duration, 2)], abs=0.007
+    )
+    assert (
+        imported.export(
+            tmp_path / "edit.mdm", settings=imported.settings, charts=imported.saved
+        )
+        == counts
+    )

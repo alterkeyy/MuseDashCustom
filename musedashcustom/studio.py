@@ -194,7 +194,7 @@ def build(e, track):
     e.resize(1200, 790)
     root = QVBoxLayout(e)
     root.setContentsMargins(24, 16, 24, 15)
-    root.setSpacing(16)
+    root.setSpacing(12)
     e.open = action("打开歌曲 / 工程", e.choose, "primary", "Ctrl+O")
     e.analysis_button = action("分析选项", e.analysis_options)
     e.batch_button = action("批量制谱", e.batch)
@@ -223,7 +223,7 @@ def build(e, track):
     )
     intro.addWidget(hero)
     desc = QLabel(
-        "拖入音频、视频或 .mdc 工程\n在本机分析节拍，编辑并导出 CustomAlbums 谱包。"
+        "拖入音视频、.mdc 工程或本工具生成的 .mdm\n在本机分析节拍，编辑并导出 CustomAlbums 谱包。"
     )
     desc.setStyleSheet("color:#dbd6f6;font-size:15px;background:transparent")
     intro.addWidget(desc)
@@ -339,7 +339,7 @@ def build(e, track):
     e.density.valueChanged.connect(e.mark)
     right = QVBoxLayout()
     columns.addLayout(right, 1)
-    right.setSpacing(13)
+    right.setSpacing(11)
     e.level = choices([v[0] for v in LEVELS.values()])
     e.count = label("", "accent")
     e.zoom = choices(["3 秒", "6 秒", "12 秒"])

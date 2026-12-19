@@ -53,7 +53,7 @@ class Track(QWidget):
     def __init__(self, editor):
         super().__init__()
         self.editor = editor
-        self.setMinimumHeight(172)
+        self.setMinimumHeight(148)
 
     @property
     def span(self):
@@ -216,6 +216,8 @@ class Editor(QWidget):
         source = self.project.source
         if self.demo_tmp and source.parent == Path(self.demo_tmp.name):
             return Path.home() / source.name
+        if source.suffix.lower() == ".mdm":
+            return source.with_name(source.stem + "-edit.mdm")
         return source
 
     def save_project(self):
@@ -297,7 +299,9 @@ class Editor(QWidget):
         )
 
     def choose(self):
-        file = QFileDialog.getOpenFileName(self, "选择音乐或视频")[0]
+        file = QFileDialog.getOpenFileName(
+            self, "打开媒体、.mdc 工程或本工具生成的 .mdm"
+        )[0]
         if file:
             self.load(file)
 
@@ -353,7 +357,11 @@ class Editor(QWidget):
         else:
             self.charts = self.project.saved.copy()
             self.refresh()
-            self.status.setText("已恢复工程及手动编辑")
+            self.status.setText(
+                "已读入谱包，未包含的难度将自动生成并默认排除"
+                if self.project.source.suffix.lower() == ".mdm"
+                else "已恢复工程及手动编辑"
+            )
         self.overview.update()
         self.dirty = False
 

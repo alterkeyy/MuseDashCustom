@@ -80,6 +80,8 @@ def main(argv=None):
     stems = Counter(f.stem.casefold() for f in files)
     for source in files:
         name = source.name if stems[source.stem.casefold()] > 1 else source.stem
+        if source.suffix.lower() == ".mdm":
+            name += "-edit"
         target = (a.output or source.parent) / (name + ".mdm")
         try:
             with tempfile.TemporaryDirectory() as tmp:
