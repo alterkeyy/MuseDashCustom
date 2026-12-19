@@ -45,6 +45,11 @@ def main(argv=None):
     tracks = modes.add_parser("tracks", help="列出文件中的可选音轨，需要 ffprobe")
     tracks.add_argument("source", type=Path)
     tracks.add_argument("--json", action="store_true")
+    guide = modes.add_parser("guide", help="从 MDM 或 MDC 输出独立的带打击提示试听音轨")
+    guide.add_argument("source", type=Path)
+    guide.add_argument("-o", "--output", type=Path, help="输出 .ogg 文件路径")
+    guide.add_argument("--difficulty", type=int, choices=(1, 2, 3), default=3)
+    guide.add_argument("--force", action="store_true")
     for mode in ("generate", "batch"):
         p = modes.add_parser(
             mode, help="转换单个文件" if mode == "generate" else "批量转换媒体目录"
@@ -118,6 +123,39 @@ def main(argv=None):
         except ImportError as e:
             parser.error(f"请安装 GUI 依赖 pip install '.[gui]' — {e}")
         return run(getattr(a, "files", []))
+    if a.mode == "guide":
+        from .guide import export_guide
+
+        if a.source.suffix.lower() not in (".mdm", ".mdc"):
+            parser.error("guide 需要 .mdm 或 .mdc")
+        target = a.output or a.source.with_name(
+            f"{a.source.stem}-guide-{a.difficulty}.ogg"
+        )
+        try:
+            expected = fingerprint(target)
+            if expected is not None and not a.force:
+                raise FileExistsError(f"目标已存在 {target}")
+            with tempfile.TemporaryDirectory() as tmp:
+                project = Project(a.source, tmp)
+                if (
+                    a.source.suffix.lower() == ".mdm"
+                    and a.difficulty not in project.settings.levels
+                ):
+                    raise ValueError("谱包未包含所选难度")
+                count = export_guide(
+                    project,
+                    target,
+                    project.settings,
+                    project.saved,
+                    a.difficulty,
+                    expected=expected,
+                    overwrite=a.force,
+                )
+                print(target, "事件数", count)
+                return 0
+        except Exception as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
     if a.mode == "tracks":
         from .audio import tags
 

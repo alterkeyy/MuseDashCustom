@@ -10,13 +10,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-PRODUCTS = ("MuseDashCustom.pyz", "Orbit.wav", "Orbit.mdc", "Orbit.mdm")
+PRODUCTS = (
+    "MuseDashCustom.pyz",
+    "Orbit.wav",
+    "Orbit.mdc",
+    "Orbit.mdm",
+    "Orbit-guide-3.ogg",
+)
 
 
 def build(folder):
     from musedashcustom.album import Project
     from musedashcustom.chart import LEVELS
     from musedashcustom.demo import synthesize
+    from musedashcustom.guide import export_guide
     from musedashcustom.session import FEATURES, save_session
 
     stage = folder / "app"
@@ -37,6 +44,7 @@ def build(folder):
     cfg.style = "phrases"
     charts = {i: project.compose(cfg, i) for i in LEVELS}
     save_session(folder / "Orbit.mdc", project, cfg, charts)
+    export_guide(project, folder / "Orbit-guide-3.ogg", cfg, charts, 3)
     return project.export(folder / "Orbit.mdm", settings=cfg, charts=charts)
 
 

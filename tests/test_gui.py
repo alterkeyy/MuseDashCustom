@@ -37,7 +37,7 @@ def test_editor(tmp_path, monkeypatch):
     monkeypatch.setattr(
         QFileDialog, "getSaveFileName", lambda *a, **kw: (str(target), "")
     )
-    editor.export()
+    editor.save.click()
     assert not editor.body.isEnabled()
     deadline = time.monotonic() + 30
     while editor.worker and time.monotonic() < deadline:
@@ -632,5 +632,31 @@ def test_compact_editor_keeps_actions_visible_at_800x520():
     editor.resize(1200, 790)
     app.processEvents()
     assert not editor.compact and editor.brush_help.isVisible()
+    editor.dirty = False
+    editor.close()
+
+
+def test_export_cues_without_audio_backend(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.show()
+    editor.try_demo()
+
+    def wait():
+        deadline = time.monotonic() + 30
+        while editor.worker and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        assert not editor.worker
+
+    wait()
+    editor.level.setCurrentIndex(2)
+    editor.mark()
+    out = tmp_path / "practice.ogg"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(out), ""))
+    editor.guide_button.click()
+    wait()
+    assert out.read_bytes()[:4] == b"OggS"
+    assert not editor.player and editor.dirty
     editor.dirty = False
     editor.close()

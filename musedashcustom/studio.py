@@ -427,6 +427,9 @@ def build(e, track):
     audio.addRow(label("试听起点相对于裁剪后的音频。"))
     e.preview_button = action("试听选曲片段", e.listen_demo)
     audio.addRow(e.preview_button)
+    e.guide_button = action("导出当前难度的打击音试听", lambda: e.export(guide=True))
+    e.guide_button.setToolTip("按实际谱面时间混音为独立 OGG，原曲和谱包不会被更改")
+    audio.addRow(e.guide_button)
     chart = page("制谱")
     e.style_box = choices(
         ["均衡分轨", "上下交替", "镜像分轨", "偏重低频", "偏重高频", "乐句轮换"]

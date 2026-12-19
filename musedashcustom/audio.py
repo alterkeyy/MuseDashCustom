@@ -397,7 +397,7 @@ def analyze(samples):
     return float(bpm), events
 
 
-def _render_segment(source, target, cfg, full, start, length, quality):
+def _render_segment(source, target, cfg, full, start, length, quality, *, cues=None):
     """Apply fades on the trimmed song clock, not the excerpt's local clock."""
     filters = [f"volume={cfg.gain}dB"]
     if cfg.fade:
@@ -411,19 +411,22 @@ def _render_segment(source, target, cfg, full, start, length, quality):
                 "asetpts=N/SR/TB",
             ]
         )
+    source_args = ["-ss", round(cfg.start + start, 9), "-i", source]
+    if cues is not None:
+        mix = (
+            "[0:a:0]"
+            + ",".join(filters)
+            + ",asetpts=PTS-STARTPTS,aformat=sample_rates=44100:channel_layouts=stereo[music];[1:a:0]aformat=sample_rates=44100:channel_layouts=stereo[ticks];[music][ticks]amix=inputs=2:duration=first:weights='0.72 0.4':normalize=0[out]"
+        )
+        source_args.extend(["-i", cues, "-filter_complex", mix, "-map", "[out]"])
+    else:
+        source_args.extend(["-map", "0:a:0", "-af", ",".join(filters)])
     ffmpeg(
-        "-ss",
-        round(cfg.start + start, 9),
-        "-i",
-        source,
-        "-map",
-        "0:a:0",
+        *source_args,
         "-map_metadata",
         "-1",
         "-t",
         round(length, 9),
-        "-af",
-        ",".join(filters),
         "-c:a",
         "libvorbis",
         "-q:a",

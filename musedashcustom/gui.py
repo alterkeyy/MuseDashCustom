@@ -32,6 +32,7 @@ from .demo import synthesize
 from .doctor import audio_status
 from .gameplay import BRUSHES, change, summary
 from .imports import collect
+from .guide import export_guide
 from .outputs import fingerprint
 from .recovery import Recovery
 from .review import Review
@@ -84,15 +85,27 @@ class Loader(MediaWorker):
 
 
 class Exporter(MediaWorker):
-    def __init__(self, project, path, settings, charts, expected):
+    def __init__(self, project, path, settings, charts, expected, guide_level=None):
         super().__init__()
         self.project = project
         self.path = path
         self.settings = settings
         self.charts = charts
         self.expected = expected
+        self.guide_level = guide_level
 
     def process(self):
+        if self.guide_level is not None:
+            export_guide(
+                self.project,
+                self.path,
+                self.settings,
+                self.charts,
+                self.guide_level,
+                overwrite=self.expected is not None,
+                expected=self.expected,
+            )
+            return
         self.project.export(
             self.path,
             settings=self.settings,
@@ -912,11 +925,14 @@ class Editor(QWidget):
             report.append("有未应用的制谱设置。导出将使用时间轴上的谱面。")
         Review(self, text, report, profiles, cfg.start).exec()
 
-    def export(self):
+    def export(self, *, guide=False):
         if self.worker or not self.project:
             return
         try:
-            current(self).check(self.project.duration)
+            if guide:
+                current(self).audio_duration(self.project.duration)
+            else:
+                current(self).check(self.project.duration)
         except ValueError as exc:
             self.status.setText(f"无法导出 · {exc}")
             return
@@ -933,22 +949,29 @@ class Editor(QWidget):
                 != button.Yes
             ):
                 return
-        path = self.base().with_suffix(".mdm")
-        if self.destination.currentIndex():
+        level = self.level.currentIndex() + 1 if guide else None
+        suffix = ".ogg" if guide else ".mdm"
+        source = self.base()
+        path = (
+            source.with_name(f"{source.stem}-guide-{level}.ogg")
+            if guide
+            else source.with_suffix(suffix)
+        )
+        if not guide and self.destination.currentIndex():
             path = Path(self.destination.currentText()) / path.name
         else:
             name = QFileDialog.getSaveFileName(
                 self,
-                "保存谱包",
+                "导出当前难度打击音试听" if guide else "保存谱包",
                 str(path),
-                "CustomAlbums (*.mdm)",
+                "OGG Vorbis (*.ogg)" if guide else "CustomAlbums (*.mdm)",
                 options=QFileDialog.Option.DontConfirmOverwrite,
             )[0]
             if not name:
                 return
             path = Path(name)
-            if path.suffix.lower() != ".mdm":
-                path = Path(name + ".mdm")
+            if path.suffix.lower() != suffix:
+                path = Path(name + suffix)
         try:
             expected = fingerprint(path)
         except (OSError, ValueError) as exc:
@@ -969,7 +992,7 @@ class Editor(QWidget):
         if self.player:
             self.player.pause()
         self.begin(
-            Exporter(self.project, path, current(self), self.charts, expected),
+            Exporter(self.project, path, current(self), self.charts, expected, level),
             self.exported,
             "正在准备导出…",
         )
@@ -980,7 +1003,8 @@ class Editor(QWidget):
             self.status.setText(job.error)
         else:
             hint = " · 工程有未保存的改动，按 Ctrl+S 保存" if self.dirty else ""
-            self.status.setText(f"已校验并导出 {job.path}{hint}")
+            prefix = "已导出打击音试听" if job.guide_level else "已校验并导出"
+            self.status.setText(f"{prefix} {job.path}{hint}")
 
     def closeEvent(self, event):
         if self.worker or self.recovery.worker:
