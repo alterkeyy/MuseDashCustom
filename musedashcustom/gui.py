@@ -474,6 +474,7 @@ class Editor(QWidget):
 
     def set_busy(self, busy):
         self.body.setEnabled(not busy and self.project is not None)
+        self.progress.setVisible(busy)
         self.cancel_button.setVisible(busy)
         self.cancel_button.setEnabled(busy)
 

@@ -660,3 +660,49 @@ def test_export_cues_without_audio_backend(tmp_path, monkeypatch):
     assert not editor.player and editor.dirty
     editor.dirty = False
     editor.close()
+
+
+def test_settings_wheel_and_plain_feedback():
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QTabWidget
+
+    app = QApplication.instance() or QApplication([])
+    w = Editor()
+    w.pages.setCurrentWidget(w.body)
+    w.body.setEnabled(True)
+    w.resize(800, 520)
+    w.show()
+    w.activateWindow()
+    app.processEvents()
+    w.title.setFocus()
+    tabs = w.findChild(QTabWidget)
+    scroll = tabs.currentWidget().verticalScrollBar()
+    scroll.setValue(scroll.maximum())
+
+    def wheel():
+        event = QWheelEvent(
+            QPointF(5, 5),
+            QPointF(5, 5),
+            QPoint(),
+            QPoint(0, 120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.ScrollUpdate,
+            False,
+        )
+        app.sendEvent(w.bpm, event)
+
+    original = w.bpm.value()
+    wheel()
+    assert w.bpm.value() == original and scroll.value() < scroll.maximum()
+    w.bpm.setFocus()
+    app.processEvents()
+    wheel()
+    assert w.bpm.value() > original
+    w.status.setText("<b>untrusted filename</b>\n" + "long text " * 60)
+    assert w.details.isVisible() and w.status.textFormat() == Qt.TextFormat.PlainText
+    w.status.setText("OK")
+    assert not w.details.isVisible()
+    w.dirty = False
+    w.close()

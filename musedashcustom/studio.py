@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QPushButton,
+    QProgressBar,
     QScrollArea,
     QSlider,
     QSpinBox,
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from . import __version__
 from .chart import LEVELS
+from .feedback import SettingsWheel, Status
 from .gameplay import BRUSHES
 from .navigation import Navigation
 from .session import FEATURES, Settings
@@ -570,13 +572,23 @@ def build(e, track):
     e.save = action("导出 .mdm   ↗", e.export, "primary", "Ctrl+E")
     e.inspect_button = action("预检", e.preflight, "", "Ctrl+Shift+E")
     line(right, "输出", e.destination, e.inspect_button, e.save).setStretch(1, 1)
-    e.status = label("就绪   ·   支持 MP3、FLAC、WAV、OGG、MP4、MKV 等本地媒体")
-    e.status.setWordWrap(True)
-    e.status.setMaximumHeight(42)
+    e.wheel_guard = SettingsWheel(e.side_panel)
+    e.details = QPushButton("详情")
+    e.status = Status(
+        "就绪   ·   支持 MP3、FLAC、WAV、OGG、MP4、MKV 等本地媒体", e.details
+    )
+    e.progress = QProgressBar()
+    e.progress.setAccessibleName("正在处理媒体")
+    e.progress.setRange(0, 0)
+    e.progress.setTextVisible(False)
+    e.progress.setFixedSize(80, 6)
+    e.progress.setStyleSheet(
+        "QProgressBar {background:#343c5a;border:0;border-radius:3px} QProgressBar::chunk {background:#75e9d0;border-radius:3px}"
+    )
+    e.progress.hide()
     e.cancel_button = action("取消任务", e.cancel_task, "", "Esc")
     e.cancel_button.hide()
-    e.status.setTextFormat(Qt.TextFormat.PlainText)
-    line(root, e.status, e.cancel_button).setStretch(0, 1)
+    line(root, e.status, e.details, e.progress, e.cancel_button).setStretch(0, 1)
     for key, text in {
         "seek": "歌曲进度，毫秒",
         "volume": "试听音量",
