@@ -29,8 +29,9 @@ from .chart import LEVELS, arrange
 from .demo import synthesize
 from .gameplay import BRUSHES, RANGES, change, objects_at, summary
 from .session import FEATURES, save_session
-from .tasks import controlled, checkpoint
 from .studio import STYLES, build, current, restore
+from .tasks import checkpoint, controlled
+from .timeline import Timeline
 
 
 class MediaWorker(QThread):
@@ -105,6 +106,7 @@ class Track(QWidget):
         super().__init__()
         self.editor = editor
         self.drag = None
+        self.timeline = Timeline(())
         self.setMouseTracking(True)
         self.setMinimumHeight(148)
 
@@ -151,9 +153,7 @@ class Track(QWidget):
             p.drawLine(0, y, self.width(), y)
             p.drawText(8, y - 14, name)
             held = None
-            for t, track_lane, kind in self.editor.notes():
-                if track_lane != lane:
-                    continue
+            for t, _, kind in self.timeline.visible(lane, start, start + self.span):
                 if kind in RANGES:
                     if held is None:
                         held = t
@@ -687,6 +687,7 @@ class Editor(QWidget):
         return self.charts.get(self.level.currentIndex() + 1, [])
 
     def refresh(self):
+        self.track.timeline = Timeline(self.notes())
         self.count.setText(summary(self.notes()))
         self.count.setToolTip("双押、长按与连打均按一组统计")
         self.track.drag = None
@@ -801,7 +802,7 @@ class Editor(QWidget):
             and self.player
             and self.player.isPlaying()
             and 0 < ms - self.last_ms < 200
-            and any(self.last_ms < t * 1000 <= ms for t, _, _ in self.notes())
+            and self.track.timeline.hit(self.last_ms, ms)
         ):
             self.tick.play()
         self.last_ms = ms
@@ -814,6 +815,7 @@ class Editor(QWidget):
             self.track.update()
 
     def scrub(self, ms):
+        self.last_ms = ms
         if self.player:
             self.player.setPosition(ms)
         self.track.update()

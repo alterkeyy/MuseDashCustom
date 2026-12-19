@@ -20,6 +20,18 @@ from .session import Settings, read_session
 from .tasks import checkpoint
 
 
+def waveform(samples, columns=1800):
+    """Reduce positive and negative peaks without copying a full-length buffer."""
+    edges = (
+        np.arange(min(len(samples), columns))
+        * len(samples)
+        // min(len(samples), columns)
+    )
+    return np.maximum(
+        np.maximum.reduceat(samples, edges), -np.minimum.reduceat(samples, edges)
+    )
+
+
 def clean(value):
     return " ".join(value.split())[:150]
 
@@ -220,10 +232,7 @@ class Project:
             self.settings = Settings(title=self.title, author=self.author, bpm=self.bpm)
         checkpoint("正在检测持续音…")
         self.spans = sustains(samples, RATE)
-        step = max(1, len(samples) // 1800)
-        self.wave = np.max(
-            np.abs(samples[: len(samples) // step * step].reshape(-1, step)), axis=1
-        )
+        self.wave = waveform(samples)
 
     def export(
         self,

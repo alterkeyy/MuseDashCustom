@@ -1,7 +1,7 @@
 """Studio layout and read/write bindings for per-song settings."""
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -154,29 +154,45 @@ class Overview(QWidget):
         self.setFixedHeight(68)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
+    def _layer(self, wave, color):
+        ratio = self.devicePixelRatioF()
+        pixmap = QPixmap(round(self.width() * ratio), round(self.height() * ratio))
+        pixmap.setDevicePixelRatio(ratio)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pixmap)
+        p.setPen(QPen(QColor(color), 2))
+        for x in range(0, self.width(), 3):
+            amp = round(28 * float(wave[int(x / self.width() * len(wave))]) ** 0.6)
+            p.drawLine(x, 33 - amp, x, 35 + amp)
+        p.end()
+        return pixmap
+
     def paintEvent(self, event):
-        p = QPainter(self)
         e = self.e
-        if not e.project:
+        if not e.project or self.width() < 1:
             return
         w = self.width()
         wave = e.project.wave
-        duration = e.project.duration
-        progress = e.seek.value() / 1000 / duration
-        for x in range(0, w, 3):
-            amp = round(28 * float(wave[int(x / w * len(wave))]) ** 0.6)
-            t = x / w * duration
-            color = (
-                "#484b61"
-                if t < e.start.value() or t > (e.end.value() or duration)
-                else "#6de9cc"
-                if x / w < progress
-                else "#a192ed"
-            )
-            p.setPen(QPen(QColor(color), 2))
-            p.drawLine(x, 33 - amp, x, 35 + amp)
+        key = (w, self.devicePixelRatioF())
+        if getattr(self, "_wave", None) is not wave or self._key != key:
+            self._layers = [
+                self._layer(wave, c) for c in ("#484b61", "#a192ed", "#6de9cc")
+            ]
+            self._wave = wave
+            self._key = key
+        p = QPainter(self)
+        scale = w / e.project.duration
+        x = round(e.seek.value() / 1000 * scale)
+        first = round(e.start.value() * scale)
+        last = round((e.end.value() or e.project.duration) * scale)
+        p.drawPixmap(0, 0, self._layers[0])
+        for right, layer in [(last, self._layers[1]), (min(x, last), self._layers[2])]:
+            if right > first:
+                p.setClipRect(first, 0, right - first, self.height())
+                p.drawPixmap(0, 0, layer)
+        p.setClipping(False)
         p.setPen(QColor("white"))
-        p.drawLine(round(w * progress), 1, round(w * progress), 67)
+        p.drawLine(x, 1, x, 67)
         p.end()
 
     def mousePressEvent(self, event):
