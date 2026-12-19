@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import tempfile
 import zipfile
 from pathlib import Path
@@ -10,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
-from .audio import RATE, analyze, decode
+from .audio import RATE, analyze, decode, tags
 from .chart import LEVELS, SLOTS, arrange, bms
 
 
@@ -119,6 +120,9 @@ class Project:
         self.source = Path(source)
         self.folder = Path(folder)
         samples = decode(source, self.folder)
+        metadata = tags(self.source.resolve())
+        self.title = clean(metadata.get("title", "")) or clean(self.source.stem)
+        self.author = clean(metadata.get("artist", ""))
         self.duration = len(samples) / RATE
         self.bpm, self.events = analyze(samples)
         artwork(self.folder, samples, cover)
@@ -143,8 +147,8 @@ class Project:
         if target.exists() and not overwrite:
             raise FileExistsError(f"文件已存在 {target}")
         info = dict(
-            name=clean(title) or clean(self.source.stem),
-            author=clean(author) or "Unknown",
+            name=clean(title) or self.title,
+            author=clean(author) or self.author or "Unknown",
             levelDesigner="MuseDashCustom",
             scene=scene,
             bpm=str(self.bpm if bpm is None else bpm),
@@ -172,5 +176,17 @@ class Project:
             if overwrite:
                 os.replace(archive, target)
             else:
-                os.link(archive, target)
+                try:
+                    os.link(archive, target)
+                except FileExistsError:
+                    raise
+                except OSError:
+                    # FAT and some shared folders cannot create hard links.
+                    with archive.open("rb") as src, target.open("xb") as dst:
+                        try:
+                            shutil.copyfileobj(src, dst)
+                        except OSError:
+                            dst.close()
+                            target.unlink(missing_ok=True)
+                            raise
             return counts

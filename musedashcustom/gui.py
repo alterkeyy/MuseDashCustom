@@ -128,6 +128,7 @@ class Editor(QWidget):
         self.history = []
         self.dirty = False
         self.player = None
+        self.last_offset = 0
         layout = QVBoxLayout(self)
         layout.setContentsMargins(25, 22, 25, 22)
         layout.setSpacing(14)
@@ -270,8 +271,8 @@ class Editor(QWidget):
             self.session.cleanup()
         self.session = job.tmp
         self.project = job.project
-        self.title.setText(self.project.source.stem)
-        self.author.clear()
+        self.title.setText(self.project.title)
+        self.author.setText(self.project.author)
         self.bpm.setValue(self.project.bpm)
         self.history.clear()
         self.offset.blockSignals(True)

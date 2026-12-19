@@ -146,3 +146,31 @@ def test_steam(tmp_path):
     (tmp_path / "steamapps").mkdir()
     (tmp_path / "steamapps/libraryfolders.vdf").write_text(f'"path" "{lib.as_posix()}"')
     assert list(locations([tmp_path])) == [folder]
+
+
+def test_tags_and_fat_fallback(source, tmp_path, monkeypatch):
+    import shutil
+
+    if not shutil.which("ffprobe"):
+        pytest.skip("optional ffprobe missing")
+    tagged = tmp_path / "sample.flac"
+    ffmpeg(
+        "-i", source, "-metadata", "title=夜行", "-metadata", "artist=Example", tagged
+    )
+    project = Project(tagged, tmp_path)
+    assert (project.title, project.author) == ("夜行", "Example")
+
+    def unsupported(*args):
+        raise OSError("no hardlinks")
+
+    monkeypatch.setattr("musedashcustom.album.os.link", unsupported)
+    target = tmp_path / "fat.mdm"
+    assert project.export(target) == validate(target)
+
+
+def test_same_stem_batch(source, tmp_path):
+    for ext in ("mp3", "ogg"):
+        ffmpeg("-i", source, "-t", 8, tmp_path / ("mix." + ext))
+    assert main(["batch", str(tmp_path), "--force"]) == 0
+    for ext in ("mp3", "ogg"):
+        assert len(validate(tmp_path / f"mix.{ext}.mdm")) == 3

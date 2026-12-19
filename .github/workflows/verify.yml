@@ -1,0 +1,44 @@
+name: Verify and package
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Linux runtime
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libegl1 libxkbcommon0 libpulse0 libgl1 libxcb-cursor0
+      - name: Windows runtime
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - run: python -m pip install ".[gui,dev]" build
+      - run: ruff check .
+      - run: python -m pytest -q
+      - run: python -m build --wheel
+      - run: python -m PyInstaller --clean --noconfirm --onedir --name MuseDashCustom launch.py
+      - name: Test packaged CLI
+        shell: bash
+        run: |
+          python examples/demo.py
+          ./dist/MuseDashCustom/MuseDashCustom generate Orbit.wav
+          ./dist/MuseDashCustom/MuseDashCustom check Orbit.mdm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MuseDashCustom-${{ runner.os }}
+          path: |
+            dist/
+            README.md
+            docs/
+            Orbit.mdm

@@ -55,8 +55,12 @@ def main(argv=None):
     else:
         files = [a.source]
     failed = False
+    from collections import Counter
+
+    stems = Counter(f.stem.casefold() for f in files)
     for source in files:
-        target = (a.output or source.parent) / (source.stem + ".mdm")
+        name = source.name if stems[source.stem.casefold()] > 1 else source.stem
+        target = (a.output or source.parent) / (name + ".mdm")
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 project = Project(source, tmp, a.cover)

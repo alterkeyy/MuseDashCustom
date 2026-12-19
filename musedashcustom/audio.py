@@ -1,5 +1,6 @@
 """Decode once to a common clock, then derive previews and onset features."""
 
+import json
 import shutil
 import subprocess
 import sys
@@ -12,11 +13,50 @@ HOP = 110
 MAX_SECONDS = 1200
 
 
-def ffmpeg(*args):
+def executable(name):
     binary = Path(sys.executable).with_name(
-        "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+        name + ".exe" if sys.platform == "win32" else name
     )
-    exe = str(binary) if binary.is_file() else shutil.which("ffmpeg")
+    return str(binary) if binary.is_file() else shutil.which(name)
+
+
+def tags(source):
+    """Metadata is optional. Never let a missing ffprobe block conversion."""
+    probe = executable("ffprobe")
+    if not probe:
+        return {}
+    try:
+        result = subprocess.run(
+            [
+                probe,
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file,pipe",
+                "-show_entries",
+                "format_tags=title,artist:stream_tags=title,artist",
+                "-of",
+                "json",
+                str(source),
+            ],
+            capture_output=True,
+            check=True,
+            timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        data = json.loads(result.stdout)
+        values = {}
+        for group in [*data.get("streams", []), data.get("format", {})]:
+            values.update(
+                {k.lower(): v for k, v in group.get("tags", {}).items() if v.strip()}
+            )
+        return values
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
+
+
+def ffmpeg(*args):
+    exe = executable("ffmpeg")
     if not exe:
         raise ValueError("未找到 FFmpeg，请安装并加入 PATH")
     result = subprocess.run(
@@ -51,6 +91,8 @@ def decode(source, folder):
         source,
         "-map",
         "0:a:0",
+        "-map_metadata",
+        "-1",
         "-t",
         MAX_SECONDS + 1,
         "-ac",
