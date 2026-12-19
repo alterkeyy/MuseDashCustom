@@ -15,3 +15,7 @@ dev = ["pytest>=8", "ruff", "pyinstaller>=6"]
 musedashcustom = "musedashcustom.__main__:main"
 [tool.setuptools]
 packages = ["musedashcustom"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

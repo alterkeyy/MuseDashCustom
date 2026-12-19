@@ -112,7 +112,23 @@ def analyze(samples):
     # Autocorrelation tempo estimate; actual placements follow measured timestamps.
     corr = np.fft.irfft(abs(np.fft.rfft(strength, n=2 * len(strength))) ** 2)
     lag = max(range(32, 86), key=lambda k: corr[k] + 0.35 * corr[k * 2])
-    bpm = round(60 * RATE / HOP / lag, 1)
+    # Fit a sub-frame period to several autocorrelation peaks.
+    periods = []
+    for n in range(1, min(10, len(strength) // (lag * 2) + 1)):
+        center = lag * n
+        radius = max(2, n)
+        best = (
+            center
+            - radius
+            + int(np.argmax(corr[center - radius : center + radius + 1]))
+        )
+        if corr[best] > 0.2 * corr[lag]:
+            periods.append(best / n)
+    period = np.median(periods) if periods else lag
+    estimate = 60 * RATE / HOP / period
+    bpm = (
+        round(estimate) if abs(estimate - round(estimate)) < 0.2 else round(estimate, 1)
+    )
     balance = high[peaks] / (low[peaks] + 1e-8)
     split = np.median(balance)
     events = [

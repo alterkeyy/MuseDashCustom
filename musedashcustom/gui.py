@@ -127,9 +127,7 @@ class Editor(QWidget):
         self.charts = {}
         self.history = []
         self.dirty = False
-        self.player = QMediaPlayer(self)
-        self.output = QAudioOutput(self)
-        self.player.setAudioOutput(self.output)
+        self.player = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(25, 22, 25, 22)
         layout.setSpacing(14)
@@ -188,10 +186,6 @@ class Editor(QWidget):
         self.play.setShortcut("Space")
         row(fields, self.play, self.seek, self.clock)
         self.seek.valueChanged.connect(self.scrub)
-        self.player.positionChanged.connect(self.position)
-        self.player.errorOccurred.connect(
-            lambda *_: self.status.setText(self.player.errorString())
-        )
         self.count = QLabel()
         row(
             fields,
@@ -252,7 +246,8 @@ class Editor(QWidget):
     def load(self, file):
         if self.worker or not self.confirm():
             return
-        self.player.stop()
+        if self.player:
+            self.player.stop()
         self.open.setEnabled(False)
         self.body.setEnabled(False)
         self.status.setText("正在转码并分析节拍…")
@@ -269,7 +264,8 @@ class Editor(QWidget):
             self.body.setEnabled(bool(self.project))
             job.tmp.cleanup()
             return
-        self.player.setSource(QUrl())
+        if self.player:
+            self.player.setSource(QUrl())
         if self.session:
             self.session.cleanup()
         self.session = job.tmp
@@ -284,9 +280,6 @@ class Editor(QWidget):
         self.last_offset = 0
         self.seek.setRange(0, int(self.project.duration * 1000))
         self.seek.setValue(0)
-        self.player.setSource(
-            QUrl.fromLocalFile(str(self.project.folder / "music.ogg"))
-        )
         self.show_cover()
         self.body.setEnabled(True)
         self.generate()
@@ -392,6 +385,20 @@ class Editor(QWidget):
             self.refresh()
 
     def toggle(self):
+        if self.player is None:
+            self.player = QMediaPlayer(self)
+            self.output = QAudioOutput(self)
+            self.player.setAudioOutput(self.output)
+            self.player.positionChanged.connect(self.position)
+            self.player.errorOccurred.connect(
+                lambda *_: self.status.setText(self.player.errorString())
+            )
+        if self.player.source().isEmpty():
+            start = self.seek.value()
+            self.player.setSource(
+                QUrl.fromLocalFile(str(self.project.folder / "music.ogg"))
+            )
+            self.player.setPosition(start)
         if self.player.isPlaying():
             self.player.pause()
         else:
@@ -406,7 +413,8 @@ class Editor(QWidget):
             self.track.update()
 
     def scrub(self, ms):
-        self.player.setPosition(ms)
+        if self.player:
+            self.player.setPosition(ms)
         self.track.update()
         self.clock.setText(f"{ms / 1000:.2f} s")
 
@@ -451,7 +459,8 @@ class Editor(QWidget):
         if self.worker or not self.confirm():
             event.ignore()
             return
-        self.player.setSource(QUrl())
+        if self.player:
+            self.player.setSource(QUrl())
         if self.session:
             self.session.cleanup()
         event.accept()

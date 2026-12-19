@@ -32,7 +32,7 @@ def arrange(events, duration, level, offset=0, special=False):
         if (
             special
             and level == 3
-            and i % 16 == 8
+            and i % 16 == 10
             and space > 0.48
             and t - selected[i - 1][0] > 0.42
         ):
