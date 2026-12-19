@@ -134,3 +134,22 @@ def test_chart_outside_music_rejected(data, tmp_path):
     mutate(data.folder / "source.mdm", target, **{"map1.bms": chart})
     with pytest.raises(ValueError, match="末尾音符"):
         inspect_album(target, True)
+
+
+@pytest.mark.parametrize(
+    "extra", [b"#PLAYER 2", b"#BPM 90", b"#02003:AA", b"#WARP 12", b"#00115:10"]
+)
+def test_unrepresentable_sheet_does_not_pass(data, tmp_path, extra):
+    path = tmp_path / "bad.mdm"
+    with zipfile.ZipFile(data.folder / "source.mdm") as original:
+        rows = original.read("map1.bms")
+    mutate(data.folder / "source.mdm", path, **{"map1.bms": rows + extra + b"\n"})
+    with pytest.raises(ValueError, match="map1.bms"):
+        validate(path)
+
+
+def test_extra_difficulty_cannot_be_silently_lost(data, tmp_path):
+    path = tmp_path / "extra.mdm"
+    mutate(data.folder / "source.mdm", path, **{"map4.bms": b"#BPM 130"})
+    with pytest.raises(ValueError, match="额外难度"):
+        validate(path)

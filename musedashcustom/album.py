@@ -12,13 +12,14 @@ from .analysis import stem_events, tempo_map
 from .archive import copy_assets, opened, read_json
 from .artwork import attachment, picture, replace_cover, waveform_cover
 from .audio import RATE, analyze, decode, render_song, samples_for, tags
-from .chart import LEVELS, SLOTS, arrange, bms, clipped
-from .gameplay import check, profile, summary, sustains
+from .chart import LEVELS, arrange, bms, clipped
+from .gameplay import profile, summary, sustains
 from .markers import Markers
 from .outputs import AUTO, fingerprint, publish, unchanged
 from .session import Settings, read_session
+from .sheets import read_sheet
 from .tasks import checkpoint
-from .timing import BeatGrid, PlaybackClock, pulses
+from .timing import BeatGrid, pulses
 
 
 def waveform(samples, columns=1800):
@@ -55,6 +56,12 @@ def validate(path, *, parsed=None):
             isinstance(v, str) for v in keywords
         ):
             raise ValueError("搜索标签无效")
+        if any(
+            re.fullmatch("map[0-9]+[.]bms", name)
+            and name not in ("map1.bms", "map2.bms", "map3.bms")
+            for name in z.namelist()
+        ) or any(info.get(f"difficulty{i}", "0") != "0" for i in (4, 5)):
+            raise ValueError("仅支持 1–3 档谱面，继续编辑可能丢失额外难度")
         if not isinstance(info.get("bpm"), str):
             raise ValueError("BPM 字段无效")
         if z.testzip():
@@ -69,56 +76,11 @@ def validate(path, *, parsed=None):
                 continue
             if rating not in {str(i) for i in range(1, 13)}:
                 raise ValueError("无效星级")
-            lines = z.read(f"map{level}.bms").decode().splitlines()
-            if (
-                not 40 <= float(info["bpm"]) <= 300
-                or not {
-                    "#GENRE " + info["scene"],
-                    "#BPM " + info["bpm"],
-                    "#PLAYER 1",
-                }.issubset(lines)
-                or lines.count("#00115:10") != 1
-            ):
-                raise ValueError("谱面头或音乐事件错误")
-            timeline = []
-            changes = []
-            last_change = 1
-            for line in lines:
-                if not re.match(r"^#\d", line) or line == "#00115:10":
-                    continue
-                change = re.fullmatch(r"#(\d{3})03:([0-9A-F]{2})", line)
-                if change:
-                    if int(change[1]) <= last_change or int(change[2], 16) < 40:
-                        raise ValueError("变速事件无效")
-                    last_change = int(change[1])
-                    changes.append((last_change, int(change[2], 16)))
-                    continue
-                match = re.fullmatch(r"#(\d{3})(11|12):([0-9A-Z]{384})", line)
-                if not match:
-                    raise ValueError("谱面行格式错误")
-                bar, lane, row = match.groups()
-                for i in range(0, len(row), 2):
-                    code = row[i : i + 2]
-                    if code == "00":
-                        continue
-                    slot = (int(bar) - 1) * SLOTS + i // 2
-                    if len(timeline) >= 32766:
-                        raise ValueError("事件过多，请降低密度或分段导出")
-                    timeline.append((slot, int(lane), code))
-            timeline.sort()
-            count = len(timeline)
-            if not count or timeline[0][0] < 0:
-                raise ValueError("谱面为空或事件早于音乐")
-            check(timeline)
+            counts[level], chart = read_sheet(
+                z.read(f"map{level}.bms"), info, level, decode=parsed is not None
+            )
             if parsed is not None:
-                grid = BeatGrid(float(info["bpm"]), changes)
-                times = PlaybackClock(grid).times([n[0] for n in timeline])
-                notes = [
-                    (float(t), lane, code)
-                    for t, (_, lane, code) in zip(times, timeline)
-                ]
-                parsed[level] = (notes, changes)
-            counts[level] = count
+                parsed[level] = chart
         if not counts:
             raise ValueError("没有难度")
         return counts

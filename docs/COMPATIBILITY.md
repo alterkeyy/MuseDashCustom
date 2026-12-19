@@ -73,3 +73,5 @@ python scripts/check_upstream.py /path/to/CustomAlbums dist/Orbit.mdm
 ```bash
 python scripts/clock_experiment.py /path/to/CustomAlbums long.mdm --bpm 191.4
 ```
+
+Studio 仅编辑自身支持的三档子集。遇到额外难度、重复谱面头、与元数据冲突的字段、排在音符之后的变速事件或不可表示的通道会停止并提示。请保留第三方原始谱包，避免在缺失扩展信息时重导出。支持范围不代表其他制谱工具或 CustomAlbums 的全部语法。

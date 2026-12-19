@@ -123,3 +123,13 @@ def test_manual_pulses_do_not_accumulate_error():
     assert all(a[2] != b[2] for a, b in zip(points, points[1:]))
     with pytest.raises(ValueError):
         pulses(10, 130, 2, 10)
+
+
+def test_cross_lane_grid_collision_rejected_during_compile():
+    from musedashcustom.chart import bms
+
+    info = dict(
+        name="测试", author="Studio", scene="scene_01", bpm="40", difficulty1="3"
+    )
+    with pytest.raises(ValueError, match="双押"):
+        bms(info, [(0.001, 11, "01"), (0.004, 12, "04")], 1)

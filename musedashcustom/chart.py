@@ -5,7 +5,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from .gameplay import crop, enrich
+from .gameplay import check, crop, enrich
 from .timing import SLOTS, BeatGrid, PlaybackClock
 
 LEVELS = {1: ("简单", 3, 0.39), 2: ("困难", 6, 0.235), 3: ("大师", 9, 0.135)}
@@ -133,7 +133,11 @@ def bms(info, notes, level, changes=()):
     rows = defaultdict(lambda: ["00"] * SLOTS)
     lines.extend(f"#{bar:03}03:{tempo:02X}" for bar, tempo in grid.changes)
     slots = PlaybackClock(grid).nearest([n[0] for n in notes])
-    for slot, (_, lane, code) in zip(slots, notes):
+    events = [
+        (slot, lane, code) for slot, (_, lane, code) in zip(slots, notes, strict=True)
+    ]
+    check(events)
+    for slot, lane, code in events:
         bar, index = divmod(slot, SLOTS)
         row = rows[bar + 1, lane]
         if row[index] != "00":
