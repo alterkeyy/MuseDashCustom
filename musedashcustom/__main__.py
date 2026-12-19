@@ -57,6 +57,20 @@ def main(argv=None):
     guide.add_argument("-o", "--output", type=Path, help="输出 .ogg 文件路径")
     guide.add_argument("--difficulty", type=int, choices=(1, 2, 3), default=3)
     guide.add_argument("--force", action="store_true")
+    collection = modes.add_parser(
+        "pack", help="将多首 MDM 组合成一个 CustomAlbums MDP 曲包"
+    )
+    collection.add_argument(
+        "sources", nargs="+", type=Path, help=".mdm 文件或目录，按传入顺序"
+    )
+    collection.add_argument(
+        "-o", "--output", required=True, type=Path, help=".mdp 文件路径"
+    )
+    collection.add_argument("--title", required=True, help="曲包名称")
+    collection.add_argument("--color", default="#b9a7ff", help="标题色，格式 #RRGGBB")
+    collection.add_argument("--deep", action="store_true", help="深度校验每首曲目")
+    collection.add_argument("--force", action="store_true")
+    collection.add_argument("--json", action="store_true")
     for mode in ("generate", "batch"):
         p = modes.add_parser(
             mode, help="转换单个文件" if mode == "generate" else "批量转换媒体目录"
@@ -197,11 +211,39 @@ def main(argv=None):
                     )
                 )
         return 0
+    if a.mode == "pack":
+        from .packs import create_pack
+
+        try:
+            result = create_pack(
+                a.sources,
+                a.output,
+                a.title,
+                color=a.color,
+                deep=a.deep,
+                overwrite=a.force,
+            )
+        except Exception as exc:
+            if a.json:
+                print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            else:
+                print(str(exc), file=sys.stderr)
+            return 1
+        if a.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            print(a.output, "已收录", len(result["albums"]), "首")
+        return 0
     if a.mode == "check":
         try:
             from .inspection import inspect_album
 
-            result = inspect_album(a.file, a.deep)
+            if a.file.suffix.lower() == ".mdp":
+                from .packs import inspect_pack
+
+                result = inspect_pack(a.file, a.deep)
+            else:
+                result = inspect_album(a.file, a.deep)
         except Exception as exc:
             if a.json:
                 print(json.dumps(dict(ok=False, error=str(exc)), ensure_ascii=False))
@@ -209,6 +251,10 @@ def main(argv=None):
             parser.error(str(exc))
         if a.json:
             print(json.dumps(result, ensure_ascii=False, indent=2))
+        elif "pack" in result:
+            print("曲包校验通过", result["pack"]["title"], len(result["albums"]), "首")
+            for album in result["albums"]:
+                print(album["file"], "难度", list(album["charts"]))
         else:
             print(
                 "结构校验通过，事件数",
