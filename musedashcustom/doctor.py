@@ -2,12 +2,12 @@
 
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
-from .tasks import run_tool
+from .tasks import run_tool, system_environment
 
 
 def executable(name):
@@ -73,6 +73,7 @@ def vorbis_status():
     try:
         data = bytes(4410 * 2)
         flags = dict(
+            env=system_environment(),
             stderr=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             timeout=12,

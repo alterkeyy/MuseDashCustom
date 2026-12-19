@@ -75,3 +75,5 @@ Actions 固定到提交。CI 从 GitHub 获取连续构建发布中的 AppImage 
 ### 长曲定位设计
 
 对照 [osu! 编辑器的对象时间轴和书签](https://osu.ppy.sh/wiki/lv/Client/Beatmap_editor/Compose) 与 [Audacity 的播放导航](https://manual.audacityteam.org/man/navigation_tips.html)，现有流程在校准长段落时反复拖动成本较高。采用工程内命名书签和非破坏性区间试听。标记按原始转码音频的毫秒存储，不能改变剪辑起点或实际谱面。QMediaPlayer 的位置通知存在设备相关误差，不能据此承诺采样级循环精度。
+
+Linux PyInstaller 产物调用系统 FFmpeg、ffprobe 和 Demucs 时，按 [PyInstaller 外部程序说明](https://pyinstaller.org/en/stable/common-issues-and-pitfalls.html#launching-external-programs-from-the-frozen-application) 仅在子进程中恢复原 LD_LIBRARY_PATH，避免把 Qt 自带库传给系统编解码器。内部 Qt 探测子进程保留打包环境。单元测试模拟此环境，不能替代真实打包运行。

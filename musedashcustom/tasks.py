@@ -1,6 +1,8 @@
 """Optional worker controls. Core code remains usable without a Qt event loop."""
 
+import os
 import subprocess
+import sys
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -34,10 +36,25 @@ def checkpoint(message=None):
         progress(message)
 
 
+def system_environment():
+    """Keep system codecs separate from the bundled Qt libraries on Linux."""
+    if not getattr(sys, "frozen", False):
+        return None
+    env = os.environ.copy()
+    if sys.platform.startswith("linux"):
+        if "LD_LIBRARY_PATH_ORIG" in env:
+            env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH_ORIG"]
+        else:
+            env.pop("LD_LIBRARY_PATH", None)
+    return env
+
+
 def run_tool(command, *, timeout, **options):
     """Wait for an external process, reaping it even on cancellation or timeout."""
     checkpoint()
     options.setdefault("stdin", subprocess.DEVNULL)
+    if "env" not in options:
+        options["env"] = system_environment()
     if _control.get() is None:
         return subprocess.run(command, timeout=timeout, **options)
     deadline = time.monotonic() + timeout
