@@ -7,7 +7,7 @@ import pytest
 pytest.importorskip("PySide6")
 from examples.demo import synthesize
 from musedashcustom.album import validate
-from musedashcustom.gui import Editor, QApplication, QFileDialog
+from musedashcustom.gui import Editor, QApplication, QFileDialog, QMessageBox
 
 
 def test_editor(tmp_path, monkeypatch):
@@ -46,7 +46,20 @@ def test_editor(tmp_path, monkeypatch):
     assert editor.body.isEnabled()
     assert target.exists(), editor.status.text()
     assert len(validate(target)) == 3
+    assert editor.dirty and editor.isWindowModified()
+    button = QMessageBox.StandardButton
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: button.Cancel)
+    assert not editor.close()
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: button.Save)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: ("", ""))
+    assert not editor.close() and editor.dirty
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        lambda *a, **kw: (str(tmp_path / "song.mix"), ""),
+    )
     assert editor.close()
+    assert (tmp_path / "song.mix.mdc").is_file() and not editor.dirty
 
 
 def test_reopen_and_failure(tmp_path, monkeypatch):
@@ -162,3 +175,32 @@ def test_drag_brush_and_pair_deletion():
     assert len(editor.notes()) == 3
     editor.dirty = False
     editor.close()
+
+
+def test_failed_save_aborts_switch_and_keeps_source(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    project = SimpleNamespace(source=tmp_path / "a.wav", duration=30)
+    editor.project = project
+    editor.dirty = True
+    old = tmp_path / "existing.mdc"
+    old.write_bytes(b"old")
+    button = QMessageBox.StandardButton
+    answers = iter((button.Save, button.No, button.Save, button.Yes))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: next(answers))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: (str(old), ""))
+
+    def full(*a):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("musedashcustom.gui.save_session", full)
+    for _ in range(2):
+        editor.load(tmp_path / "other.wav")
+        assert not editor.worker and editor.dirty and editor.project is project
+        assert old.read_bytes() == b"old"
+    assert "disk full" in editor.status.text()
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: button.Discard)
+    assert editor.close()
+    app.processEvents()

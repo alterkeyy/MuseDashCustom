@@ -260,7 +260,8 @@ class Track(QWidget):
 class Editor(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("MuseDashCustom   /   制谱工作室")
+        self.setWindowTitle("MuseDashCustom   /   制谱工作室[*]")
+        self.document_path = None
         self.resize(940, 610)
         self.setAcceptDrops(True)
         self.project = self.worker = self.session = None
@@ -358,30 +359,53 @@ class Editor(QWidget):
             return source.with_name(source.stem + "-edit.mdm")
         return source
 
+    @property
+    def dirty(self):
+        return self.isWindowModified()
+
+    @dirty.setter
+    def dirty(self, modified):
+        self.setWindowModified(modified)
+        if hasattr(self, "save_file"):
+            self.save_file.setText("保存工程 •" if modified else "保存工程")
+
     def save_project(self):
+        """Return success so a cancelled or failed save always aborts navigation."""
+        if self.worker or self.project is None:
+            return False
         name = QFileDialog.getSaveFileName(
             self,
             "保存便携工程",
-            str(self.base().with_suffix(".mdc")),
+            str(self.document_path or self.base().with_suffix(".mdc")),
             "MuseDashCustom (*.mdc)",
+            options=QFileDialog.Option.DontConfirmOverwrite,
         )[0]
         if not name:
-            return
-        path = Path(name)
-        if path.suffix.lower() != ".mdc":
-            path = path.with_suffix(".mdc")
+            return False
+        try:
+            path = Path(name)
+            if path.suffix.lower() != ".mdc":
+                path = Path(name + ".mdc")
             if (
                 path.exists()
-                and QMessageBox.question(self, "覆盖工程", str(path))
+                and QMessageBox.question(
+                    self,
+                    "确认覆盖工程",
+                    f"替换 {path}？",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
                 != QMessageBox.StandardButton.Yes
             ):
-                return
-        try:
+                return False
             save_session(path, self.project, current(self), self.charts)
-            self.status.setText(f"工程已保存   ·   {path}")
-            self.dirty = False
         except Exception as exc:
-            self.status.setText(str(exc))
+            self.status.setText(f"工程未保存 · {exc}")
+            return False
+        self.document_path = path
+        self.status.setText(f"工程已保存   ·   {path}")
+        self.dirty = False
+        return True
 
     def listen_demo(self):
         if getattr(self, "demo_player", None) and self.demo_player.isPlaying():
@@ -430,11 +454,19 @@ class Editor(QWidget):
         self.dirty = True
 
     def confirm(self):
-        return (
-            not self.dirty
-            or QMessageBox.question(self, "尚未导出", "放弃当前未导出的改动？")
-            == QMessageBox.StandardButton.Yes
+        if not self.dirty:
+            return True
+        button = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self,
+            "工程有未保存的改动",
+            "是否保存当前工程？导出的 .mdm 不包含完整编辑状态。",
+            button.Save | button.Discard | button.Cancel,
+            button.Cancel,
         )
+        if answer == button.Save:
+            return self.save_project()
+        return answer == button.Discard
 
     def choose(self):
         file = QFileDialog.getOpenFileName(
@@ -479,6 +511,11 @@ class Editor(QWidget):
             self.session.cleanup()
         self.session = job.tmp
         self.project = job.project
+        self.document_path = (
+            self.project.source
+            if self.project.source.suffix.lower() == ".mdc"
+            else None
+        )
         self.parts = sections(self.project.events, self.project.duration)
         if self.project.saved is None:
             self.project.settings.features = tuple(FEATURES)
@@ -751,11 +788,15 @@ class Editor(QWidget):
         if job.error:
             self.status.setText(job.error)
         else:
-            self.status.setText(f"已校验并导出 {job.path}")
-            self.dirty = False
+            hint = " · 工程有未保存的改动，按 Ctrl+S 保存" if self.dirty else ""
+            self.status.setText(f"已校验并导出 {job.path}{hint}")
 
     def closeEvent(self, event):
-        if self.worker or not self.confirm():
+        if self.worker:
+            self.status.setText("任务正在执行，完成后可关闭窗口")
+            event.ignore()
+            return
+        if not self.confirm():
             event.ignore()
             return
         if self.player:
