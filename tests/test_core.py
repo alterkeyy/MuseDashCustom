@@ -321,7 +321,8 @@ def test_read_mdm(project, tmp_path):
     assert imported.title == "Night" and imported.settings.levels == (2,)
     assert len(imported.saved[2]) == counts[2]
     assert [n[0] for n in imported.saved[2]] == pytest.approx(
-        [n[0] for n in arrange(project.events, project.duration, 2)], abs=0.007
+        [n[0] for n in arrange(project.events, project.duration, 2, bpm=cfg.bpm)],
+        abs=0.007,
     )
     assert (
         imported.export(

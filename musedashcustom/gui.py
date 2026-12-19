@@ -431,7 +431,8 @@ class Editor(QWidget):
             cfg.density,
             cfg.features,
             cfg.pulse,
-            (cfg.first, cfg.bpm) if cfg.pulse else None,
+            cfg.first if cfg.pulse else None,
+            cfg.bpm,
         )
 
     def pending(self):
