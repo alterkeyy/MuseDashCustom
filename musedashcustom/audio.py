@@ -207,22 +207,83 @@ def _localize(samples, peaks, strength):
     return np.array(peak_indices, dtype=int), np.array(times)
 
 
-def _steady_tempo(times):
-    """Prefer the shortest stable pulse when octave-related scores tie."""
+def _steady_tempo(times, powers):
+    """Estimate a stable pulse, accounting for interruptions and weak subdivisions."""
     intervals = np.diff(times)
     if len(intervals) < 4:
         return None
-    period = np.median(intervals)
+    period = float(np.median(intervals))
     if not 60 / 188 <= period <= 60 / 70:
         return None
-    good = np.abs(intervals - period) < min(0.025, period * 0.06)
-    if good.mean() < 0.8:
-        return None
-    if good.all():
-        period = (times[-1] - times[0]) / len(intervals)
+    tolerance = min(0.025, period * 0.06)
+    regular = np.abs(intervals - period) < tolerance
+    if regular.mean() >= 0.8:
+        if regular.all():
+            period = (times[-1] - times[0]) / len(intervals)
+        else:
+            period = float(intervals[regular].mean())
+    elif len(times) >= 16 and regular.mean() >= 0.48:
+        # Extra off-grid notes may split a beat. Verify strong support for
+        # one phase and refine period using the inlier beat numbers.
+        period = float(np.median(intervals[regular]))
+        phase = (times - times[0]) / period
+        angle = np.exp(2j * np.pi * phase).mean()
+        error = phase - np.angle(angle) / (2 * np.pi)
+        index = np.rint(error)
+        keep = abs(error - index) < 0.08
+        if keep.mean() < 0.72 or abs(angle) < 0.6:
+            return None
+        x = index[keep]
+        y = times[keep]
+        x = x - x.mean()
+        norm = np.sum(x * x)
+        if norm <= 0:
+            return None
+        period = float(np.sum(x * (y - y.mean())) / norm)
     else:
-        period = intervals[good].mean()
-    return float(60 / period)
+        return None
+    bpm = 60 / period
+    if bpm >= 140 and len(times) >= 16:
+        # Uniform weak hi-hats between stronger pulses can double the estimate.
+        index = np.rint((times - times[0]) / period).astype(int)
+        sides = [powers[index % 2 == parity] for parity in (0, 1)]
+        if min(map(len, sides)) >= 6:
+            weak, strong = sorted(sides, key=np.median)
+            if np.median(weak) < 0.38 * np.median(strong) and np.percentile(
+                weak, 80
+            ) < 0.7 * np.percentile(strong, 30):
+                bpm *= 0.5
+    return float(bpm)
+
+
+def _resolve_half_speed(estimate, times, powers):
+    """Check the faster hypothesis only when both beat parities carry accents."""
+    if not 70 <= estimate <= 94 or len(times) < 24:
+        return estimate
+    high = float(np.percentile(powers, 85))
+    strong = times[powers >= 0.55 * high]
+    if len(strong) < 12:
+        return estimate
+    phase = (strong - strong[0]) * (estimate / 30)
+    vector = np.exp(2j * np.pi * phase).mean()
+    if abs(vector) < 0.54:
+        return estimate
+    shifted = phase - np.angle(vector) / (2 * np.pi)
+    indices = np.rint(shifted).astype(int)
+    keep = np.abs(shifted - indices) < 0.10
+    if keep.mean() < 0.65:
+        return estimate
+    hits = indices[keep]
+    # A genuinely slow pulse should leave alternate positions empty, even
+    # with a persistent echo or a quieter subdivision between the beats.
+    coverage = np.bincount(hits % 2, minlength=2)
+    if min(coverage) < 0.2 * (hits[-1] - hits[0] + 1):
+        return estimate
+    x = hits - hits.mean()
+    y = strong[keep]
+    period = np.sum(x * (y - y.mean())) / np.sum(x * x)
+    fast = 60 / period
+    return float(fast) if abs(fast / estimate - 2) < 0.02 else estimate
 
 
 def _steady_tone(samples):
@@ -292,7 +353,9 @@ def analyze(samples):
         if corr[best] > 0.2 * corr[lag]:
             periods.append(best / n)
     period = np.median(periods) if periods else lag
-    estimate = _steady_tempo(times) or 60 * RATE / HOP / period
+    estimate = _steady_tempo(times, strength[peaks])
+    if estimate is None:
+        estimate = _resolve_half_speed(60 * RATE / HOP / period, times, strength[peaks])
     bpm = (
         round(estimate) if abs(estimate - round(estimate)) < 0.2 else round(estimate, 1)
     )
