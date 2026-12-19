@@ -206,6 +206,7 @@ def enrich(selected, duration, level, bpm, features, spans, offset, style):
     beat = 60 / bpm
     accent = float(np.percentile([p for _, p, _ in selected], 72))
     notes = []
+    last_release = -10.0
     next_range = next_gear = 0
     next_double = next_item = 2 * beat
     next_mash = 4 * beat
@@ -214,7 +215,9 @@ def enrich(selected, duration, level, bpm, features, spans, offset, style):
     streak = 0
     while i < len(selected):
         t, power, lane = selected[i]
-        prev = t - selected[i - 1][0] if i else 10
+        # A generated sustain can end after the most recent source onset.
+        # Cooldowns must start at the release, even after an opposite-lane tap.
+        prev = t - max(last_release, selected[i - 1][0] if i else -10.0)
         gap = selected[i + 1][0] - t if i + 1 < len(selected) else duration - t
         if style == "alternate":
             lane = 12 - i % 2
@@ -265,6 +268,7 @@ def enrich(selected, duration, level, bpm, features, spans, offset, style):
                                 )
                                 last = u
                     i = j
+                    last_release = end
                     next_range = end + beat * 3
                     cursor += 1
                     continue

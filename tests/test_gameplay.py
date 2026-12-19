@@ -96,3 +96,22 @@ def test_density_profile_counts_groups_and_intervals():
     assert (result["gap_seconds"], result["gap_at"]) == (3, 4)
     assert profile([(0, 11, "04"), (2, 11, "04")])["peak_groups"] == 1
     assert profile([(5, 11, "04")])["gap_seconds"] == 0
+
+
+@pytest.mark.parametrize(
+    "feature,code,minimum", [("doubles", "0E", 0.21), ("gears", "0H", 0.42)]
+)
+def test_obstacle_and_double_spacing_use_release_not_onset(feature, code, minimum):
+    for offset in [0, 25, -32]:
+        notes = arrange(
+            [(3, 1, 11), (3.5, 1, 12), (4.0, 1, 11), (5.0, 1, 12), (6.0, 1, 11)],
+            7,
+            3,
+            offset=offset,
+            features=("holds", "cross", feature),
+            spans=[(3, 4)],
+        )
+        end = max(t for t, _, c in notes if c == "0F")
+        assert any(t < end and c == "04" for t, _, c in notes)
+        assert not any(0 < t - end < minimum and c == code for t, _, c in notes)
+        assert any(t >= end + minimum and c == code for t, _, c in notes)
