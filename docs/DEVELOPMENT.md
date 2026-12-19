@@ -48,7 +48,7 @@ git log --oneline
 
 - session.py 定义 Settings 和工程序列化。改动工程结构须提升版本号并提供兼容策略。studio.py 负责布局与表单双向映射。workers.py 的 Loader 和 Exporter 分别处理导入和导出，batch.py 按顺序处理队列，在歌曲间检查停止请求。
 - analysis.py 负责按 8 秒窗口划分强弱段落、变速候选与可选 Demucs 子进程。单曲分轨在临时目录中完成，默认不启动外部模型。
-- python scripts/build_portable.py 重新生成 dist 中的 pyz、Orbit.wav、Orbit.mdc 和 Orbit.mdm，默认拒绝覆盖，使用 --output 指向空目录，确认已有产物可替换时才使用 --force。python scripts/screenshots.py 更新 docs/images 下的离屏截图。
+- python scripts/build_portable.py 重新生成 dist 中的 pyz、Orbit.wav、Orbit.mdc、Orbit.mdm、Orbit-guide-3.ogg 和 Studio-Sessions.mdp，默认拒绝覆盖，使用 --output 指向空目录，确认已有产物可替换时才使用 --force。python scripts/screenshots.py 更新 docs/images 下的离屏截图。
 - 变更后执行双平台游戏内验收，特别关注齿轮、长按、分段变速及不同场景。实验功能通过结构测试后还需单独验证手感。
 
 ## 0.3 玩法模型
@@ -79,3 +79,8 @@ Actions 固定到提交。CI 从 GitHub 获取连续构建发布中的 AppImage 
 Linux PyInstaller 产物调用系统 FFmpeg、ffprobe 和 Demucs 时，按 [PyInstaller 外部程序说明](https://pyinstaller.org/en/stable/common-issues-and-pitfalls.html#launching-external-programs-from-the-frozen-application) 仅在子进程中恢复原 LD_LIBRARY_PATH，避免把 Qt 自带库传给系统编解码器。内部 Qt 探测子进程保留打包环境。单元测试模拟此环境，不能替代真实打包运行。
 
 自动文件名参照 [Microsoft 文件与目录命名规则](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file)。只处理自动派生的名称，保留歌曲元数据和输入文件。替换保留字符，避免设备名称，按 Unicode NFC 归一化，长名称留出扩展名与冲突后缀空间。目标目录深度仍受系统路径限制。
+
+
+## 曲包开发
+
+packs.py 负责根层索引、限制、顺序、嵌套读写和独立验证。collection.py 管理生成清单。GUI 单曲打开只把所选成员写到临时文件，新编辑不回写源曲包。检查实物时执行 python scripts/check_upstream.py /path/to/CustomAlbums dist/Studio-Sessions.mdp。更新曲包截图使用 python scripts/screenshots.py --collection dist/Studio-Sessions.mdp。

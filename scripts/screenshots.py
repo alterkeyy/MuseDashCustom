@@ -1,5 +1,7 @@
 """Capture the demo in Qt without requiring a display server."""
 
+import argparse
+import tempfile
 import os
 import sys
 import time
@@ -16,6 +18,13 @@ def main():
 
     from musedashcustom.gui import Editor, QApplication
 
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--collection",
+        type=Path,
+        help="Optional Studio demo MDP for the collection screenshot",
+    )
+    args = parser.parse_args()
     app = QApplication([])
     editor = Editor()
     editor.show()
@@ -27,6 +36,24 @@ def main():
             raise OSError(name)
 
     shot("home")
+    if args.collection:
+        from musedashcustom.collection import Collection
+        from musedashcustom.packs import unpack, members
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "tracks"
+            files = unpack(args.collection, dest)
+            metadata, _ = members(args.collection)
+            collection = Collection(editor, [dest / name for name in files])
+            collection.title.setText(metadata["title"])
+            collection.color.setText(metadata["titleColorHex"])
+            collection.list.setCurrentRow(1)
+            collection.show()
+            app.processEvents()
+            if not collection.grab().save(str(root / "docs/images/collection.png")):
+                raise OSError("collection")
+            collection.reject()
+
     editor.try_demo()
     limit = time.monotonic() + 40
     while editor.worker and time.monotonic() < limit:

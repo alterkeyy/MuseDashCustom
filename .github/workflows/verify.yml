@@ -81,8 +81,8 @@ jobs:
       - name: Compare exported notes with upstream parsing methods
         if: runner.os == 'Linux' && matrix.python == '3.12'
         run: |
-          python launch.py pack dist/Orbit.mdm --title "Studio CI" -o test.mdp --deep
-          python scripts/check_upstream.py .ci-customalbums dist/Orbit.mdm Orbit.mdm test.mdp
+          python launch.py check dist/Studio-Sessions.mdp --deep
+          python scripts/check_upstream.py .ci-customalbums dist/Orbit.mdm Orbit.mdm dist/Studio-Sessions.mdp
       - name: Build Linux AppImage
         if: runner.os == 'Linux' && matrix.python == '3.12'
         run: |

@@ -16,11 +16,15 @@ PRODUCTS = (
     "Orbit.mdc",
     "Orbit.mdm",
     "Orbit-guide-3.ogg",
+    "Studio-Sessions.mdp",
 )
 
 
 def build(folder):
+    from examples import aurora
     from musedashcustom.album import Project
+    from musedashcustom.packs import create_pack
+    from musedashcustom.timing import BeatGrid
     from musedashcustom.chart import LEVELS
     from musedashcustom.demo import synthesize
     from musedashcustom.guide import export_guide
@@ -45,7 +49,26 @@ def build(folder):
     charts = {i: project.compose(cfg, i) for i in LEVELS}
     save_session(folder / "Orbit.mdc", project, cfg, charts)
     export_guide(project, folder / "Orbit-guide-3.ogg", cfg, charts, 3)
-    return project.export(folder / "Orbit.mdm", settings=cfg, charts=charts)
+    counts = project.export(folder / "Orbit.mdm", settings=cfg, charts=charts)
+    other = folder / "aurora"
+    other.mkdir()
+    aurora.synthesize(other / "Aurora.wav")
+    bridge = Project(other / "Aurora.wav", other)
+    bridge.grids = {i: BeatGrid(aurora.BPM, aurora.CHANGES) for i in LEVELS}
+    config = bridge.settings
+    config.bpm = aurora.BPM
+    config.variable = True
+    config.author = "MuseDashCustom"
+    config.features = tuple(FEATURES)
+    config.scene = "scene_02"
+    config.style = "alternate"
+    bridge.export(other / "Aurora.mdm", settings=config)
+    create_pack(
+        [folder / "Orbit.mdm", other / "Aurora.mdm"],
+        folder / "Studio-Sessions.mdp",
+        "Studio Sessions",
+    )
+    return counts
 
 
 def publish(out, force=False):

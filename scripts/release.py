@@ -70,6 +70,13 @@ def handoff(folder, history=False):
         run(
             root, result / "MuseDashCustom.pyz", "check", result / "Orbit.mdm", "--deep"
         )
+        run(
+            root,
+            result / "MuseDashCustom.pyz",
+            "check",
+            result / "Studio-Sessions.mdp",
+            "--deep",
+        )
         with tempfile.TemporaryDirectory() as check:
             run(
                 root,
