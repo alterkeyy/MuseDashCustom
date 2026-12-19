@@ -2,6 +2,7 @@
 
 import sys
 import tempfile
+import time
 import wave
 from pathlib import Path
 
@@ -34,7 +35,7 @@ from .session import FEATURES, save_session
 from .studio import build, current, restore
 from .tasks import checkpoint, controlled
 from .timeline import Timeline
-from .timing import BeatGrid
+from .timing import BeatGrid, TapTempo
 
 
 class MediaWorker(QThread):
@@ -56,16 +57,21 @@ class MediaWorker(QThread):
 
 
 class Loader(MediaWorker):
-    def __init__(self, file, stem, device):
+    def __init__(self, file, stem, device, manual_bpm):
         super().__init__()
         self.file = file
+        self.manual_bpm = manual_bpm
         self.stem, self.device = stem, device
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.project = None
 
     def process(self):
         self.project = Project(
-            self.file, self.tmp.name, stem=self.stem, device=self.device
+            self.file,
+            self.tmp.name,
+            stem=self.stem,
+            device=self.device,
+            manual_bpm=self.manual_bpm,
         )
         checkpoint()
 
@@ -317,6 +323,8 @@ class Editor(QWidget):
         self.demo_tmp = None
         self.tick = None
         self.last_ms = 0
+        self.manual_bpm = 120
+        self.tapper = TapTempo()
         self.stem = "mix"
         self.device = "auto"
         build(self, Track)
@@ -335,7 +343,7 @@ class Editor(QWidget):
         form = QFormLayout(dialog)
         stems = QComboBox()
         devices = QComboBox()
-        keys = ("mix", "drums", "bass", "vocals", "other")
+        keys = ("mix", "drums", "bass", "vocals", "other", "manual")
         backends = ("auto", "cpu", "cuda")
         stems.addItems(
             [
@@ -344,6 +352,7 @@ class Editor(QWidget):
                 "Demucs · 贝斯",
                 "Demucs · 人声",
                 "Demucs · 其他乐器",
+                "手动 BPM · 弱节拍歌曲",
             ]
         )
         devices.addItems(["自动", "CPU", "CUDA"])
@@ -351,6 +360,17 @@ class Editor(QWidget):
         devices.setCurrentIndex(backends.index(self.device))
         form.addRow("分析音轨", stems)
         form.addRow("Demucs 设备", devices)
+        from .studio import box
+
+        manual = box(40, 300, self.manual_bpm, " BPM", True)
+
+        def mode():
+            manual.setEnabled(keys[stems.currentIndex()] == "manual")
+            devices.setEnabled(keys[stems.currentIndex()] not in ("mix", "manual"))
+
+        stems.currentIndexChanged.connect(mode)
+        mode()
+        form.addRow("手动速度", manual)
         form.addRow(
             QLabel(
                 "对下一次导入和批处理生效，谱包保留完整原曲。\nDemucs 需要独立安装，首次运行可能联网下载模型。"
@@ -380,6 +400,7 @@ class Editor(QWidget):
         if dialog.exec():
             self.stem = keys[stems.currentIndex()]
             self.device = backends[devices.currentIndex()]
+            self.manual_bpm = manual.value()
             self.status.setText("下次导入使用 " + stems.currentText())
 
     def batch(self):
@@ -568,7 +589,13 @@ class Editor(QWidget):
 
     def signature(self):
         cfg = current(self)
-        return cfg.style, cfg.density, cfg.features
+        return (
+            cfg.style,
+            cfg.density,
+            cfg.features,
+            cfg.pulse,
+            (cfg.first, cfg.bpm) if cfg.pulse else None,
+        )
 
     def pending(self):
         return self.applied is not None and self.applied != self.signature()
@@ -624,7 +651,11 @@ class Editor(QWidget):
             self.player.stop()
         if getattr(self, "demo_player", None):
             self.demo_player.setSource(QUrl())
-        self.begin(Loader(file, self.stem, self.device), self.ready, "正在读取媒体…")
+        self.begin(
+            Loader(file, self.stem, self.device, self.manual_bpm),
+            self.ready,
+            "正在读取媒体…",
+        )
 
     def ready(self):
         job = self.finish()
@@ -645,6 +676,7 @@ class Editor(QWidget):
             if self.project.source.suffix.lower() == ".mdc"
             else None
         )
+        self.tapper = TapTempo()
         self.parts = sections(self.project.events, self.project.duration)
         if self.project.saved is None:
             self.project.settings.features = tuple(FEATURES)
@@ -696,6 +728,16 @@ class Editor(QWidget):
             except Exception as e:
                 self.status.setText(str(e))
 
+    def tap_bpm(self):
+        bpm = self.tapper.tap(time.monotonic())
+        if bpm is not None:
+            self.bpm.setValue(bpm)
+            self.status.setText(f"敲击估算 {bpm:g} BPM · 手动铺拍需在制谱页应用")
+        else:
+            self.status.setText(
+                f"跟随音乐匀速敲击至少四次 · 已记录 {len(self.tapper.taps)} 次"
+            )
+
     def generate(self):
         cfg = current(self)
         self.charts = {i: self.project.compose(cfg, i) for i in LEVELS}
@@ -714,7 +756,11 @@ class Editor(QWidget):
             if self.sender() is self.special:
                 self.special.toggle()
             return
-        self.generate()
+        try:
+            self.generate()
+        except ValueError as exc:
+            self.status.setText(str(exc))
+            return
         self.project.saved = None
         self.mark()
 
@@ -751,7 +797,7 @@ class Editor(QWidget):
         )
         return (
             grid,
-            cfg.start + cfg.offset / 1000,
+            (cfg.first if cfg.pulse else cfg.start) + cfg.offset / 1000,
             (0, 12, 24, 48)[self.snap.currentIndex()],
         )
 

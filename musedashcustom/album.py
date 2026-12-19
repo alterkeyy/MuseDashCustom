@@ -19,7 +19,7 @@ from .gameplay import check, summary, sustains
 from .markers import Markers
 from .session import Settings, read_session
 from .tasks import checkpoint
-from .timing import BeatGrid, PlaybackClock
+from .timing import BeatGrid, PlaybackClock, pulses
 
 
 def waveform(samples, columns=1800):
@@ -150,7 +150,9 @@ def validate(path, *, parsed=None):
 
 
 class Project:
-    def __init__(self, source, folder, cover=None, stem="mix", device="auto"):
+    def __init__(
+        self, source, folder, cover=None, stem="mix", device="auto", manual_bpm=120
+    ):
         self.source = Path(source)
         self.folder = Path(folder)
         self.saved = None
@@ -224,19 +226,28 @@ class Project:
             self.title = clean(metadata.get("title", "")) or clean(self.source.stem)
             self.author = clean(metadata.get("artist", ""))
             self.duration = len(samples) / RATE
-            self.bpm, self.events = (
-                analyze(samples)
-                if stem == "mix"
-                else stem_events(self.folder, stem, device)
-            )
+            if stem == "manual":
+                if np.max(samples) <= 1e-7 and np.min(samples) >= -1e-7:
+                    raise ValueError("音轨静音，无法制谱")
+                self.bpm = manual_bpm
+                self.events = pulses(self.duration, self.bpm)
+            elif stem == "mix":
+                self.bpm, self.events = analyze(samples)
+            else:
+                self.bpm, self.events = stem_events(self.folder, stem, device)
             artwork(self.folder, samples, cover)
-            self.settings = Settings(title=self.title, author=self.author, bpm=self.bpm)
+            self.settings = Settings(
+                title=self.title,
+                author=self.author,
+                bpm=self.bpm,
+                pulse=1 if stem == "manual" else 0,
+            )
         checkpoint("正在检测持续音…")
         self.spans = sustains(samples, RATE)
         self.wave = waveform(samples)
 
     def grid(self, cfg, level):
-        if not cfg.variable:
+        if not cfg.variable or cfg.pulse:
             return BeatGrid(cfg.bpm)
         end = cfg.end or self.duration
         source = self.grids.get(level)
@@ -268,8 +279,13 @@ class Project:
         return grid
 
     def compose(self, cfg, level):
+        events = (
+            pulses(self.duration, cfg.bpm, cfg.pulse, cfg.first)
+            if cfg.pulse
+            else self.events
+        )
         return arrange(
-            self.events,
+            events,
             self.duration,
             level,
             cfg.offset,
@@ -277,7 +293,7 @@ class Project:
             cfg.density,
             cfg.style,
             features=cfg.features,
-            spans=self.spans,
+            spans=() if cfg.pulse else self.spans,
             bpm=cfg.bpm,
         )
 

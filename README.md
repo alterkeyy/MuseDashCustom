@@ -88,6 +88,12 @@ py -3.12 -m venv .venv
 
 分析选项还显示当前原曲的分段强度与候选 BPM 变化。它们是基于瞬态的估计，密度高不一定代表副歌。建议对照试听再决定是否启用分段变速。
 
+### 手动铺拍
+
+弱节拍或持续单音可在导入前选择「分析选项 → 手动 BPM」，指定 BPM 后导入。此模式用等间距候选替代起音分析，仍拒绝静音。已打开歌曲也能在「制谱 → 铺拍」选择每拍 1、2、4 个候选，定位首拍后点击「取当前」。到「歌曲」页调整速度或跟着音乐按 Ctrl+T，至少四次后显示估值。最后回到制谱页应用。难度、密度和最小操作间隔仍会筛掉部分候选。
+
+人工铺拍以首拍为吸附起点，禁用自动变速与自动延音推断，保留手动笔刷。选择「原始候选」恢复导入时的候选；若导入时就使用手动速度，原始候选也是等间距的。要重做音频分析需切换选项并重新导入。批处理使用「分析选项」的速度，不沿用当前编辑器的首拍位置。
+
 ## 命令行
 
 以下示例在项目根目录运行。可将 python launch.py 换成安装后的 musedashcustom。
@@ -104,6 +110,7 @@ python launch.py generate song.mp3 --stem drums --device cpu
 python launch.py generate dist/Orbit.mdc -o output
 python launch.py generate song.wav --features all --style phrases
 python launch.py generate song.wav --features holds cross doubles mash
+python launch.py generate ambient.wav --pulse 2 --bpm 96 --first 0.375
 python launch.py generate --help
 ```
 

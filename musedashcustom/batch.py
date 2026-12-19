@@ -25,8 +25,19 @@ class Queue(QThread):
     progress = Signal(int, str)
     phase = Signal(str)
 
-    def __init__(self, files, folder, cfg, stem="mix", device="auto", *, jobs=None):
+    def __init__(
+        self,
+        files,
+        folder,
+        cfg,
+        stem="mix",
+        device="auto",
+        *,
+        jobs=None,
+        manual_bpm=120,
+    ):
         super().__init__()
+        self.manual_bpm = manual_bpm
         self.jobs = plan(files, folder) if jobs is None else list(jobs)
         self.cfg = cfg
         self.stem, self.device = stem, device
@@ -41,12 +52,20 @@ class Queue(QThread):
             TemporaryDirectory() as tmp,
             controlled(self.isInterruptionRequested, self.phase.emit),
         ):
-            project = Project(source, tmp, stem=self.stem, device=self.device)
+            project = Project(
+                source,
+                tmp,
+                stem=self.stem,
+                device=self.device,
+                manual_bpm=self.manual_bpm,
+            )
             cfg = replace(
                 self.cfg,
                 title=project.title,
                 author=project.author,
                 bpm=project.bpm,
+                pulse=project.settings.pulse,
+                first=0,
                 start=0,
                 end=0,
                 preview=-1,
@@ -91,6 +110,7 @@ class BatchDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("批量制谱")
         self.resize(660, 420)
+        self.manual_bpm = parent.manual_bpm
         self.folder = Path(folder)
         self.cfg = cfg
         self.stem, self.device = parent.stem, parent.device
@@ -125,7 +145,15 @@ class BatchDialog(QDialog):
         self.after.setEnabled(True)
         self.stop.setEnabled(True)
         self.stop.setText("立即取消")
-        self.job = Queue([], self.folder, self.cfg, self.stem, self.device, jobs=jobs)
+        self.job = Queue(
+            [],
+            self.folder,
+            self.cfg,
+            self.stem,
+            self.device,
+            jobs=jobs,
+            manual_bpm=self.manual_bpm,
+        )
         self.job.progress.connect(self.update_result)
         self.job.phase.connect(self.phase.setText)
         self.job.finished.connect(self.finished_queue)

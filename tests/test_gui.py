@@ -379,3 +379,28 @@ def test_audio_backend_failure_does_not_block_editing(monkeypatch):
     assert "仍可编辑和导出" in editor.status.text()
     editor.seek.setValue(1000)
     assert editor.seek.value() == 1000 and editor.close()
+
+
+def test_manual_beat_alignment():
+    app = QApplication.instance() or QApplication([])
+    editor = Editor()
+    editor.stem = "manual"
+    editor.manual_bpm = 96
+    editor.show()
+    editor.try_demo()
+    deadline = time.monotonic() + 30
+    while editor.worker and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert editor.project and editor.bpm.value() == 96
+    assert editor.pulse.currentIndex() == 1 and not editor.variable.isEnabled()
+    editor.seek.setValue(375)
+    editor.first_here.click()
+    editor.snap.setCurrentIndex(3)
+    assert editor.snap_time(0.45) == 0.375
+    editor.pulse.setCurrentIndex(2)
+    editor.reset()
+    assert editor.notes()[0][0] == 0.375
+    assert editor.draft_settings().pulse == 2
+    editor.dirty = False
+    editor.close()

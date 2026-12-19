@@ -99,3 +99,27 @@ def test_drift_compensation_beats_ideal_slot_choice():
     corrected = clock.times(clock.nearest(targets))
     assert np.max(np.abs(original - targets)) > 0.009
     assert np.max(np.abs(corrected - targets)) < 0.0035
+
+
+def test_tap_tempo_rejects_double_clicks_and_resets_on_pause():
+    from musedashcustom.timing import TapTempo
+
+    tap = TapTempo()
+    for t in (1.0, 1.02, 1.5, 2.0):
+        assert tap.tap(t) is None
+    assert tap.tap(2.5) == 120.0
+    assert tap.tap(6.0) is None
+    assert tap.taps == [6.0]
+
+
+def test_manual_pulses_do_not_accumulate_error():
+    from musedashcustom.timing import pulses
+
+    points = pulses(1198, 137.5, 4, 0.137)
+    assert points[0][0] == 0.137
+    assert points[-1][0] == pytest.approx(
+        0.137 + (len(points) - 1) * 15 / 137.5, abs=1e-9
+    )
+    assert all(a[2] != b[2] for a, b in zip(points, points[1:]))
+    with pytest.raises(ValueError):
+        pulses(10, 130, 2, 10)

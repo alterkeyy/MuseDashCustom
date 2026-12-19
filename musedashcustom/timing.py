@@ -118,3 +118,44 @@ class PlaybackClock:
         if np.any(best >= 999 * SLOTS):
             raise ValueError("歌曲超过 BMS 小节范围，请降低 BPM 或裁剪")
         return best.tolist()
+
+
+def pulses(duration, bpm, subdivision=1, first=0):
+    """An explicit metrical scaffold for weak or absent transients."""
+    if (
+        not 40 <= bpm <= 300
+        or subdivision not in (1, 2, 4)
+        or not 0 <= first < duration - 0.08
+    ):
+        raise ValueError("请检查 BPM、每拍细分和首拍位置")
+    period = 60 / bpm / subdivision
+    count = ceil((duration - first - 0.08) / period)
+    return [
+        (
+            first + i * period,
+            1.0 if i % (4 * subdivision) == 0 else 0.8 if i % subdivision == 0 else 0.5,
+            12 - i % 2,
+        )
+        for i in range(count)
+    ]
+
+
+class TapTempo:
+    def __init__(self):
+        self.taps = []
+
+    def tap(self, now):
+        if self.taps and now - self.taps[-1] > 1.55:
+            self.taps.clear()
+        if self.taps and now - self.taps[-1] < 0.18:
+            return None
+        self.taps = (self.taps + [now])[-9:]
+        if len(self.taps) < 4:
+            return None
+        gaps = np.diff(self.taps)
+        typical = np.median(gaps)
+        valid = gaps[abs(gaps - typical) <= typical * 0.2]
+        if len(valid) < len(gaps) * 0.65:
+            return None
+        bpm = 60 / valid.mean()
+        return round(float(bpm), 2) if 40 <= bpm <= 300 else None

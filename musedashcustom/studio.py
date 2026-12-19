@@ -325,7 +325,10 @@ def build(e, track):
     e.scene.activated.connect(e.mark)
     e.bpm = box(40, 300, 120, "", True)
     e.bpm.valueChanged.connect(e.mark)
-    song.addRow("BPM", e.bpm)
+    bpm_row = QHBoxLayout()
+    bpm_row.addWidget(e.bpm, 1)
+    bpm_row.addWidget(action("敲击", e.tap_bpm, "", "Ctrl+T"))
+    song.addRow("BPM", bpm_row)
     e.offset = box(-5000, 5000, 0, " ms")
     e.offset.valueChanged.connect(e.shift)
     song.addRow("全局偏移", e.offset)
@@ -359,6 +362,18 @@ def build(e, track):
         ["均衡分轨", "上下交替", "镜像分轨", "偏重低频", "偏重高频", "乐句轮换"]
     )
     e.density = box(40, 180, 100, " %")
+    e.pulse = choices(["原始候选", "每拍 1 点", "每拍 2 点", "每拍 4 点"])
+    e.first = box(0, 1200, 0, " s", True)
+    e.first.setDecimals(3)
+    e.first.setSingleStep(0.01)
+    e.first_here = action("取当前", lambda: e.first.setValue(e.seek.value() / 1000))
+    first_row = QHBoxLayout()
+    first_row.addWidget(e.first, 1)
+    first_row.addWidget(e.first_here)
+    chart.addRow("铺拍", e.pulse)
+    chart.addRow("首拍", first_row)
+    e.first.valueChanged.connect(e.mark)
+    e.pulse.activated.connect(e.mark)
     chart.addRow("分轨风格", e.style_box)
     chart.addRow("音符密度", e.density)
     e.special = QCheckBox("启用组合玩法")
@@ -374,6 +389,17 @@ def build(e, track):
     e.special.setChecked(True)
     e.variable = QCheckBox("分段变速（实验）")
     e.variable.clicked.connect(e.mark)
+
+    def pulse_mode():
+        manual = e.pulse.currentIndex() != 0
+        e.first.setEnabled(manual)
+        e.first_here.setEnabled(manual)
+        e.variable.setEnabled(not manual)
+        if manual:
+            e.variable.setChecked(False)
+
+    e.pulse.currentIndexChanged.connect(pulse_mode)
+    pulse_mode()
     chart.addRow(e.variable)
     e.special.clicked.connect(e.reset)
     e.apply_button = action("应用风格并重新生成", e.reset)
@@ -413,6 +439,8 @@ def build(e, track):
         lambda i: e.hold_time.setVisible(tuple(BRUSHES)[i] in ("0F", "0G"))
     )
     e.track = track(e)
+    e.first.valueChanged.connect(lambda *_: e.track.update())
+    e.pulse.currentIndexChanged.connect(lambda *_: e.track.update())
     e.snap.currentIndexChanged.connect(e.track.update)
     e.variable.toggled.connect(lambda *_: e.track.update())
     e.start.valueChanged.connect(lambda *_: e.track.update())
@@ -496,6 +524,8 @@ def current(e):
             )
         },
         style=STYLES[e.style_box.currentIndex()],
+        pulse=(0, 1, 2, 4)[e.pulse.currentIndex()],
+        first=e.first.value(),
         features=tuple(k for k, w in e.features.items() if w.isChecked())
         if e.special.isChecked()
         else (),
@@ -530,6 +560,8 @@ def restore(e, cfg):
     for k, w in e.features.items():
         w.setChecked(not cfg.features or k in cfg.features)
     e.variable.setChecked(cfg.variable)
+    e.first.setValue(cfg.first)
+    e.pulse.setCurrentIndex((0, 1, 2, 4).index(cfg.pulse))
     e.style_box.setCurrentIndex(STYLES.index(cfg.style))
     for i, star in enumerate(e.stars):
         star.setValue(cfg.stars[i])

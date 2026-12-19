@@ -211,7 +211,9 @@ def analyze(samples):
     # Positive spectral flux in overlapping windows. Keep FFT memory bounded.
     checkpoint("正在分析节拍和音符强度…")
     if len(samples) < RATE * 3 or _steady_tone(samples):
-        raise ValueError("音频静音或持续单音，缺少可用节拍")
+        raise ValueError(
+            "音频静音或持续单音。非静音素材可先选择「分析选项 → 手动 BPM」"
+        )
     windows = np.lib.stride_tricks.sliding_window_view(samples, 512)[::HOP]
     bands = []
     previous = np.zeros(257)
@@ -236,7 +238,9 @@ def analyze(samples):
     )[0]
     peaks, times = _localize(samples, peaks, strength)
     if len(peaks) < 3:
-        raise ValueError("瞬态太少，无法可靠生成谱面")
+        raise ValueError(
+            "瞬态太少，请选择「分析选项 → 手动 BPM」或使用 --pulse 和 --bpm"
+        )
     # Autocorrelation tempo estimate; actual placements follow measured timestamps.
     corr = np.fft.irfft(abs(np.fft.rfft(strength, n=2 * len(strength))) ** 2)
     lag = max(range(32, 86), key=lambda k: corr[k] + 0.35 * corr[k * 2])

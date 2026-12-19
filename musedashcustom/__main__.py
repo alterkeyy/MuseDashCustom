@@ -51,6 +51,14 @@ def main(argv=None):
         )
         p.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
         p.add_argument("--bpm", type=float)
+        p.add_argument(
+            "--pulse",
+            type=int,
+            choices=[1, 2, 4],
+            default=0,
+            help="人工铺拍，每拍 1/2/4 个候选",
+        )
+        p.add_argument("--first", type=float, default=0, help="人工首拍位置，秒")
         p.add_argument("--offset", type=int, default=0, help="毫秒，正数延后音符")
         p.add_argument(
             "--scene", choices=[f"scene_0{i}" for i in range(1, 6)], default="scene_01"
@@ -80,6 +88,10 @@ def main(argv=None):
             return 0
         except Exception as e:
             parser.error(str(e))
+    if a.pulse and (a.bpm is None or a.stem != "mix" or a.variable):
+        parser.error("人工铺拍需要 --bpm，不能与分轨或变速同时启用")
+    if a.first and not a.pulse:
+        parser.error("--first 需要 --pulse")
     if a.mode == "batch":
         if not a.source.is_dir():
             parser.error("请选择目录")
@@ -100,7 +112,14 @@ def main(argv=None):
             if target.exists() and not a.force:
                 raise FileExistsError(f"文件已存在 {target}")
             with tempfile.TemporaryDirectory() as tmp:
-                project = Project(source, tmp, a.cover, a.stem, a.device)
+                project = Project(
+                    source,
+                    tmp,
+                    a.cover,
+                    "manual" if a.pulse else a.stem,
+                    a.device,
+                    manual_bpm=a.bpm,
+                )
                 cfg = Settings(
                     **{
                         key: getattr(a, key)
@@ -125,6 +144,8 @@ def main(argv=None):
                     scene=a.scene,
                     offset=a.offset,
                     special=a.special,
+                    pulse=a.pulse,
+                    first=a.first,
                     features=tuple(FEATURES)
                     if "all" in a.features
                     else tuple(a.features),

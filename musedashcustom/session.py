@@ -26,6 +26,8 @@ class Settings:
     bpm: float = 120
     offset: int = 0
     density: int = 100
+    pulse: int = 0
+    first: float = 0
     style: str = "balanced"
     features: tuple = ()
     special: bool = False
@@ -59,6 +61,12 @@ class Settings:
             or type(self.density) is not int
         ):
             raise ValueError("设置类型错误")
+        if (
+            type(self.pulse) is not int
+            or self.pulse not in (0, 1, 2, 4)
+            or not 0 <= self.first <= 1200
+        ):
+            raise ValueError("人工节拍参数无效")
         if self.style not in (
             "phrases",
             "balanced",

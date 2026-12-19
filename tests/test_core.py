@@ -402,3 +402,24 @@ def test_preflight_exact_body(project, tmp_path):
     with zipfile.ZipFile(path) as z:
         assert z.read("map2.bms").decode() == texts[2]
         assert json.loads(z.read("info.json")) == info
+
+
+def test_manual_mode_for_steady_tones(tmp_path):
+    path = tmp_path / "tone.wav"
+    ffmpeg("-f", "lavfi", "-i", "sine=frequency=330:duration=10", path)
+    assert (
+        main(
+            ["generate", str(path), "--pulse", "2", "--bpm", "120", "--first", "0.375"]
+        )
+        == 0
+    )
+    parsed = {}
+    validate(path.with_suffix(".mdm"), parsed=parsed)
+    notes = parsed[3][0]
+    assert [n[0] for n in notes[:4]] == pytest.approx(
+        [0.375, 0.625, 0.875, 1.125], abs=0.001
+    )
+    with pytest.raises(SystemExit):
+        main(["generate", str(path), "--pulse", "2"])
+    with pytest.raises(SystemExit):
+        main(["generate", str(path), "--pulse", "2", "--bpm", "130", "--variable"])
