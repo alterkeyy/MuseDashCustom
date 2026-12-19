@@ -14,3 +14,9 @@
 3. 运行 python -m pytest -q、ruff check .、ruff format --check . 和 git diff --check。改界面要验证选曲、异步失败恢复、编辑、撤销与导出。变更算法时对照合成节拍检查时间误差与密度。
 4. 提交前核对暂存文件。采用 feat、fix、test、docs、build 等前缀的小型本地提交。未获请求不推送、不发布。
 5. 区分结构校验、音频解码、界面交互、实机游玩。只记录实际执行的验证，明示缺失的平台与依赖。
+
+## Studio 约定
+
+- 修改歌曲字段时同步检查 session.Settings、studio.current/restore、CLI、导出器和工程往返测试。不要将个人绝对路径、模型文件或 Steam 目录写进工程。
+- 原曲分析保持默认离线。只有用户主动选择分轨时才能启动 Demucs。缺少依赖要明确提示，禁止将模拟分轨测试描述为真实模型推理。
+- 改动时间轴时验证裁剪、长按跨边界、变速前后时间换算和旧谱回读。改动布局后使用 scripts/screenshots.py 检查实际渲染。
