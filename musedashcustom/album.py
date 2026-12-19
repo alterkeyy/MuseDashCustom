@@ -19,7 +19,7 @@ from .gameplay import check, summary, sustains
 from .markers import Markers
 from .session import Settings, read_session
 from .tasks import checkpoint
-from .timing import BeatGrid
+from .timing import BeatGrid, PlaybackClock
 
 
 def waveform(samples, columns=1800):
@@ -137,7 +137,11 @@ def validate(path, *, parsed=None):
             check(timeline)
             if parsed is not None:
                 grid = BeatGrid(float(info["bpm"]), changes)
-                notes = [(grid.at(slot), lane, code) for slot, lane, code in timeline]
+                times = PlaybackClock(grid).times([n[0] for n in timeline])
+                notes = [
+                    (float(t), lane, code)
+                    for t, (_, lane, code) in zip(times, timeline)
+                ]
                 parsed[level] = (notes, changes)
             counts[level] = count
         if not counts:

@@ -74,3 +74,28 @@ def test_different_imported_maps_remain_stable(tmp_path):
 
     for i in (1, 2, 3):
         assert events(a, i) == events(b, i)
+
+
+def test_clock_round_trip_for_all_slots():
+    import numpy as np
+    from musedashcustom.timing import PlaybackClock, SLOTS
+
+    slots = np.arange(999 * SLOTS)
+    for grid in (BeatGrid(191.4), BeatGrid(120, [(2, 90), (351, 155), (999, 250)])):
+        clock = PlaybackClock(grid)
+        times = clock.times(slots)
+        assert times[0] == 0 and np.all(np.diff(times) > 0)
+        assert np.array_equal(slots, clock.nearest(times))
+
+
+def test_drift_compensation_beats_ideal_slot_choice():
+    import numpy as np
+    from musedashcustom.timing import PlaybackClock, SLOTS
+
+    grid = BeatGrid(191.4)
+    clock = PlaybackClock(grid)
+    targets = np.arange(1080.0, 1184.0, 0.125)
+    original = clock.times(np.rint(targets * 191.4 * SLOTS / 240))
+    corrected = clock.times(clock.nearest(targets))
+    assert np.max(np.abs(original - targets)) > 0.009
+    assert np.max(np.abs(corrected - targets)) < 0.0035

@@ -3,6 +3,8 @@
 from bisect import bisect_right
 from math import ceil
 
+import numpy as np
+
 SLOTS = 192
 
 
@@ -62,3 +64,57 @@ def read_grids(data):
             raise ValueError("工程变速表无效")
         result[int(key)] = BeatGrid(value.get("bpm"), value["changes"])
     return result
+
+
+class PlaybackClock:
+    """Mirror the loader's rounded single-precision bar accumulator.
+
+    BeatGrid remains the exact musical grid. BMS locations must be selected
+    against the clock that will actually interpret them, including measure 000.
+    """
+
+    def __init__(self, grid):
+        rates = np.full(1001, grid.bpm, dtype=np.float32)
+        for bar, tempo in grid.changes:
+            rates[bar:] = tempo
+        self.length = np.float32(60) / rates * np.float32(4)
+        # The parser rounds each increment to microseconds before adding it
+        # to a float. Summing in double here would reintroduce long-song drift.
+        self.starts = np.cumsum(self.round_step(self.length), dtype=np.float32)
+        self.boundaries = self.starts.astype(np.float64) - float(self.starts[0])
+
+    @staticmethod
+    def round_step(values):
+        micro = np.float32(1e-6)
+        return np.rint(values / micro) * micro
+
+    def times(self, slots):
+        bars, sub = np.divmod(np.asarray(slots, dtype=np.int64), SLOTS)
+        # Tick rounding also depends on the magnitude of the absolute bar.
+        whole = (bars + 1).astype(np.float32)
+        part = (whole + sub.astype(np.float32) / SLOTS) - whole
+        delta = self.round_step(part * self.length[bars + 1])
+        return (self.starts[bars] + delta).astype(np.float64) - float(self.starts[0])
+
+    def nearest(self, times):
+        target = np.asarray(times, dtype=np.float64)
+        if (
+            not np.all(np.isfinite(target))
+            or np.any(target < 0)
+            or np.any(target >= self.boundaries[999])
+        ):
+            raise ValueError("歌曲超过 BMS 小节范围，请降低 BPM 或裁剪")
+        bars = np.searchsorted(self.boundaries, target, side="right") - 1
+        left = bars * SLOTS + np.floor(
+            (target - self.boundaries[bars]) * SLOTS / self.length[bars + 1]
+        ).astype(np.int64)
+        left = np.clip(left, 0, 999 * SLOTS - 1)
+        right = left + 1
+        best = np.where(
+            abs(self.times(left) - target) <= abs(self.times(right) - target),
+            left,
+            right,
+        )
+        if np.any(best >= 999 * SLOTS):
+            raise ValueError("歌曲超过 BMS 小节范围，请降低 BPM 或裁剪")
+        return best.tolist()

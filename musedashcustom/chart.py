@@ -5,7 +5,7 @@ from collections import defaultdict
 import numpy as np
 
 from .gameplay import crop, enrich
-from .timing import SLOTS, BeatGrid
+from .timing import SLOTS, BeatGrid, PlaybackClock
 
 LEVELS = {1: ("简单", 3, 0.39), 2: ("困难", 6, 0.235), 3: ("大师", 9, 0.135)}
 
@@ -86,10 +86,9 @@ def bms(info, notes, level, changes=()):
     ]
     rows = defaultdict(lambda: ["00"] * SLOTS)
     lines.extend(f"#{bar:03}03:{tempo:02X}" for bar, tempo in grid.changes)
-    for t, lane, code in notes:
-        bar, index = divmod(round(grid.position(t)), SLOTS)
-        if not 0 <= bar < 999:
-            raise ValueError("歌曲超过 BMS 小节范围，请降低 BPM 或裁剪")
+    slots = PlaybackClock(grid).nearest([n[0] for n in notes])
+    for slot, (_, lane, code) in zip(slots, notes):
+        bar, index = divmod(slot, SLOTS)
         row = rows[bar + 1, lane]
         if row[index] != "00":
             raise ValueError("同轨音符重叠")

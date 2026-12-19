@@ -126,13 +126,18 @@ def main():
     args = parser.parse_args()
     if not 0 < args.limit_ms < 1000:
         parser.error("limit-ms 应介于 0 与 1000 之间")
+    for path, result in probe(args.upstream, args.albums):
+        compare(path, result, args.limit_ms)
+
+
+def probe(upstream, albums):
     from musedashcustom.album import validate
 
-    for path in args.albums:
+    for path in albums:
         validate(path)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        stage(args.upstream, work)
+        stage(upstream, work)
         env = dict(
             os.environ,
             DOTNET_CLI_HOME=tmp,
@@ -152,14 +157,14 @@ def main():
             check=True,
             timeout=120,
         )
-        for path in args.albums:
+        for path in albums:
             result = subprocess.check_output(
                 ["dotnet", "bin/Debug/net8.0/Probe.dll", path.resolve()],
                 cwd=work,
                 env=env,
                 timeout=90,
             )
-            compare(path, json.loads(result), args.limit_ms)
+            yield path, json.loads(result)
 
 
 if __name__ == "__main__":
