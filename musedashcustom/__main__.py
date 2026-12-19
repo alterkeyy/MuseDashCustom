@@ -15,6 +15,10 @@ def main(argv=None):
         from .doctor import audio_child
 
         return audio_child()
+    if argv is None and sys.argv[1:] == ["--probe-display-backend"]:
+        from .doctor import display_child
+
+        return display_child()
     parser = argparse.ArgumentParser(description="MuseDashCustom · 本地制谱")
     parser.add_argument(
         "--version", action="version", version="MuseDashCustom " + __version__
@@ -29,6 +33,9 @@ def main(argv=None):
     )
     doctor = modes.add_parser("doctor", help="检查本地转换依赖与可选工具")
     doctor.add_argument("--json", action="store_true")
+    doctor.add_argument(
+        "--display", action="store_true", help="在独立进程检查当前桌面连接"
+    )
     doctor.add_argument("--gui", action="store_true", help="要求桌面依赖")
     doctor.add_argument(
         "--audio", action="store_true", help="在独立进程探测 Qt 音频设备"
@@ -118,6 +125,10 @@ def main(argv=None):
     except (ImportError, OSError) as exc:
         parser.error(f"缺少核心依赖，请运行 doctor 检查环境 · {exc}")
     if a.mode in (None, "gui"):
+        from .doctor import display_issue
+
+        if issue := display_issue():
+            parser.error(issue)
         try:
             from .gui import run
         except ImportError as e:

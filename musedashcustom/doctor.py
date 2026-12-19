@@ -30,25 +30,84 @@ def audio_child():
     return 0 if QMediaDevices.audioOutputs() and player.isAvailable() else 1
 
 
-def audio_status(timeout=8):
-    if getattr(sys, "frozen", False):
-        command = [sys.executable, "--probe-audio-backend"]
-    else:
-        entry = Path(sys.argv[0])
-        if entry.suffix.lower() == ".pyz":
-            command = [sys.executable, str(entry.resolve()), "--probe-audio-backend"]
-        else:
-            command = [
-                sys.executable,
-                "-c",
-                "from musedashcustom.doctor import audio_child;raise SystemExit(audio_child())",
-            ]
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
-    # Source launchers may have been started from outside the repository.
-    if not getattr(sys, "frozen", False):
-        env["PYTHONPATH"] = os.pathsep.join(
-            [str(Path(__file__).resolve().parent.parent), env.get("PYTHONPATH", "")]
+def display_issue():
+    """Detect a missing Linux session before Qt can abort the interpreter."""
+    if not sys.platform.startswith("linux"):
+        return None
+    platform = os.environ.get("QT_QPA_PLATFORM", "").split(":")[0]
+    if platform and platform not in ("xcb", "wayland", "wayland-egl"):
+        return None
+    x11 = os.environ.get("DISPLAY")
+    wayland = os.environ.get("WAYLAND_DISPLAY") or os.environ.get("WAYLAND_SOCKET")
+    if not wayland and os.environ.get("XDG_RUNTIME_DIR"):
+        wayland = (Path(os.environ["XDG_RUNTIME_DIR"]) / "wayland-0").is_socket()
+    if (
+        (platform == "xcb" and not x11)
+        or (platform.startswith("wayland") and not wayland)
+        or not (x11 or wayland)
+    ):
+        return (
+            "未找到可用的图形会话。请在桌面终端启动，或用 generate / batch 命令制谱。"
         )
+    return None
+
+
+def display_child():
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication([])
+    app.processEvents()
+    return 0 if app.primaryScreen() else 1
+
+
+def _probe_command(mode):
+    flag = f"--probe-{mode}-backend"
+    env = os.environ.copy()
+    if mode == "audio":
+        env["QT_QPA_PLATFORM"] = "offscreen"
+    if getattr(sys, "frozen", False):
+        return [sys.executable, flag], env
+    entry = Path(sys.argv[0])
+    if entry.suffix.lower() == ".pyz":
+        return [sys.executable, str(entry.resolve()), flag], env
+    env["PYTHONPATH"] = os.pathsep.join(
+        [str(Path(__file__).resolve().parent.parent), env.get("PYTHONPATH", "")]
+    )
+    return [
+        sys.executable,
+        "-c",
+        f"from musedashcustom.doctor import {mode}_child;raise SystemExit({mode}_child())",
+    ], env
+
+
+def display_status(timeout=8):
+    if issue := display_issue():
+        return False, issue
+    if os.environ.get("QT_QPA_PLATFORM", "").split(":")[0] in ("offscreen", "minimal"):
+        return False, "当前为离屏测试模式，未连接可见桌面"
+    command, env = _probe_command("display")
+    try:
+        child = run_tool(
+            command,
+            env=env,
+            timeout=timeout,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired:
+        return False, "Qt 显示后端启动超时"
+    except OSError:
+        return False, "无法启动图形检查进程"
+    return (
+        (True, "Qt 已连接显示后端")
+        if child.returncode == 0
+        else (False, "无法连接显示后端，请检查图形会话与 Qt 平台插件")
+    )
+
+
+def audio_status(timeout=8):
+    command, env = _probe_command("audio")
     try:
         result = run_tool(
             command,
@@ -121,7 +180,7 @@ def version_result(value, minimum):
     return valid, value if valid else f"{value} · 请使用 {floor} 或更高稳定版"
 
 
-def inspect_environment(audio=False, gui=False):
+def inspect_environment(audio=False, gui=False, display=False):
     from .steam import locations
 
     checks = []
@@ -155,6 +214,8 @@ def inspect_environment(audio=False, gui=False):
         add("PySide6", gui or audio, ok and bool(QApplication and QMediaPlayer), detail)
     except (ImportError, OSError, RuntimeError):
         add("PySide6", gui or audio, False, "请安装 PySide6 和 Qt Multimedia 运行库")
+    if display:
+        add("Qt display", True, *display_status())
     if audio:
         add("Qt audio", True, *audio_status())
     for name, reason in [("ffprobe", "读取标签"), ("demucs", "可选分轨，未测试模型")]:
@@ -169,7 +230,7 @@ def inspect_environment(audio=False, gui=False):
 
 
 def report(args):
-    result = inspect_environment(args.audio, args.gui)
+    result = inspect_environment(args.audio, args.gui or args.display, args.display)
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:

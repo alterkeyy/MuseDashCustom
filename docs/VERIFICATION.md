@@ -32,3 +32,5 @@
 
 - 32 轮离屏会话的资源记录见 [性能记录](PERFORMANCE.md)。重定向为 ASCII 的启动环境可输出 UTF-8 JSON，指导缺失依赖的 doctor 可在 python -S 下启动。
 - 紧凑界面 [800×520 截图](images/compact.png)。长按、A/B 循环同时启用时检查底栏、音量和保存入口。760×480 的四个侧边页在本机 Qt 1 倍与 1.5 倍离屏缩放下均无横向滚动条。实机 Windows 字体和缩放仍需复查。
+
+受限环境中 Xvfb 不能绑定本地监听套接字，XCB 启动失败。Qt minimal 模式在 QApplication 初始化时超时。实际 UI 回归使用 offscreen，命令行在缺少图形会话时已验证会输出中文提示并返回 2。真实 X11 后端检查另列入 Linux CI。
