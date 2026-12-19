@@ -1,0 +1,176 @@
+"""Build and independently check the subset of MDM emitted here."""
+
+import json
+import os
+import re
+import tempfile
+import zipfile
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageOps
+
+from .audio import RATE, analyze, decode
+from .chart import LEVELS, SLOTS, arrange, bms
+
+
+def clean(value):
+    return " ".join(value.split())[:150]
+
+
+def artwork(folder, samples, cover):
+    if cover:
+        with Image.open(cover) as src:
+            image = ImageOps.fit(
+                ImageOps.exif_transpose(src).convert("RGB"), (512, 512)
+            )
+    else:
+        image = Image.new("RGB", (512, 512), "#10132c")
+        draw = ImageDraw.Draw(image)
+        for y in range(512):
+            draw.line((0, y, 512, y), fill=(30 + y // 6, 25, 80 + y // 7))
+        draw.ellipse((90, 90, 422, 422), outline="#ffb69a", width=3)
+        values = np.array(
+            [np.sqrt(np.mean(chunk**2)) for chunk in np.array_split(samples, 108)]
+        )
+        for i, value in enumerate(values):
+            h = int(152 * value / max(values.max(), 0.00001)) + 2
+            x = 42 + i * 4
+            draw.line(
+                (x, 256 - h, x, 256 + h), fill=(255, 210 - i, 150 + i // 2), width=3
+            )
+    image.save(folder / "cover.png")
+
+
+def validate(path):
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        if (
+            len(names) != len(set(names))
+            or sum(i.file_size for i in z.infolist()) > 256 * 1024**2
+        ):
+            raise ValueError("重复条目或包过大")
+        if z.testzip():
+            raise ValueError("CRC 校验失败")
+        info = json.loads(z.read("info.json"))
+        if not info["name"] or not re.fullmatch("scene_0[1-5]", info["scene"]):
+            raise ValueError("无效元数据")
+        for name, magic in [
+            ("cover.png", b"\x89PNG"),
+            ("music.ogg", b"OggS"),
+            ("demo.ogg", b"OggS"),
+        ]:
+            with z.open(name) as f:
+                if f.read(4) != magic:
+                    raise ValueError(name + " 文件头错误")
+        counts = {}
+        for level in LEVELS:
+            if info.get(f"difficulty{level}", "0") == "0":
+                continue
+            lines = z.read(f"map{level}.bms").decode().splitlines()
+            if (
+                not 40 <= float(info["bpm"]) <= 300
+                or not {
+                    "#GENRE " + info["scene"],
+                    "#BPM " + info["bpm"],
+                    "#PLAYER 1",
+                }.issubset(lines)
+                or lines.count("#00115:10") != 1
+            ):
+                raise ValueError("谱面头或音乐事件错误")
+            count = 0
+            held = set()
+            last = -1
+            timeline = []
+            for line in lines:
+                if not re.match(r"^#\d", line) or line == "#00115:10":
+                    continue
+                match = re.fullmatch(r"#(\d{3})(11|12):([0-9A-Z]{384})", line)
+                if not match:
+                    raise ValueError("谱面行格式错误")
+                bar, lane, row = match.groups()
+                for i in range(0, len(row), 2):
+                    code = row[i : i + 2]
+                    if code == "00":
+                        continue
+                    slot = (int(bar) - 1) * SLOTS + i // 2
+                    timeline.append((slot, lane, code))
+            for slot, lane, code in sorted(timeline):
+                if slot < 0 or slot <= last or code not in ("01", "04", "0F", "0H"):
+                    raise ValueError("谱面时间或音符错误")
+                last = slot
+                count += 1
+                if held:
+                    if code != "0F" or lane not in held:
+                        raise ValueError("长按冲突")
+                    held.clear()
+                elif code == "0F":
+                    held.add(lane)
+            if not count or held:
+                raise ValueError("空谱或长按未闭合")
+            counts[level] = count
+        if not counts:
+            raise ValueError("没有难度")
+        return counts
+
+
+class Project:
+    def __init__(self, source, folder, cover=None):
+        self.source = Path(source)
+        self.folder = Path(folder)
+        samples = decode(source, self.folder)
+        self.duration = len(samples) / RATE
+        self.bpm, self.events = analyze(samples)
+        artwork(self.folder, samples, cover)
+
+    def export(
+        self,
+        target,
+        *,
+        title="",
+        author="",
+        scene="scene_01",
+        bpm=None,
+        offset=0,
+        special=False,
+        levels=(1, 2, 3),
+        overwrite=False,
+        charts=None,
+    ):
+        target = Path(target)
+        if target.suffix.lower() != ".mdm" or target.resolve() == self.source.resolve():
+            raise ValueError("输出须为独立 .mdm 文件")
+        if target.exists() and not overwrite:
+            raise FileExistsError(f"文件已存在 {target}")
+        info = dict(
+            name=clean(title) or clean(self.source.stem),
+            author=clean(author) or "Unknown",
+            levelDesigner="MuseDashCustom",
+            scene=scene,
+            bpm=str(self.bpm if bpm is None else bpm),
+        )
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+            archive = Path(tmp) / "album.mdm"
+            with zipfile.ZipFile(archive, "w") as z:
+                for name in ("music.ogg", "demo.ogg", "cover.png"):
+                    z.write(self.folder / name, name)
+                for level in levels:
+                    info[f"difficulty{level}"] = str(LEVELS[level][1])
+                    notes = (
+                        charts[level]
+                        if charts
+                        else arrange(self.events, self.duration, level, offset, special)
+                    )
+                    if any(t < 0 or t >= self.duration for t, _, _ in notes):
+                        raise ValueError("音符超出歌曲范围")
+                    z.writestr(
+                        f"map{level}.bms", bms(info, notes, level), zipfile.ZIP_DEFLATED
+                    )
+                z.writestr("info.json", json.dumps(info, ensure_ascii=False, indent=2))
+            counts = validate(archive)
+            if overwrite:
+                os.replace(archive, target)
+            else:
+                os.link(archive, target)
+            return counts
