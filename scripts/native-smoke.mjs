@@ -121,6 +121,45 @@ try {
   );
   assert.ok(first > 100, "layout height");
   console.log("Orbit", initial, "gestures at height", first);
+  // Use the native pointer input path, including setPointerCapture during a drag.
+  const [from, to, y] = await js(`
+    const brush=document.querySelector('[aria-label="音符画笔"]');
+    brush.value='0F';brush.dispatchEvent(new Event("change",{bubbles:true}));
+    const r=document.querySelector(".timeline canvas").getBoundingClientRect();
+    const x=t=>Math.round(r.left+24+t*(r.width-48)/8);
+    return [x(.125),x(.375),Math.round(r.top+30+(r.height-30)/4)];
+  `);
+  const move = (x) => ({
+    type: "pointerMove",
+    duration: 100,
+    origin: "viewport",
+    x,
+    y,
+  });
+  await send("/actions", {
+    actions: [
+      {
+        type: "pointer",
+        id: "mouse",
+        parameters: { pointerType: "mouse" },
+        actions: [
+          move(from),
+          { type: "pointerDown", button: 0 },
+          move(to),
+          { type: "pointerUp", button: 0 },
+        ],
+      },
+    ],
+  });
+  await until(
+    async () => (await count()) === initial + 1,
+    "drag to draw a hold",
+  );
+  assert.match(await text(".selection"), /长按.*00:00.125.*00:00.375/);
+  await click('[aria-label="撤销"]');
+  await until(async () => (await count()) === initial, "undo entire hold");
+  await click(".tools .seg button:first-child");
+  console.log("Native pointer hold OK");
   await click(".play");
   await until(
     async () => (await text(".clock")).slice(0, 5) !== "00:00",
@@ -245,7 +284,7 @@ try {
           "search",
           "--onlyvisible",
           "--name",
-          "保存 MD|选择音视频|保存 OGG",
+          "保存 MD|选择音视频|保存 OGG|选择要打包的谱面",
         )
           .split("\n")
           .pop();
@@ -261,10 +300,15 @@ try {
     await wait(350); // allow GtkFileChooser to finish path completion
     tool("key", "Return");
     await wait(420);
-    if (selector === "button.open") {
+    if (selector === "button.open" || selector === ".modal .wide") {
       try {
         if (
-          tool("search", "--onlyvisible", "--name", "选择音视频").includes(id)
+          tool(
+            "search",
+            "--onlyvisible",
+            "--name",
+            "选择音视频|选择要打包的谱面",
+          ).includes(id)
         ) {
           tool("key", "Return");
         }
@@ -317,6 +361,22 @@ try {
     "recovery belongs to only one project",
   );
   console.log("Native open, recovery and save OK");
+  await click(".commandbar .text");
+  await click('[data-tool="pack"]');
+  await chooseFile(".modal .wide", target);
+  await until(() => present(".modal footer .primary:enabled"), "album chosen");
+  const pack = join(folder, "collection.mdp");
+  await chooseFile(".modal footer .primary", pack);
+  await until(() => existsSync(pack), "save collection");
+  await chooseFile("button.open", pack);
+  await until(() => present(".modal .list button"), "pack list");
+  await click(".modal .list button");
+  await until(
+    async () => !(await present(".modal")) && !(await present(".busy")),
+    "reopen nested album",
+  );
+  assert.equal(await text(".filename"), "orbit-test.mdm");
+  console.log("Pack and reopen OK");
 } catch (e) {
   if (session) {
     console.log(
