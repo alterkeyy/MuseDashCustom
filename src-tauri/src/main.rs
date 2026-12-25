@@ -13,16 +13,16 @@ use tauri::{ipc::Response, State};
 #[derive(Default)]
 struct Engine {
     session: Mutex<Session>,
-    cancel: AtomicBool,
-    busy: AtomicBool,
+    current: Mutex<Option<Arc<AtomicBool>>>,
 }
 type Shared = Arc<Engine>;
 
 struct Job(Shared);
 impl Drop for Job {
     fn drop(&mut self) {
-        self.0.cancel.store(false, Ordering::Release);
-        self.0.busy.store(false, Ordering::Release);
+        if let Ok(mut current) = self.0.current.lock() {
+            *current = None;
+        }
     }
 }
 
@@ -30,14 +30,19 @@ async fn dispatch<T: Send + 'static>(
     engine: Shared,
     work: impl FnOnce(&mut Session, &AtomicBool) -> anyhow::Result<T> + Send + 'static,
 ) -> Result<T, String> {
-    if engine.busy.swap(true, Ordering::AcqRel) {
-        return Err("当前任务尚未结束".into());
+    let stop = Arc::new(AtomicBool::new(false));
+    {
+        let mut current = engine.current.lock().map_err(|_| "任务状态异常")?;
+        if current.is_some() {
+            return Err("当前任务尚未结束".into());
+        }
+        *current = Some(stop.clone());
     }
     let job = Job(engine);
     tauri::async_runtime::spawn_blocking(move || {
         let job = job;
         let mut session = job.0.session.lock().map_err(|_| "会话异常，请重启工作室")?;
-        work(&mut session, &job.0.cancel).map_err(|err| format!("{err:#}"))
+        work(&mut session, &stop).map_err(|err| format!("{err:#}"))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -58,16 +63,33 @@ async fn audio(state: State<'_, Shared>, preview: Option<Settings>) -> Result<Re
 
 #[tauri::command]
 fn cancel(state: State<'_, Shared>) {
-    if state.busy.load(Ordering::Acquire) {
-        state.cancel.store(true, Ordering::Release);
+    if let Ok(current) = state.current.lock() {
+        if let Some(stop) = current.as_ref() {
+            stop.store(true, Ordering::Relaxed);
+        }
     }
+}
+
+#[tauri::command]
+async fn batch(
+    state: State<'_, Shared>,
+    files: Vec<std::path::PathBuf>,
+    directory: std::path::PathBuf,
+    progress: tauri::ipc::Channel<usize>,
+) -> Result<serde_json::Value, String> {
+    dispatch(state.inner().clone(), move |_, stop| {
+        studio::batch::desktop(&files, &directory, stop, |i| {
+            let _ = progress.send(i);
+        })
+    })
+    .await
 }
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Shared::default())
-        .invoke_handler(tauri::generate_handler![studio, audio, cancel])
+        .invoke_handler(tauri::generate_handler![studio, audio, cancel, batch])
         .run(tauri::generate_context!())
         .expect("无法启动 MuseDashCustom");
 }

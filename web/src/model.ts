@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
 export type Note = [number, number, string, number];
@@ -174,4 +174,24 @@ export function snapTime(
   for (const s of map) if (s.time <= t) seg = s;
   const step = 60 / (bound(seg.bpm, 40, 300) * sub);
   return seg.time + Math.round((t - seg.time) / step) * step;
+}
+
+export type BatchResult = {
+  completed: number;
+  failed: number;
+  skipped: number;
+  results: { input: string; path?: string; error?: string }[];
+};
+export async function batch(onProgress: (n: number, total: number) => void) {
+  const files = await open({ multiple: true, title: "批量选择媒体或工程" });
+  if (!files?.length) return;
+  const directory = await open({
+    directory: true,
+    title: "选择输出目录 · 同名文件将跳过",
+  });
+  if (!directory) return;
+  const progress = new Channel<number>();
+  progress.onmessage = (n) => onProgress(n, files.length);
+  onProgress(0, files.length);
+  return invoke<BatchResult>("batch", { files, directory, progress });
 }

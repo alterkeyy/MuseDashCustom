@@ -15,6 +15,7 @@ import {
 import { toast, Toaster } from "sonner";
 import {
   basename,
+  batch,
   cancel,
   choose,
   destination,
@@ -270,6 +271,14 @@ function App() {
         settings: song.settings,
         level,
       });
+    if (id === "batch") {
+      await run("选择批量转换文件", async () => {
+        const result = await batch((n, total) => {
+          if (active.current) label("批量制谱 · " + n + " / " + total);
+        });
+        if (result) show({ kind: "batch", result });
+      });
+    }
     if (id === "pack") show({ kind: "pack", files: [] });
     if (id === "verify") {
       const path = await choose("选择要校验的谱包", ["mdm", "mdp"]);
@@ -420,6 +429,8 @@ function App() {
       {popup && (
         <Dialogs
           {...{ popup, close, song, level, load, write, grid, tool }}
+          collect={(files) => show({ kind: "pack", files })}
+          key={popup.kind}
           pack={(files, title, color) =>
             output("mdp", title, { type: "pack", files, title, color })
           }

@@ -9,6 +9,7 @@ import {
   defaults,
   levels,
   type Grid,
+  type BatchResult,
   type Options,
   type Probe,
   type Report,
@@ -21,6 +22,7 @@ export type Popup =
   | { kind: "grid" }
   | { kind: "pack"; files: string[] }
   | { kind: "tools" }
+  | { kind: "batch"; result: BatchResult }
   | { kind: "preview"; url: string }
   | { kind: "discard"; next: () => void }
   | { kind: "overwrite"; path: string; next: () => void };
@@ -66,6 +68,7 @@ export function Dialogs({
   load,
   write,
   pack,
+  collect,
   grid,
   go,
   volume,
@@ -77,6 +80,7 @@ export function Dialogs({
   level: number;
   load: (path: string, member?: string, options?: Options) => void;
   write: (ext: string, after?: () => void) => void;
+  collect: (files: string[]) => void;
   pack: (files: string[], title: string, color: string) => void;
   grid: (value: Grid | null) => void;
   go: (time: number, level: number) => void;
@@ -404,6 +408,37 @@ export function Dialogs({
         </>,
       );
     }
+    case "batch": {
+      const { completed, failed, skipped, results } = popup.result;
+      const included = results.flatMap((r) => (r.path ? [r.path] : []));
+      return sheet(
+        "批量制谱结果",
+        <>
+          <h2>
+            完成 {completed} 首　失败 {failed} 首　未处理 {skipped} 首
+          </h2>
+          <div className="list">
+            {results.map((row, i) => (
+              <p key={i} title={row.path ?? row.input}>
+                {row.path
+                  ? "✓ " + basename(row.path)
+                  : "× " + basename(row.input) + " · " + row.error}
+              </p>
+            ))}
+          </div>
+          <footer>
+            <button onClick={close}>关闭</button>
+            <button
+              className="primary"
+              disabled={!completed}
+              onClick={() => collect(included)}
+            >
+              将成功曲目打包为 MDP
+            </button>
+          </footer>
+        </>,
+      );
+    }
     case "tools":
       return sheet(
         "工作室工具",
@@ -420,10 +455,11 @@ export function Dialogs({
                   ]
                 : []),
               ["demo", "切换到 Orbit 示例"],
+              ["batch", "批量制谱 · 原曲自动分析，同名文件保留"],
               ["pack", "创建多曲包 MDP"],
               ["verify", "深度校验 MDM / MDP 音频和谱面"],
             ].map(([id, label]) => (
-              <button key={id} onClick={() => tool(id)}>
+              <button data-tool={id} key={id} onClick={() => tool(id)}>
                 {label}
                 <ArrowRight />
               </button>

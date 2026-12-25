@@ -250,27 +250,11 @@ fn main() -> Result<()> {
             output,
             options,
         } => {
-            let mut seen = std::collections::HashSet::new();
-            let mut results = vec![];
-            for input in inputs {
-                let target = output
-                    .join(input.file_name().context("文件名无效")?)
-                    .with_extension("mdm");
-                let unique = seen.insert(target.to_string_lossy().to_lowercase());
-                let result = if unique {
-                    options.generate(&input, None, &target, cli.overwrite, stop)
-                } else {
-                    Err(anyhow::anyhow!("批次中有同名输出"))
-                };
-                match result {
-                    Ok(v) => results.push(json!({"path":target,"report":v})),
-                    Err(e) => {
-                        failed = true;
-                        results.push(json!({"input":input,"error":format!("{e:#}")}));
-                    }
-                }
-            }
-            json!({"ok":!failed,"results":results})
+            let report = studio::batch::process(&inputs, &output, stop, |_, input, target| {
+                options.generate(input, None, target, cli.overwrite, stop)
+            })?;
+            failed = report["ok"] != true;
+            report
         }
     };
     println!(
