@@ -1,6 +1,6 @@
 # 开发记录
 
-当前分支为 dev/native-studio，起点 73c0eef。交付根使用 .localgit，标准克隆直接使用 git。已配置 origin，本轮没有推送、发版或更改远程主分支。下方 0.4 记录为历史，最新状态见末尾。
+0.5.0 从 73c0eef 在 dev/native-studio 上开发。交付根使用 .localgit，标准克隆直接使用 git。下方 0.4 记录为历史，最新状态见末尾。
 
 ## 接管基线
 
@@ -153,3 +153,8 @@
 - 同一组 PCM 的两版起音汇总一致。48 个场景的 Rust 工程与谱包往返均通过。按上游 6db6c3f 的解析方法复核单曲三档和两曲包六档，最大时间差 0.0079 毫秒。详见 docs/COMPATIBILITY.md、docs/PERFORMANCE.md。
 - Linux 下用隔离的 MinGW-w64 与 Rust 1.92 标准库完成 Windows x64 GUI 与 CLI 交叉构建，确认桌面程序导入 WebView2Loader.dll。独立 Wine 目录中的 mdc.exe 读回单曲和中文双曲包，未验证 Windows 桌面或 Windows 上的媒体子进程。
 - 接下来按 TODO.md 在真实 Windows 桌面和已安装游戏的两套系统验收。未运行托管工作流，未实际使用分轨模型。
+
+### 0.5.0 试用版交付
+
+- d6ca944 为 Windows 与 Linux 便携包的源码提交。两个压缩包均已解压并核对 SHA256SUMS。Linux 包已通过真实窗口回归，Windows CLI 已在 Wine 下通过归档结构检查。
+- 发布前仅补充说明和截图，沿用经过验证的原始二进制及校验值。README 截图使用内置 Orbit，制谱、音频与导出检查三张图取自交付的 Linux 程序。
