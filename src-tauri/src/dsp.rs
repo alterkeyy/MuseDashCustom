@@ -225,12 +225,39 @@ fn tempo(events: &[Event], weights: &[f64]) -> f64 {
     }
 }
 
+// A stable sine leaks into adjacent bins. Spectral flux alone otherwise
+// mistakes small round-off changes for rhythmic attacks, especially after Ogg.
+fn steady(pcm: &[f32], stop: &AtomicBool) -> Result<bool> {
+    let len = 4096;
+    let count = (pcm.len() / len).min(96);
+    if count < 2 {
+        return Ok(false);
+    }
+    let mut dominant = None;
+    let mut pure = true;
+    let (mut min, mut max) = (f64::MAX, 0_f64);
+    frames(pcm, len, (pcm.len() - len) / (count - 1), stop, |_, s| {
+        let mode = (0..s.len()).max_by(|&a, &b| s[a].total_cmp(&s[b])).unwrap();
+        let power = |v: &[f64]| v.iter().map(|p| p * p).sum::<f64>();
+        let total = power(s);
+        pure &= mode == *dominant.get_or_insert(mode)
+            && power(&s[mode.saturating_sub(2)..(mode + 3).min(s.len())]) >= 0.995 * total;
+        min = min.min(total);
+        max = max.max(total);
+    })?;
+    Ok(pure && min >= max * 0.97)
+}
+
 pub fn analyze(pcm: &[f32], stop: &AtomicBool) -> Result<(f64, Vec<Event>)> {
     ensure!(
         pcm.len() >= RATE * 3 && pcm.len() <= RATE * 1200,
         "音频须为 3 秒至 20 分钟"
     );
     ensure!(pcm.iter().all(|x| x.is_finite()), "无效音频样本");
+    ensure!(
+        !steady(pcm, stop)?,
+        "静音或持续单音，非静音素材可在高级导入指定 BPM"
+    );
     let mut last = [0.; 257];
     let mut bands = Vec::with_capacity(pcm.len() / HOP);
     frames(pcm, 512, HOP, stop, |_, s| {
@@ -350,6 +377,16 @@ pub fn sustains(pcm: &[f32], stop: &AtomicBool) -> Result<Vec<Span>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn silence_and_steady_tone_are_not_rhythm() {
+        let stop = &AtomicBool::new(false);
+        for hz in [0., 87.1, 440., 701.3] {
+            let pcm: Vec<_> = (0..RATE * 3)
+                .map(|i| (i as f64 * TAU * hz / RATE as f64).sin() as f32)
+                .collect();
+            assert!(analyze(&pcm, stop).is_err());
+        }
+    }
     #[test]
     fn shortest_clip_has_two_lags() {
         let weights = vec![1.; 296];

@@ -125,10 +125,25 @@ fn ffmpeg() -> Command {
     cmd
 }
 pub fn probe(src: &Path, stop: &AtomicBool) -> Result<Tags> {
+    probe_track(src, 1, stop)
+}
+fn probe_track(src: &Path, track: u16, stop: &AtomicBool) -> Result<Tags> {
+    let src = src.canonicalize().context("找不到本地文件")?;
+    ensure!(src.is_file(), "请选择普通文件");
     let mut cmd = program("ffprobe");
     let bytes=run(cmd.args(["-v","error","-protocol_whitelist","file,pipe","-show_entries","format_tags=title,artist:stream_tags=title,artist,language:stream=index,codec_type,codec_name,channels,sample_rate:stream_disposition=attached_pic","-of","json"]).arg(src),12,stop)?;
     let info: Value = serde_json::from_slice(&bytes)?;
     let mut tags = Tags::default();
+    let tag = |v: &Value, key: &str| {
+        v.as_object()
+            .and_then(|o| o.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)))
+            .and_then(|(_, v)| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .chars()
+            .take(150)
+            .collect::<String>()
+    };
     let strings = |v: &Value| {
         v.as_str()
             .unwrap_or_default()
@@ -136,8 +151,8 @@ pub fn probe(src: &Path, stop: &AtomicBool) -> Result<Tags> {
             .take(150)
             .collect::<String>()
     };
-    tags.title = strings(&info["format"]["tags"]["title"]);
-    tags.artist = strings(&info["format"]["tags"]["artist"]);
+    tags.title = tag(&info["format"]["tags"], "title");
+    tags.artist = tag(&info["format"]["tags"], "artist");
     if let Some(streams) = info["streams"].as_array() {
         for stream in streams {
             if stream["codec_type"] == "audio" {
@@ -149,6 +164,16 @@ pub fn probe(src: &Path, stop: &AtomicBool) -> Result<Tags> {
                     strings(&stream["tags"]["title"])
                 );
                 tags.tracks.push(desc);
+                if tags.tracks.len() == track as usize {
+                    let title = tag(&stream["tags"], "title");
+                    let artist = tag(&stream["tags"], "artist");
+                    if !title.is_empty() {
+                        tags.title = title;
+                    }
+                    if !artist.is_empty() {
+                        tags.artist = artist;
+                    }
+                }
             } else if stream["disposition"]["attached_pic"] == 1
                 && matches!(
                     stream["codec_name"].as_str(),
@@ -173,7 +198,7 @@ pub fn convert(src: &Path, dir: &Path, opt: &Import, stop: &AtomicBool) -> Resul
             && (opt.length == 0. || (3.0..=1200.).contains(&opt.length)),
         "导入片段应在 3 秒至 20 分钟内"
     );
-    let tags = probe(&src, stop).unwrap_or_default();
+    let tags = probe_track(&src, opt.track, stop).unwrap_or_default();
     ensure!(
         tags.tracks.is_empty() || opt.track as usize <= tags.tracks.len(),
         "音轨序号超出范围"

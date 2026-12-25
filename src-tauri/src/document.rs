@@ -271,6 +271,10 @@ impl Document {
             p.check(duration)?;
         } else {
             if !saved && source.is_some() && opt.manual_bpm != 0. {
+                ensure!(
+                    pcm.iter().any(|v| v.abs() > 1e-6),
+                    "音频为静音，请检查所选音轨"
+                );
                 p.settings.bpm = opt.manual_bpm;
                 p.settings.pulse = 1;
                 p.events = arrange::pulses(duration, opt.manual_bpm, 1, 0.)?;
