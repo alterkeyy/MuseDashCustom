@@ -17,7 +17,12 @@ use studio::{
 struct Cli {
     #[command(subcommand)]
     action: Action,
-    #[arg(long, global = true, help = "明确允许替换目标文件")]
+    #[arg(
+        long,
+        visible_alias = "force",
+        global = true,
+        help = "明确允许替换目标文件"
+    )]
     overwrite: bool,
     #[arg(long, global = true, help = "输出紧凑 JSON")]
     json: bool,
@@ -28,7 +33,12 @@ enum Action {
     /// 将音视频、MDC 或 MDM 输出为 .mdm 或 .mdc
     Generate {
         input: PathBuf,
-        #[arg(short, long)]
+        #[arg(
+            short,
+            long,
+            default_value = ".",
+            help = "输出目录或明确的 .mdc / .mdm 文件"
+        )]
         output: PathBuf,
         #[arg(long, help = "MDP 曲包内的文件名")]
         member: Option<String>,
@@ -89,6 +99,20 @@ struct Options {
     #[arg(long)]
     designer: Option<String>,
     #[arg(long)]
+    romanized: Option<String>,
+    #[arg(long,num_args=3,value_names=["简单","困难","大师"])]
+    stars: Option<Vec<u8>>,
+    #[arg(long,conflicts_with="levels",value_parser=["all","1","2","3"])]
+    difficulty: Option<String>,
+    #[arg(long, conflicts_with = "cover")]
+    embedded_cover: bool,
+    #[arg(long, help = "仅分析和编译，不写目标文件")]
+    dry_run: bool,
+    #[arg(long,value_parser=["auto","cpu","cuda"],default_value="auto")]
+    device: String,
+    #[arg(long,num_args=2,value_names=["起点","时长"],value_parser=seconds,conflicts_with_all=["extract_start","extract_length"])]
+    extract: Option<Vec<f64>>,
+    #[arg(long)]
     scene: Option<String>,
     #[arg(long)]
     cover: Option<PathBuf>,
@@ -114,7 +138,7 @@ struct Options {
     density: Option<u16>,
     #[arg(long)]
     style: Option<String>,
-    #[arg(long, value_delimiter = ',')]
+    #[arg(long, value_delimiter = ',',num_args=1..=7)]
     features: Option<Vec<String>>,
     #[arg(long, value_delimiter = ',')]
     levels: Option<Vec<u8>>,
@@ -134,6 +158,22 @@ struct Options {
     length: Option<f64>,
 }
 
+fn seconds(value: &str) -> Result<f64, String> {
+    let parts = value.split(':').collect::<Vec<_>>();
+    if !(1..=3).contains(&parts.len()) {
+        return Err("请使用秒数或时:分:秒".into());
+    }
+    let mut total = 0.;
+    for (i, part) in parts.iter().enumerate() {
+        let n = part.parse::<f64>().map_err(|_| "无效时间")?;
+        if !n.is_finite() || n < 0. || i > 0 && n >= 60. || i + 1 < parts.len() && n.fract() != 0. {
+            return Err("时间范围不正确".into());
+        }
+        total = total * 60. + n;
+    }
+    Ok(total)
+}
+
 impl Options {
     fn generate(
         &self,
@@ -148,6 +188,8 @@ impl Options {
             !saved
                 || (self.track == 1
                     && self.stem == "mix"
+                    && self.extract.is_none()
+                    && !self.embedded_cover
                     && self.extract_start == 0.
                     && self.extract_length == 0.),
             "音轨、分轨与截取只适用于原媒体"
@@ -156,20 +198,24 @@ impl Options {
         ensure!(!manual || self.stem == "mix", "人工铺拍无需分轨");
         let import = media::Import {
             track: self.track,
-            start: self.extract_start,
-            length: self.extract_length,
+            start: self.extract.as_ref().map_or(self.extract_start, |v| v[0]),
+            length: self.extract.as_ref().map_or(self.extract_length, |v| v[1]),
             manual_bpm: if manual {
                 self.bpm.context("人工铺拍请指定 --bpm")?
             } else {
                 0.
             },
             stem: self.stem.clone(),
-            ..Default::default()
+            device: self.device.clone(),
         };
         let mut doc = Document::open(Some(input), member, &import, stop)?;
         let mut cfg = doc.project.settings.clone();
         if let Some(path) = &self.cover {
             doc.cover = media::picture(path)?;
+        } else if self.embedded_cover {
+            if let Some(index) = doc.tags.cover {
+                doc.cover = media::extract_cover(input, index, doc.temp.path(), stop)?;
+            }
         }
         let regenerate = self.density.is_some()
             || self.pulse.is_some()
@@ -182,9 +228,22 @@ impl Options {
             ($($field:ident),*) => {$(if let Some(value) = &self.$field { cfg.$field = value.clone(); })*}
         }
         override_fields!(
-            title, author, designer, keywords, scene, bpm, pulse, first, offset, density, style,
-            features, levels, start, end, gain, fade, preview, length
+            title, author, designer, romanized, keywords, scene, bpm, pulse, first, offset,
+            density, style, features, levels, start, end, gain, fade, preview, length
         );
+        if let Some(v) = &self.stars {
+            cfg.stars = v.as_slice().try_into().context("请提供三档星级")?;
+        }
+        if let Some(v) = &self.difficulty {
+            cfg.levels = if v == "all" {
+                vec![1, 2, 3]
+            } else {
+                vec![v.parse()?]
+            };
+        }
+        if cfg.features == ["all"] {
+            cfg.features = studio::model::FEATURES.map(String::from).to_vec();
+        }
         cfg.variable |= self.variable;
         if self.features.is_some() {
             cfg.special = false;
@@ -193,6 +252,10 @@ impl Options {
             doc.regenerate(&cfg)?;
         } else {
             doc.project.settings = cfg;
+        }
+        if self.dry_run {
+            let (_, _, report) = doc.compile(&doc.project.settings)?;
+            return Ok(report);
         }
         doc.write(output, overwrite, stop)
     }
@@ -244,7 +307,16 @@ fn main() -> Result<()> {
             member,
             output,
             options,
-        } => options.generate(&input, member.as_deref(), &output, cli.overwrite, stop)?,
+        } => {
+            let target = if output.is_dir() || output.extension().is_none() {
+                output
+                    .join(input.file_name().context("无效输入文件名")?)
+                    .with_extension("mdm")
+            } else {
+                output
+            };
+            options.generate(&input, member.as_deref(), &target, cli.overwrite, stop)?
+        }
         Action::Batch {
             inputs,
             output,
@@ -267,4 +339,41 @@ fn main() -> Result<()> {
     );
     ensure!(!failed, "部分曲目未生成，详见结果");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn legacy_options_and_clock() {
+        use clap::CommandFactory;
+        Cli::command().debug_assert();
+        let cli = Cli::try_parse_from([
+            "mdc",
+            "generate",
+            "song.mp4",
+            "--extract",
+            "1:01.25",
+            "20",
+            "--stars",
+            "2",
+            "6",
+            "10",
+            "--difficulty",
+            "3",
+            "--features",
+            "all",
+            "--force",
+            "--dry-run",
+        ])
+        .unwrap();
+        let Action::Generate { options, .. } = cli.action else {
+            panic!()
+        };
+        assert!(cli.overwrite && options.dry_run);
+        assert_eq!(options.extract.unwrap(), vec![61.25, 20.]);
+        for value in ["1:61", "-0.1", "NaN", "", "1.2:0"] {
+            assert!(seconds(value).is_err());
+        }
+    }
 }
