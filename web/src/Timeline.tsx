@@ -12,6 +12,7 @@ import {
   range,
   snapTime,
   tempoMap,
+  currentGrid,
   type Note,
   type Song,
 } from "./model";
@@ -173,8 +174,8 @@ export function Timeline({
     [notes],
   );
   const map = useMemo(
-    () => tempoMap(cfg, song.grids[level]),
-    [cfg, song.grids, level],
+    () => tempoMap(cfg, currentGrid(song, level)),
+    [cfg, song.grids, song.estimated, level],
   );
   const span = Math.min(max, zoom);
   const origin = drag?.origin ?? bound(time - span * 0.28, 0, max - span);

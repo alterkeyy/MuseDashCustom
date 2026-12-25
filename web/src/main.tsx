@@ -16,6 +16,7 @@ import { toast, Toaster } from "sonner";
 import {
   basename,
   batch,
+  currentGrid,
   cancel,
   choose,
   destination,
@@ -92,6 +93,30 @@ function App() {
       label("");
     }
   }
+  useEffect(() => {
+    if (
+      !song ||
+      popup ||
+      !song.settings.variable ||
+      song.settings.pulse ||
+      currentGrid(song, level)
+    )
+      return;
+    const timer = setTimeout(() => {
+      run("计算分段变速网格", async () => {
+        const estimated = await rpc<Grid>({
+          type: "estimate",
+          settings: song.settings,
+        });
+        setSong((prev) =>
+          prev
+            ? { ...prev, estimated: { ...estimated, end: song.settings.end } }
+            : prev,
+        );
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [song, level, !!popup]);
   function update(fields: Partial<Song>) {
     setSong((prev) => (prev ? { ...prev, ...fields } : prev));
     setDirty(true);

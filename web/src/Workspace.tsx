@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   ArrowDownUp,
   ChevronsLeft,
@@ -81,7 +81,14 @@ export function Workspace({
       events.forEach((e) => player.removeEventListener(e, update));
     };
   }, [player, a, b]);
-  useEffect(() => select(-1), [level, chart]);
+  const selectedAfterEdit = useRef<number | null>(null);
+  useEffect(() => {
+    const next = selectedAfterEdit.current;
+    select(
+      next === null ? -1 : chart.findIndex((n) => Math.abs(n[0] - next) < 1e-7),
+    );
+    selectedAfterEdit.current = null;
+  }, [level, chart]);
   const seek = (t: number) => {
     player.currentTime = bound(t, 0, song.duration);
     setTime(player.currentTime);
@@ -107,7 +114,10 @@ export function Workspace({
   };
   const change = (index: number | null, value: Note | null) => {
     player.pause();
-    edit({ op: "note", level, index, value });
+    selectedAfterEdit.current = value?.[0] ?? null;
+    edit({ op: "note", level, index, value }).then((ok) => {
+      if (!ok) selectedAfterEdit.current = null;
+    });
   };
   const history = (op: string) => {
     player.pause();

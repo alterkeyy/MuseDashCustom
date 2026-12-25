@@ -7,6 +7,7 @@ import {
   basename,
   clock,
   defaults,
+  currentGrid,
   levels,
   type Grid,
   type BatchResult,
@@ -92,7 +93,9 @@ export function Dialogs({
     [color, setColor] = useState("#b9a7ff");
   const [files, setFiles] = useState(popup.kind === "pack" ? popup.files : []);
   const [changes, setChanges] = useState(
-    song?.grids[level]?.changes.map((row) => row.join(" ")).join("\n") ?? "",
+    (song ? currentGrid(song, level) : undefined)?.changes
+      .map((row) => row.join(" "))
+      .join("\n") ?? "",
   );
   const [error, fail] = useState("");
   const sheet = (title: string, body: ReactNode) => (

@@ -49,6 +49,9 @@ pub enum Request {
         level: u8,
         overwrite: bool,
     },
+    Estimate {
+        settings: Box<Settings>,
+    },
     Inspect {
         settings: Box<Settings>,
     },
@@ -174,6 +177,20 @@ impl Session {
                 level,
                 overwrite,
             } => active?.guide(&path, &settings, level, overwrite, stop),
+            Request::Estimate { settings } => {
+                let doc = active?;
+                settings.check()?;
+                let end = if settings.end == 0. {
+                    doc.duration
+                } else {
+                    settings.end.min(doc.duration)
+                };
+                Ok(serde_json::to_value(crate::arrange::estimate_grid(
+                    &doc.project.events,
+                    &settings,
+                    end,
+                ))?)
+            }
             Request::Inspect { settings } => {
                 ensure!(
                     !settings.unapplied,

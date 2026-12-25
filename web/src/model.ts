@@ -42,6 +42,7 @@ export type Snapshot = {
 };
 export type Song = Snapshot & {
   settings: Settings;
+  estimated?: Grid & { end: number };
   wave: number[];
   duration: number;
   markers: Markers;
@@ -145,6 +146,14 @@ export async function destination(title: string, extension: string) {
     : file + "." + extension;
 }
 
+export function currentGrid(song: Song, level: number) {
+  const manual = song.grids[level];
+  const { start, bpm, end } = song.settings;
+  if (manual && manual.bpm === bpm && manual.origin === start) return manual;
+  const auto = song.estimated;
+  if (auto && auto.bpm === bpm && auto.origin === start && auto.end === end)
+    return auto;
+}
 export function tempoMap(cfg: Settings, grid?: Grid) {
   const changes =
     cfg.variable &&
