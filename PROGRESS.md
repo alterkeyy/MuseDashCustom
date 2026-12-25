@@ -152,9 +152,16 @@
 - Linux x86-64 发布构建已运行。WebKitGTK 实窗验证播放时钟、拖画长按、移位和撤销、A/B 复制与粘贴、重新生成、试听解码、原生对话框、恢复副本、坏工程恢复、导出和重开 MDP。使用虚拟显示和空音频输出。
 - 同一组 PCM 的两版起音汇总一致。48 个场景的 Rust 工程与谱包往返均通过。按上游 6db6c3f 的解析方法复核单曲三档和两曲包六档，最大时间差 0.0079 毫秒。详见 docs/COMPATIBILITY.md、docs/PERFORMANCE.md。
 - Linux 下用隔离的 MinGW-w64 与 Rust 1.92 标准库完成 Windows x64 GUI 与 CLI 交叉构建，确认桌面程序导入 WebView2Loader.dll。独立 Wine 目录中的 mdc.exe 读回单曲和中文双曲包，未验证 Windows 桌面或 Windows 上的媒体子进程。
-- 接下来按 TODO.md 在真实 Windows 桌面和已安装游戏的两套系统验收。未运行托管工作流，未实际使用分轨模型。
+- 接下来按 TODO.md 在真实 Windows 桌面和已安装游戏的两套系统验收。未实际使用分轨模型。托管检查见下方记录。
 
 ### 0.5.0 试用版交付
 
 - d6ca944 为 Windows 与 Linux 便携包的源码提交。两个压缩包均已解压并核对 SHA256SUMS。Linux 包已通过真实窗口回归，Windows CLI 已在 Wine 下通过归档结构检查。
-- 发布前仅补充说明和截图，沿用经过验证的原始二进制及校验值。README 截图使用内置 Orbit，制谱、音频与导出检查三张图取自交付的 Linux 程序。
+- 发布前补充了说明和截图。Tauri 应用代码与构建依赖保持不变，沿用经过验证的原始二进制及校验值。README 截图使用内置 Orbit，制谱、音频与导出检查三张图取自交付的 Linux 程序。
+
+### GitHub 发布检查
+
+- a4ecfa8 更新 README 的平台下载入口和五张界面截图。已确认 GitHub 的 main 能读取截图引用。
+- 3ec27bf 固定前端与构建输入的换行格式，并补充旧版 Ubuntu X11 检查需要的 XCB 库。模拟 Windows 的 Git 换行设置后，Prettier 从 10 个文件报错变为全部通过。
+- 4854e37 让旧版设置表单在窄窗口换行。在 800 × 520 下用较宽按钮复现了歌曲页溢出，调整后 Windows 和 Fusion 两种 Qt 样式均无需横向滚动。此项属于 Python 兼容回归，不改变 Tauri 程序。
+- 最新 CI 结果以 [GitHub Actions](https://github.com/alterkeyy/MuseDashCustom/actions) 对应提交为准。
