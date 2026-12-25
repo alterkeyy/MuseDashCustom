@@ -220,7 +220,7 @@ impl Options {
         let regenerate = self.density.is_some()
             || self.pulse.is_some()
             || self.first.is_some()
-            || self.offset.is_some()
+            || (!saved && self.offset.is_some())
             || self.style.is_some()
             || self.features.is_some()
             || (self.bpm.is_some() && (!saved || cfg.pulse != 0));
@@ -251,6 +251,7 @@ impl Options {
         if regenerate {
             doc.regenerate(&cfg)?;
         } else {
+            doc.project.shift(cfg.offset, doc.duration)?;
             doc.project.settings = cfg;
         }
         if self.dry_run {

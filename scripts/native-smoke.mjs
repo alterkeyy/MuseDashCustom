@@ -157,9 +157,46 @@ try {
   await until(async () => (await count()) === initial - 1, "redo");
   await click('[aria-label="撤销"]');
   await until(async () => (await count()) === initial, "restore");
+  await click(".tabbar button:nth-child(4)");
+  const region = "[role=tabpanel] section:nth-child(2)";
+  await click('[aria-label="回到开头"]');
+  await click(region + " .actions button:first-child");
+  await press("ArrowRight");
+  await until(
+    async () => (await text(".clock")).startsWith("00:00.510"),
+    "move to B",
+  );
+  await click(region + " .actions button:nth-child(2)");
+  await click(region + " .pair button:first-child");
+  await until(
+    () => present(region + " .pair button:nth-child(2):enabled"),
+    "copy region",
+  );
+  await click(region + " .pair button:nth-child(4)");
+  await until(async () => (await count()) === initial - 1, "remove region");
+  await click('[aria-label="回到开头"]');
+  await click(region + " .pair button:nth-child(2)");
+  await until(
+    async () => (await count()) === initial,
+    "restore region via paste",
+  );
+  await click(region + " .text");
   await click(".tabbar button:nth-child(3)");
   await until(() => present(".checks"), "arrangement tab");
   await screenshot("arrange");
+  const offset = () =>
+    js(
+      'return document.querySelectorAll("[role=tabpanel] input[type=number]")[1].value',
+    );
+  await click('[aria-label="整体延后"]');
+  await until(
+    async () => (await offset()) === "10",
+    "shift without regeneration",
+  );
+  assert.equal(await count(), initial);
+  await click('[aria-label="撤销"]');
+  await until(async () => (await offset()) === "0", "undo shift");
+  console.log("Phrase copy, restore and global shift OK");
   await click(".checks input");
   await click("[role=tabpanel] .primary");
   await until(

@@ -67,6 +67,7 @@ function App() {
   const [popup, show] = useState<Popup | null>(null),
     [dragging, drag] = useState(false);
   const [player] = useState(() => new Audio());
+  const [revision, setRevision] = useState(0);
   const [clipboard, setClipboard] = useState(false);
   const [recovery, setRecovery] = useState("");
   const lastSnapshot = useRef<Song | null>(null);
@@ -178,6 +179,7 @@ function App() {
         setRecovery("");
         lastSnapshot.current = null;
         setClipboard(false);
+        setRevision((r) => r + 1);
         baseline.current = next.settings;
         setSong(next);
         setDirty(false);
@@ -227,6 +229,10 @@ function App() {
       if (data.settings) {
         baseline.current = data.settings;
         data.settings = { ...song!.settings, ...generation(data.settings) };
+      } else if (data.offset !== song!.settings.offset) {
+        data.settings = { ...song!.settings, offset: data.offset };
+        if (baseline.current)
+          baseline.current = { ...baseline.current, offset: data.offset };
       }
       update(data);
     });
@@ -464,7 +470,11 @@ function App() {
               cover={() => cover("file")}
             />
             <Inspector
-              key={url.current}
+              key={revision}
+              shift={(offset) => {
+                player.pause();
+                edit({ op: "shift", offset });
+              }}
               {...{ song, patch, cover, seek, section, clipboard }}
               time={() => player.currentTime}
               preview={audition}

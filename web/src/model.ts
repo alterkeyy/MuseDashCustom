@@ -35,6 +35,7 @@ export type Settings = {
   levels: number[];
 };
 export type Snapshot = {
+  offset: number;
   charts: Record<number, Note[]>;
   grids: Record<number, Grid>;
   history: [boolean, boolean];

@@ -35,6 +35,7 @@ type Props = {
   grid: () => void;
   section: (op: string) => void;
   clipboard: boolean;
+  shift: (offset: number) => void;
 };
 export function Numeric({
   name,
@@ -94,6 +95,45 @@ const features: Record<string, string> = {
   items: "爱心与音符",
   variants: "幽灵与变体",
 };
+function Offset({
+  value,
+  apply,
+}: {
+  value: number;
+  apply: (n: number) => void;
+}) {
+  const [next, setNext] = useState(value);
+  return (
+    <>
+      <Numeric
+        name="偏移 · 毫秒"
+        min={-5000}
+        max={5000}
+        value={next}
+        onChange={setNext}
+      />
+      <div className="actions">
+        <button
+          aria-label="整体提前"
+          disabled={value <= -5000}
+          onClick={() => apply(Math.max(-5000, value - 10))}
+        >
+          −10 ms
+        </button>
+        <button disabled={value === next} onClick={() => apply(next)}>
+          平移三档
+        </button>
+        <button
+          aria-label="整体延后"
+          disabled={value >= 5000}
+          onClick={() => apply(Math.min(5000, value + 10))}
+        >
+          +10 ms
+        </button>
+      </div>
+    </>
+  );
+}
 const modes = ["歌曲", "音频", "制谱", "定位"];
 export function Inspector({
   song,
@@ -108,6 +148,7 @@ export function Inspector({
   grid,
   section,
   clipboard,
+  shift,
 }: Props) {
   const cfg = song.settings,
     m = song.markers;
@@ -347,7 +388,7 @@ export function Inspector({
           </button>
           <div className="pair">
             {num("速度 · BPM", "bpm", 40, 300, 0.1, true)}
-            {num("偏移 · 毫秒", "offset", -5000, 5000, 1, true)}
+            <Offset key={cfg.offset} value={cfg.offset} apply={shift} />
           </div>
           <label>
             铺拍依据

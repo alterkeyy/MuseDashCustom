@@ -86,6 +86,7 @@ fn png(bytes: &[u8]) -> Value {
 
 fn snapshot(doc: &Document, history: &History, refresh: bool) -> Result<Value> {
     let mut result = json!({"history":history.available(),"charts":{},"grids":doc.project.grids});
+    result["offset"] = doc.project.settings.offset.into();
     for (level, chart) in &doc.project.charts {
         result["charts"][level.to_string()] = serde_json::to_value(gestures(chart)?)?;
     }
@@ -299,6 +300,17 @@ mod tests {
         assert_eq!(&undo["charts"]["3"], original);
         let redo = req(&mut session, json!({"type":"edit","edit":{"op":"redo"}}))?;
         assert_eq!(redo["charts"], edited["charts"]);
+        let shifted = req(
+            &mut session,
+            json!({"type":"edit","edit":{"op":"shift","offset":30}}),
+        )?;
+        assert_eq!(shifted["offset"], 30);
+        let start = edited["charts"]["3"][0][0].as_f64().unwrap();
+        assert_eq!(shifted["charts"]["3"][0][0], start + 0.03);
+        assert_eq!(shifted["charts"]["3"].as_array().unwrap().len(), count - 1);
+        let restored = req(&mut session, json!({"type":"edit","edit":{"op":"undo"}}))?;
+        assert_eq!(restored["offset"], 0);
+        assert!((restored["charts"]["3"][0][0].as_f64().unwrap() - start).abs() < 1e-9);
         let mut settings = opened["settings"].clone();
         settings["density"] = json!(50);
         let rebuilt = req(
@@ -308,7 +320,7 @@ mod tests {
         assert_ne!(rebuilt["charts"], redo["charts"]);
         let undo = req(&mut session, json!({"type":"edit","edit":{"op":"undo"}}))?;
         assert_eq!(undo["settings"]["density"], 100);
-        assert_eq!(undo["charts"], redo["charts"]);
+        assert_eq!(undo["charts"], restored["charts"]);
         assert_eq!(&session.audio(None, stop)?[0..4], b"OggS");
         Ok(())
     }

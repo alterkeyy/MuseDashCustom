@@ -1026,3 +1026,9 @@ label.tick {
     animation: none !important;
   }
 }
+.pair > .actions:last-child {
+  grid-column: 1/-1;
+}
+.pair > .actions:last-child button {
+  padding-inline: 5px;
+}

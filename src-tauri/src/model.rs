@@ -209,6 +209,23 @@ pub struct Project {
     pub grids: BTreeMap<u8, Grid>,
 }
 impl Project {
+    /// Calibrate existing objects without replacing hand edits or analytical candidates.
+    pub fn shift(&mut self, offset: i32, duration: f64) -> Result<()> {
+        ensure!((-5000..=5000).contains(&offset), "偏移必须在 ±5000 毫秒内");
+        let delta = f64::from(offset - self.settings.offset) / 1000.;
+        ensure!(
+            self.charts
+                .values()
+                .flatten()
+                .all(|n| (-10.0..=duration + 10.).contains(&(n.0 + delta))),
+            "校准后音符超出工程范围"
+        );
+        for note in self.charts.values_mut().flatten() {
+            note.0 += delta;
+        }
+        self.settings.offset = offset;
+        Ok(())
+    }
     pub fn check(&self, duration: f64) -> Result<()> {
         self.settings.check()?;
         ensure!(

@@ -84,6 +84,9 @@ pub enum Edit {
         index: Option<usize>,
         value: Option<Gesture>,
     },
+    Shift {
+        offset: i32,
+    },
     Region {
         level: u8,
         a: u32,
@@ -107,6 +110,7 @@ pub enum Edit {
 
 enum Change {
     Chart(u8, Chart),
+    Shift(i32),
     Rebuild(BTreeMap<u8, Chart>, Box<Settings>),
     Grid(u8, Option<Grid>),
 }
@@ -115,11 +119,16 @@ impl Change {
         match self {
             Self::Chart(_, c) => c.len(),
             Self::Rebuild(c, _) => c.values().map(Vec::len).sum(),
-            Self::Grid(..) => 0,
+            Self::Grid(..) | Self::Shift(_) => 0,
         }
     }
-    fn swap(&mut self, p: &mut Project) {
+    fn swap(&mut self, p: &mut Project, duration: f64) -> Result<()> {
         match self {
+            Self::Shift(offset) => {
+                let current = p.settings.offset;
+                p.shift(*offset, duration)?;
+                *offset = current;
+            }
             Self::Chart(level, c) => std::mem::swap(c, p.charts.get_mut(level).unwrap()),
             Self::Rebuild(charts, cfg) => {
                 std::mem::swap(charts, &mut p.charts);
@@ -133,6 +142,7 @@ impl Change {
                 *g = previous;
             }
         }
+        Ok(())
     }
 }
 
@@ -164,17 +174,22 @@ impl History {
         let change = match edit {
             Edit::Undo => {
                 let mut c = self.past.pop_back().context("没有可撤销的编辑")?;
-                c.swap(p);
+                c.swap(p, doc.duration)?;
                 let rebuilt = matches!(c, Change::Rebuild(..));
                 self.future.push(c);
                 return Ok(rebuilt);
             }
             Edit::Redo => {
                 let mut c = self.future.pop().context("没有可重做的编辑")?;
-                c.swap(p);
+                c.swap(p, doc.duration)?;
                 let rebuilt = matches!(c, Change::Rebuild(..));
                 self.push(c);
                 return Ok(rebuilt);
+            }
+            Edit::Shift { offset } => {
+                let previous = p.settings.offset;
+                p.shift(offset, doc.duration)?;
+                Change::Shift(previous)
             }
             Edit::Note {
                 level,
@@ -210,7 +225,7 @@ impl History {
                     g.validate()?;
                 }
                 let mut c = Change::Grid(level, grid);
-                c.swap(p);
+                c.swap(p, doc.duration)?;
                 c
             }
             Edit::Regenerate { settings } => {
