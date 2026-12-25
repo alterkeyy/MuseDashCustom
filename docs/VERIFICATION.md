@@ -1,4 +1,18 @@
-# 0.4.0 本地验证记录
+# 本地验证记录
+
+## 0.5.0 Tauri 试用版
+
+当前状态见 [进度记录](../PROGRESS.md) 和 [待验收项](../TODO.md)。Linux 使用 Xvfb、WebKitWebDriver 和隔离的临时输出目录。Windows 使用 MinGW-w64 交叉构建，Wine 仅测命令行读取归档。运行时需另外准备 WebView2 或 WebKitGTK，以及 FFmpeg 和 ffprobe。
+
+```sh
+npm run native:build
+npm run test:desktop
+python3 scripts/media_matrix.py --full --native src-tauri/target/release/mdc
+```
+
+测试只处理自动生成的本地示例。工作室在 1280 × 820 与 800 × 580 下均完成实窗检查。绘制 0.125 到 0.375 秒长按后可以整组撤销。损坏 MDC 的错误提示出现后，原曲仍在，可再打开有效 MDM。通过原生对话框写入的工程、谱包、曲包、恢复副本和校对 OGG 均已在临时目录生成。GTK 自动按键时出现过控件事件警告，未导致测试中断。释放目录中的 BUILD.json 记录源码提交与示例检查结果，校验值以实际 SHA256SUMS 为准。
+
+## 0.4.0 历史验证记录
 
 环境为 Linux、Python 3.14.10、NumPy 2.5.5、PySide6 6.12.1、FFmpeg n9.1。以下结果仅涵盖本次本地运行。
 

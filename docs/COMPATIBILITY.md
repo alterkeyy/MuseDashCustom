@@ -85,3 +85,11 @@ Studio 仅编辑自身支持的三档子集。遇到额外难度、重复谱面�
 Studio 限制每个曲包 256 首、总输入 4 GiB、单曲 256 MiB。重名会被拒绝。独立 MDM 和曲包中的同一首歌可能由模组登记成不同标识，避免同时安装两份。内部文件名和曲包标题参与标识，改名可能影响历史成绩关联。
 
 scripts/check_upstream.py 也接受 Studio 生成的 MDP。传入 MDP 时另校验同一提交下的 Data/Pack.cs、Managers/PackManager.cs、Managers/AlbumManager.cs、Albums/PackAlbum.cs 和 Utilities/PackExtensions.cs。对照流程使用上游 LoadPack、嵌套 LoadOne、CreatePack、PackAlbum 与 GetNestedZip。测试替身检查重复曲目标识和谱面存在性，不注册到游戏。对一个含两首三档歌曲的中文标题曲包，标题、颜色、曲目顺序、标识与六档事件均一致，解析差异最大 0.0066 毫秒。
+
+## 0.5 Rust 读写回归
+
+Rust 的 read_album 支持本工作室的 UTF-8、每小节 192 格、01–03 三档难度和上述事件子集。遇到有隐藏难度、未知 BMS 通道或其他网格的谱面会停止导入，避免在编辑中丢失内容。导入只含部分难度的 MDM 时，其他档位可在编辑器里预览新编排，导出默认只勾选原包支持的档位。
+
+以 0.4.1 的 Orbit.wav、Orbit.mdc、Orbit.mdm 和 Studio-Sessions.mdp 交叉回读。0.5 生成工程后可由旧版再次导出。旧工程平移 +25 毫秒后逐音符核对三档时刻、轨道和类型。Rust 生成的单曲三档与两曲包六档用同一上游提交的 C# 方法复测，时间最大差分别为 0.0040 和 0.0079 毫秒。这是两种解析实现之间的差异，不包含从真实歌曲估计起音的误差、网格量化误差或游戏设备延迟。
+
+复测时将 `scripts/check_upstream.py` 的第一个参数指向上文固定版本的源码目录，后面依次传入 Rust 生成的 MDM 和 MDP 文件。测试项目使用独立的临时目录与 .NET 8，不会修改游戏安装。

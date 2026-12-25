@@ -1,5 +1,13 @@
 # 开发指南
 
+## 0.5 开发入口
+
+依赖、命令和交付步骤见 [Tauri 工作室](NATIVE.md#源码构建)，模块边界见 [架构](ARCHITECTURE.md)。先构建 `web/dist` 再做桌面目标检查，独立命令行不需要前端资源。提交 `Cargo.lock` 和 `package-lock.json`，不提交构建产物。Windows 和 Ubuntu 的构建工作流为 `.github/workflows/native.yml`，本地运行不代表托管 CI 已通过。
+
+Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用 FFmpeg 并校验 ZIP、OGG、MDC、MDM 和 MDP。更改事件编码还需执行 [固定源码解析回归](COMPATIBILITY.md)。Linux 桌面测试需要 Xvfb 与 WebKitWebDriver，运行 `npm run test:desktop`，切勿把自动输入脚本指向个人桌面。
+
+## 0.4.1 回归环境
+
 ## 本地环境
 
 使用 Python 3.11 以上版本、支持 libvorbis 的 FFmpeg、ffprobe 和 Git。开发推荐 Python 3.12，确保 Qt Multimedia 有匹配的后端。安装见 README。在虚拟环境内执行以下命令。

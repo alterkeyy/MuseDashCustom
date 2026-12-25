@@ -1,6 +1,6 @@
 # 开发记录
 
-当前开发分支为 dev/studio-reliability，main 基线 0e79d83。根目录使用 .localgit。标准副本在 dist/MuseDashCustom-dev。无远程配置，无法关联本项目的 Issues 或 PR。未推送。
+当前分支为 dev/native-studio，起点 73c0eef。交付根使用 .localgit，标准克隆直接使用 git。已配置 origin，本轮没有推送、发版或更改远程主分支。下方 0.4 记录为历史，最新状态见末尾。
 
 ## 接管基线
 
@@ -134,3 +134,22 @@
 
 ## 0.5 原生分支
 从 73c0eef 建立 dev/native-studio。旧版 255 项测试全部通过。C++ / Qt 方案在编码前按用户决定改为 Tauri 2 和 Rust。历史 Python 代码用于回归和迁移过渡。
+
+### 实现与验证
+
+| 提交 | 可复核的改动 |
+| --- | --- |
+| 395540b、c8dbbe3 | Rust 共享核心、音乐分析、编排、单精度 BMS 时钟与三种归档读写，支持无界面 CLI |
+| ab7b783、098ee38 | Tauri 后台会话、双轨编辑、撤销、系统文件选择、设置和导出预检 |
+| 46e8631、dc48f9b | 校对 OGG、逐项批处理、成功列表转曲包 |
+| 112d698、7e9f811、56fb6db | 多音轨标签、稳态单音保护、变速吸附、手动恢复副本与外部修改保护 |
+| 9667bbc、8758cde、d11c248 | CLI 常用参数、敲击估速、A/B 区间操作、保留手改谱的整体平移 |
+| 88e6f80、81fb6bd | Linux WebKitGTK 窗口、紧凑布局、指针长按、校对与文件往返 |
+| fa22709、95e3b4f | 同一 PCM 的 42 组分析对照、48 组媒体格式及效果回归 |
+| 7aa7c96、aa1651b | 原生双平台 CI 配置、本地交付脚本、使用说明与校验清单 |
+
+- 本地 Rust 测试 20 项，旧版 pytest 255 项。Cargo fmt、Clippy、Ruff、TypeScript、Vite 与 Prettier 均经过本地检查。npm 生产依赖在线审计未报告漏洞。
+- Linux x86-64 发布构建已运行。WebKitGTK 实窗验证播放时钟、拖画长按、移位和撤销、A/B 复制与粘贴、重新生成、试听解码、原生对话框、恢复副本、坏工程恢复、导出和重开 MDP。使用虚拟显示和空音频输出。
+- 同一组 PCM 的两版起音汇总一致。48 个场景的 Rust 工程与谱包往返均通过。按上游 6db6c3f 的解析方法复核单曲三档和两曲包六档，最大时间差 0.0079 毫秒。详见 docs/COMPATIBILITY.md、docs/PERFORMANCE.md。
+- Linux 下用隔离的 MinGW-w64 与 Rust 1.92 标准库完成 Windows x64 GUI 与 CLI 交叉构建，确认桌面程序导入 WebView2Loader.dll。独立 Wine 目录中的 mdc.exe 读回单曲和中文双曲包，未验证 Windows 桌面或 Windows 上的媒体子进程。
+- 接下来按 TODO.md 在真实 Windows 桌面和已安装游戏的两套系统验收。未运行托管工作流，未实际使用分轨模型。

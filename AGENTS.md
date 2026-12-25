@@ -3,7 +3,7 @@
 ## 范围与边界
 
 - 中文维护用户说明与开发文档。面向 Windows、Linux 的本地离线工具。导出目标为 MDMods/CustomAlbums，格式证据见 docs/COMPATIBILITY.md。
-- 保留跨平台 CLI。核心模块不得导入 Qt。FFmpeg 通过参数数组调用，禁止 shell 拼接。文件路径使用 pathlib，覆盖已有作品需要用户显式选择。
+- 保留跨平台 CLI。核心模块不得导入 Qt。FFmpeg 通过参数数组调用，禁止 shell 拼接。文件路径在 Rust 使用 Path 和 PathBuf，旧版 Python 使用 pathlib，覆盖已有作品需要用户显式选择。
 - 未经授权不改游戏、Steam、Proton 配置，不上传用户歌曲，不提交第三方曲目、游戏资源、个人路径、密钥或产物。
 - 用户输入 /graphify 时先使用已安装的 graphify 技能。若存在 RTK.md，遵循其中适用的命令约定。
 
@@ -15,11 +15,19 @@
 4. 提交前核对暂存文件。采用 feat、fix、test、docs、build 等前缀的小型本地提交。未获请求不推送、不发布。
 5. 区分结构校验、音频解码、界面交互、实机游玩。只记录实际执行的验证，明示缺失的平台与依赖。
 
+## Tauri 2 与 Rust
+
+- 新桌面与 CLI 统一走 src-tauri/src 的 Rust 库。保持 CLI 在 --no-default-features 下可构建。运行时不得回调历史 Python 实现。FFmpeg 和可选分轨保留独立进程，避免阻塞界面线程。
+- 更改歌曲字段同步核对 model.rs、document.rs、session.rs、bin/mdc.rs、web/src/model.ts 与 Inspector。草稿、当前编排、恢复副本和已导出文件分别计状态。编辑按整组处理，平移不能丢失手改音符。
+- npm ci 后运行 npm run build、npm run format:check。进入 src-tauri 运行 cargo fmt --check、cargo test --locked --no-default-features、cargo test --locked 和 cargo clippy --locked --all-targets -- -D warnings。只在需要时更新并提交两个锁文件。
+- npm run native:build 编译带内嵌资源的程序。Linux 用 npm run test:desktop 在 Xvfb 里验证实际窗口。scripts/native-smoke.mjs 会向测试窗口输入临时文件路径，只允许在专用虚拟显示器中运行。旧版截图用 scripts/screenshots.py 在独立目录复测。
+- 测试音频用项目自带的 Orbit。分析回归参考 docs/PERFORMANCE.md。新增兼容性改动应把 Rust 写出的文件交给旧版与固定上游解析方法复核，保留真实游戏待验收项。
+
 ## Studio 约定
 
 - 修改歌曲字段时同步检查 session.Settings、studio.current/restore、CLI、导出器和工程往返测试。不要将个人绝对路径、模型文件或 Steam 目录写进工程。
 - 原曲分析保持默认离线。只有用户主动选择分轨时才能启动 Demucs。缺少依赖要明确提示，禁止将模拟分轨测试描述为真实模型推理。
-- 改动时间轴时验证裁剪、长按跨边界、变速前后时间换算和旧谱回读。改动布局后使用 scripts/screenshots.py 检查实际渲染。
+- 改动时间轴时验证裁剪、长按跨边界、变速前后时间换算和旧谱回读。旧版改动布局后使用 scripts/screenshots.py 检查实际渲染。
 
 ## 长期维护
 
@@ -29,4 +37,4 @@
 
 - 改 BMS 编码或播放时钟时，用 scripts/check_upstream.py 和 docs/COMPATIBILITY.md 指定的已核对源码复测。上游源码仅存在临时目录中。
 - 大改音频分析时比较 scripts/measure_onsets.py。涉及容器、回读和裁剪时按需跑 scripts/media_matrix.py --full。长曲与 UI 基准见 docs/PERFORMANCE.md。
-- 发布使用 scripts/release.py 指向新目录，默认不附历史。确认 BUILD.json 指向预期提交并校验 SHA256SUMS。不要直接覆盖旧交付目录。
+- 本地打包用 npm run release:native -- dist/新目录。历史 Python 交付用 scripts/release.py，均默认不附历史。确认 BUILD.json 指向预期提交并校验 SHA256SUMS。不要直接覆盖旧交付目录。

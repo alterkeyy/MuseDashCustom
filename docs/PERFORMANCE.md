@@ -1,5 +1,34 @@
 # 性能基线与复测
 
+## 0.5 本地对照
+
+同一台 Linux x86-64 机器上，FFmpeg 将已有 Orbit WAV 循环到 180 秒。交替执行两套发布路径，每个预热一次后记录三次完整命令的墙钟耗时，包括启动、解码、分析、编码、封面及文件验证。目标目录每次不同。旧版运行 `python3 launch.py generate Long.wav --features all --style phrases -o 目录`，新引擎运行 `mdc generate Long.wav -o 目标.mdm`，使用相同风格和玩法。
+
+| 测量对象 | 3 次耗时，秒 | 中位数，秒 |
+| --- | --- | --- |
+| Python 0.4.1 | 10.0724、8.1021、8.3818 | 8.3818 |
+| Rust 迁移中期发布构建 | 8.3368、7.7497、7.5292 | 7.7497 |
+
+两版均识别 120 BPM。中位数约减少 7.5%。背景负载、FFmpeg 和样本内容都会影响结果。这是迁移中途的一次测量，不用于宣称最终版本的普遍加速比。
+
+在 Xvfb 中运行打包后的 Tauri 窗口，播放 Orbit 时记录 120 个连续 requestAnimationFrame 间隔。三次运行中位数分别 15、10、12 ms，P95 分别 20、24、36 ms。使用 WebKitGTK、软件渲染与虚拟音频输出。该值是动画回调间隔，不能用于推断显示器帧率或设备延迟。
+
+### 起音对照
+
+```sh
+python3 scripts/measure_onsets.py
+cargo build --locked --manifest-path src-tauri/Cargo.toml --no-default-features --example measure_onsets
+python3 scripts/measure_onsets.py --native src-tauri/target/debug/examples/measure_onsets
+```
+
+七种音色乘六种速度共 42 组。相同 PCM 输入的两份汇总文本一致，六种目标 BPM 全部识别。各音色的绝对误差 P95 在 0.04–1.85 毫秒之间。混合底噪样本额外触发 1–5 个候选起音。合成数据无法代表复杂人声或现场演奏。
+
+### Rust CLI 媒体往返
+
+执行 `python3 scripts/media_matrix.py --full --native src-tauri/target/release/mdc`。WAV、FLAC、MP3、M4A、OGG、Opus、AIFF、WebM 各自经过原始、低音量、前置静音、反转、反相、加速六种处理，共 48 例。逐例经 CLI 写出和恢复 MDC、保存 MDM、导入 MDM 并二次导出、深度解码、旧版校验和 BMS 数据行比较，48 例通过。每次启动独立 CLI 进程，输出中的 fds 为 Python 驱动程序的文件描述符数量，不能推断桌面长时间运行的内存占用。
+
+## 0.4 系列历史基线
+
 环境为本地 Linux、Python 3.14、PySide6 6.12，Qt 使用 offscreen。计时工具为 perf_counter。对照代码为 2f78a7c。不同机器、音频和后台负载可能导致不同结果。
 
 | 指标 | 对照 | 可视区索引和波形缓存 |
