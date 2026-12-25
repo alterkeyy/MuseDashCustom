@@ -35,6 +35,16 @@ enum Action {
         #[command(flatten)]
         options: Box<Options>,
     },
+    /// 使用量化后的谱面时间混合带击打提示的校对音频
+    Guide {
+        input: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+        #[arg(long, default_value_t = 3)]
+        level: u8,
+        #[arg(long)]
+        member: Option<String>,
+    },
     /// 逐首生成 MDM，单曲出错后继续
     Batch {
         #[arg(required = true)]
@@ -202,6 +212,15 @@ fn main() -> Result<()> {
             "mdm" => check_album(&input, deep, stop)?,
             _ => anyhow::bail!("请选择 MDC、MDM 或 MDP"),
         },
+        Action::Guide {
+            input,
+            output,
+            level,
+            member,
+        } => {
+            let doc = Document::open(Some(&input), member.as_deref(), &Default::default(), stop)?;
+            doc.guide(&output, &doc.project.settings, level, cli.overwrite, stop)?
+        }
         Action::Probe { input } => {
             if extension(&input) == "mdp" {
                 archive::pack_index(&mut archive::open(&input, true)?)?

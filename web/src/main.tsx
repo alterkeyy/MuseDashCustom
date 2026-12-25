@@ -264,6 +264,12 @@ function App() {
     close();
     if (id === "import") open(true);
     if (id === "demo") protect(() => load(null));
+    if (id === "guide" && song)
+      output("ogg", song.settings.title + "-guide-" + level, {
+        type: "guide",
+        settings: song.settings,
+        level,
+      });
     if (id === "pack") show({ kind: "pack", files: [] });
     if (id === "verify") {
       const path = await choose("选择要校验的谱包", ["mdm", "mdp"]);

@@ -411,6 +411,14 @@ export function Dialogs({
           <div className="list">
             {[
               ["import", "高级导入 · 选择音轨、截取片段或指定 BPM"],
+              ...(song
+                ? [
+                    [
+                      "guide",
+                      "导出" + levels[level - 1] + "校对音频 · 含双轨击打提示",
+                    ],
+                  ]
+                : []),
               ["demo", "切换到 Orbit 示例"],
               ["pack", "创建多曲包 MDP"],
               ["verify", "深度校验 MDM / MDP 音频和谱面"],

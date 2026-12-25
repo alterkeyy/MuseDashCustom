@@ -43,6 +43,12 @@ pub enum Request {
         #[serde(default)]
         embedded: bool,
     },
+    Guide {
+        path: PathBuf,
+        settings: Box<Settings>,
+        level: u8,
+        overwrite: bool,
+    },
     Inspect {
         settings: Box<Settings>,
     },
@@ -81,7 +87,14 @@ impl Session {
         if let Some(cfg) = preview {
             let dir = tempfile::tempdir_in(doc.temp.path())?;
             let path = dir.path().join("preview.ogg");
-            media::render(doc.temp.path(), &path, &cfg, doc.duration, true, stop)?;
+            media::render(
+                doc.temp.path(),
+                &path,
+                &cfg,
+                doc.duration,
+                media::Render::Preview,
+                stop,
+            )?;
             return Ok(fs::read(path)?);
         }
         Ok(fs::read(doc.music())?)
@@ -155,6 +168,12 @@ impl Session {
                 doc.cover = cover;
                 Ok(png(&doc.cover))
             }
+            Request::Guide {
+                path,
+                settings,
+                level,
+                overwrite,
+            } => active?.guide(&path, &settings, level, overwrite, stop),
             Request::Inspect { settings } => {
                 ensure!(
                     !settings.unapplied,

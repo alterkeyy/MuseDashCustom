@@ -291,14 +291,20 @@ pub fn stem(dir: &Path, opt: &Import, stop: &AtomicBool) -> Result<Vec<f32>> {
     )
 }
 
+pub enum Render<'a> {
+    Full,
+    Preview,
+    Guide(&'a Path),
+}
 pub fn render(
     dir: &Path,
     out: &Path,
     cfg: &Settings,
     duration: f64,
-    preview: bool,
+    mode: Render<'_>,
     stop: &AtomicBool,
 ) -> Result<()> {
+    let preview = matches!(mode, Render::Preview);
     let full = cfg.duration(duration)?;
     let start = if !preview {
         0.
@@ -321,17 +327,29 @@ pub fn render(
             cfg.fade
         ));
     }
-    run(
-        ffmpeg()
-            .arg("-ss")
-            .arg(format!("{:.6}", cfg.start + start))
+    let mut command = ffmpeg();
+    command
+        .arg("-ss")
+        .arg(format!("{:.6}", cfg.start + start))
+        .arg("-i")
+        .arg(dir.join("music.ogg"));
+    if let Render::Guide(cues) = mode {
+        let stereo = "aformat=sample_rates=44100:channel_layouts=stereo";
+        let mix=format!("[0:a:0]{filters},asetpts=PTS-STARTPTS,{stereo}[music];[1:a:0]{stereo}[ticks];[music][ticks]amix=inputs=2:duration=first:weights='0.72 0.4':normalize=0[out]");
+        command
             .arg("-i")
-            .arg(dir.join("music.ogg"))
+            .arg(cues)
+            .arg("-filter_complex")
+            .arg(mix)
+            .args(["-map", "[out]"]);
+    } else {
+        command.args(["-map", "0:a:0", "-af", &filters]);
+    }
+    run(
+        command
             .arg("-t")
             .arg(format!("{length:.6}"))
             .args([
-                "-af",
-                &filters,
                 "-map_metadata",
                 "-1",
                 "-c:a",
@@ -343,6 +361,7 @@ pub fn render(
         600,
         stop,
     )?;
+
     Ok(())
 }
 

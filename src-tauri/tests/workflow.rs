@@ -36,6 +36,12 @@ fn reopen_and_reexport_all_formats() -> Result<()> {
     assert_eq!(demo.project.charts, opened.project.charts);
     assert_eq!(demo.project.markers, opened.project.markers);
     assert_eq!(opened.project.settings, demo.project.settings);
+    let guide = at("guide.ogg");
+    let proof = opened.guide(&guide, &opened.project.settings, 3, false, stop)?;
+    assert!(proof["events"].as_u64().unwrap() > 0);
+    assert!(opened
+        .guide(&guide, &opened.project.settings, 3, false, stop)
+        .is_err());
     let song = at("示例.mdm");
     opened.write(&song, false, stop)?;
     assert!(opened.write(&song, false, stop).is_err());

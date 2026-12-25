@@ -363,6 +363,7 @@ impl Document {
         arrange::estimate_grid(&self.project.events, cfg, stop)
     }
     pub fn compile(&self, cfg: &Settings) -> Result<Compilation> {
+        ensure!(!cfg.unapplied, "制谱参数尚未应用，请先重新生成或还原参数");
         let full = cfg.duration(self.duration)?;
         ensure!(!cfg.levels.is_empty(), "请至少选择一个难度");
         let mut cfg = cfg.clone();
@@ -429,10 +430,24 @@ impl Document {
                     let (info, sheets, _) = self.compile(cfg)?;
                     if cfg.start > 0. || cfg.end > 0. || cfg.gain != 0. || cfg.fade > 0. {
                         music = workspace.path().join("main.ogg");
-                        media::render(self.temp.path(), &music, cfg, self.duration, false, stop)?;
+                        media::render(
+                            self.temp.path(),
+                            &music,
+                            cfg,
+                            self.duration,
+                            media::Render::Full,
+                            stop,
+                        )?;
                     }
                     let demo = workspace.path().join("demo.ogg");
-                    media::render(self.temp.path(), &demo, cfg, self.duration, true, stop)?;
+                    media::render(
+                        self.temp.path(),
+                        &demo,
+                        cfg,
+                        self.duration,
+                        media::Render::Preview,
+                        stop,
+                    )?;
                     zipio::put(
                         &mut archive,
                         "info.json",
