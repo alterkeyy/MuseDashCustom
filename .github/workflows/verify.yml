@@ -29,7 +29,11 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Linux runtime
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg libegl1 libxkbcommon0 libpulse0 libgl1 libxcb-cursor0 libxkbcommon-x11-0 xvfb xauth fonts-noto-cjk
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libegl1 libxkbcommon0 libpulse0 libgl1 \
+            libx11-xcb1 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-xfixes0 libxcb-xinput0 libxcb-sync1 libxkbcommon-x11-0 xvfb xauth fonts-noto-cjk
       - name: Windows runtime
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
@@ -42,7 +46,10 @@ jobs:
       - run: python -m pytest -q
       - name: Check X11 backend under a virtual display
         if: runner.os == 'Linux' && matrix.python == '3.12'
-        run: xvfb-run -a env QT_QPA_PLATFORM=xcb python launch.py doctor --display
+        run: |
+          plugin=$(python -c 'from PySide6.QtCore import QLibraryInfo as L; print(L.path(L.LibraryPath.PluginsPath) + "/platforms/libqxcb.so")')
+          ldd "$plugin"
+          xvfb-run -a env QT_QPA_PLATFORM=xcb python launch.py doctor --display
       - run: python -m build --wheel
       - name: Audit resolved dependencies
         if: runner.os == 'Linux' && matrix.python == '3.12'
