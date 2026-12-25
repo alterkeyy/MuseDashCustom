@@ -357,6 +357,7 @@ def build(e, track):
         form = QFormLayout(panel)
         form.setContentsMargins(1, 16, 9, 8)
         form.setSpacing(10)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         return form
 
@@ -384,6 +385,7 @@ def build(e, track):
     bpm_row.addWidget(action("敲击", e.tap_bpm, "", "Ctrl+T"))
     song.addRow("BPM", bpm_row)
     adjust = QHBoxLayout()
+    adjust.setSpacing(4)
     e.half = action("÷ 2", lambda: e.change_tempo(0.5))
     e.twice = action("× 2", lambda: e.change_tempo(2))
     e.original_tempo = action("还原", lambda: e.change_tempo())

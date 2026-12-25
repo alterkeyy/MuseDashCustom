@@ -608,6 +608,11 @@ def test_compact_editor_keeps_actions_visible_at_800x520():
     editor.tool.setCurrentIndex(2)
     editor.level.setCurrentIndex(2)
     editor.loop.setText("循环 A/B")
+    # Native styles can request wider buttons than the Linux offscreen theme.
+    for button in (editor.half, editor.twice, editor.original_tempo):
+        button.setMinimumWidth(80)
+    editor.first.setMinimumWidth(100)
+    editor.first_here.setMinimumWidth(120)
     editor.resize(800, 520)
     editor.show()
     for _ in range(3):
@@ -628,7 +633,9 @@ def test_compact_editor_keeps_actions_visible_at_800x520():
     for i in range(tabs.count()):
         tabs.setCurrentIndex(i)
         app.processEvents()
-        assert tabs.currentWidget().horizontalScrollBar().maximum() == 0
+        assert tabs.currentWidget().horizontalScrollBar().maximum() == 0, tabs.tabText(
+            i
+        )
     editor.resize(1200, 790)
     app.processEvents()
     assert not editor.compact and editor.brush_help.isVisible()
