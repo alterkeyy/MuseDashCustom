@@ -1,0 +1,58 @@
+name: Native Studio
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Linux build and WebKit test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg build-essential pkg-config libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkit2gtk-driver xvfb xauth xdotool fonts-noto-cjk gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      - name: Windows media tools
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - run: rustup toolchain install 1.92.0 --profile minimal --component rustfmt,clippy
+      - run: rustup override set 1.92.0
+      - run: node --version
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm audit --omit=dev --audit-level=high
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features
+      - run: npm run build
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+      - run: npm run native:build
+      - name: Check full CLI workflow
+        shell: bash
+        run: |
+          mdc=./src-tauri/target/release/mdc
+          "$mdc" demo -o Orbit.mdc
+          "$mdc" generate Orbit.mdc -o Orbit.mdm
+          "$mdc" check --deep Orbit.mdm
+          "$mdc" guide Orbit.mdc --level 3 -o guide.ogg
+          "$mdc" pack Orbit.mdm -o Test.mdp --title Studio
+          "$mdc" check --deep Test.mdp
+          git diff --exit-code -- package-lock.json src-tauri/Cargo.lock
+      - name: Run real WebKitGTK window against the release build
+        if: runner.os == 'Linux'
+        run: npm run test:desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: studio-native-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/musedash-studio
+            src-tauri/target/release/musedash-studio.exe
+            src-tauri/target/release/mdc
+            src-tauri/target/release/mdc.exe
