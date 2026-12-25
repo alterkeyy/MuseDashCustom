@@ -1,6 +1,9 @@
 """Estimate timing bias against known attacks across tempos and timbres."""
 
+import argparse
+import json
 from pathlib import Path
+import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -37,7 +40,7 @@ def sample(bpm, mode):
     return audio, targets
 
 
-def metrics():
+def metrics(analyzer=analyze):
     for mode in ("click", "bass", "note", "soft", "noise", "chord", "mixed"):
         errors = []
         eventcounts = []
@@ -45,7 +48,7 @@ def metrics():
         for bpm in (77, 95, 120, 137.5, 160, 178):
             pcm, targets = sample(bpm, mode)
             try:
-                speed, events = analyze(pcm)
+                speed, events = analyzer(pcm)
             except ValueError:
                 print("fail", mode, bpm)
                 continue
@@ -72,4 +75,23 @@ def metrics():
 
 
 if __name__ == "__main__":
-    metrics()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--native", type=Path, help="Rust measure_onsets example binary"
+    )
+    native = parser.parse_args().native
+    if native:
+
+        def run_native(pcm):
+            result = subprocess.run(
+                [native.resolve()],
+                input=pcm.astype("<f4", copy=False).tobytes(),
+                stdout=subprocess.PIPE,
+                check=True,
+                timeout=60,
+            )
+            return json.loads(result.stdout)
+
+        metrics(run_native)
+    else:
+        metrics()
