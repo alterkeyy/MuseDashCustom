@@ -4,5 +4,7 @@ pub mod arrange;
 pub mod bms;
 pub mod document;
 pub mod dsp;
+pub mod editor;
 pub mod media;
 pub mod model;
+pub mod session;

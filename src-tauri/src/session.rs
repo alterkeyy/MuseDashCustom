@@ -1,0 +1,230 @@
+//! Only JSON metadata and grouped notes cross the IPC boundary. Neither playback
+//! nor timeline repaints round-trip through the engine.
+use crate::{
+    archive,
+    document::{check_album, extension, Document},
+    editor::{gestures, Edit, History},
+    media,
+    model::*,
+};
+use anyhow::{ensure, Context, Result};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{fs, path::PathBuf, sync::atomic::AtomicBool};
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Request {
+    Open {
+        path: Option<PathBuf>,
+        member: Option<String>,
+        #[serde(default)]
+        options: media::Import,
+    },
+    Probe {
+        path: PathBuf,
+    },
+    Check {
+        path: PathBuf,
+    },
+    Pack {
+        files: Vec<PathBuf>,
+        path: PathBuf,
+        title: String,
+        color: String,
+        overwrite: bool,
+    },
+    Edit {
+        edit: Edit,
+    },
+    Cover {
+        path: Option<PathBuf>,
+        #[serde(default)]
+        embedded: bool,
+    },
+    Inspect {
+        settings: Box<Settings>,
+    },
+    Write {
+        path: PathBuf,
+        settings: Box<Settings>,
+        markers: Markers,
+        overwrite: bool,
+    },
+}
+
+#[derive(Default)]
+pub struct Session {
+    document: Option<Document>,
+    history: History,
+}
+
+fn png(bytes: &[u8]) -> Value {
+    Value::String(format!("data:image/png;base64,{}", STANDARD.encode(bytes)))
+}
+
+fn snapshot(doc: &Document, history: &History, refresh: bool) -> Result<Value> {
+    let mut result = json!({"history":history.available(),"charts":{},"grids":doc.project.grids});
+    for (level, chart) in &doc.project.charts {
+        result["charts"][level.to_string()] = serde_json::to_value(gestures(chart)?)?;
+    }
+    if refresh {
+        result["settings"] = serde_json::to_value(&doc.project.settings)?;
+    }
+    Ok(result)
+}
+
+impl Session {
+    pub fn audio(&self, preview: Option<Settings>, stop: &AtomicBool) -> Result<Vec<u8>> {
+        let doc = self.document.as_ref().context("请先打开歌曲")?;
+        if let Some(cfg) = preview {
+            let dir = tempfile::tempdir_in(doc.temp.path())?;
+            let path = dir.path().join("preview.ogg");
+            media::render(doc.temp.path(), &path, &cfg, doc.duration, true, stop)?;
+            return Ok(fs::read(path)?);
+        }
+        Ok(fs::read(doc.music())?)
+    }
+
+    pub fn run(&mut self, request: Request, stop: &AtomicBool) -> Result<Value> {
+        media::checkpoint(stop)?;
+        let active = self.document.as_mut().context("请先打开歌曲");
+        match request {
+            Request::Open {
+                path,
+                member,
+                options,
+            } => {
+                let doc = Document::open(path.as_deref(), member.as_deref(), &options, stop)?;
+                let history = History::default();
+                let mut view = snapshot(&doc, &history, true)?;
+                view["source"] = json!(doc
+                    .source
+                    .as_deref()
+                    .and_then(|p| p.file_name())
+                    .map(|s| s.to_string_lossy()));
+                view["markers"] = json!(doc.project.markers);
+                view["duration"] = json!(doc.duration);
+                view["wave"] = json!(doc.waveform);
+                view["cover"] = png(&doc.cover);
+                view["attached"] = json!(doc.tags.cover.is_some());
+                view["events"] = json!(doc.project.events.len());
+                media::checkpoint(stop)?;
+                self.document = Some(doc);
+                self.history = history;
+                Ok(view)
+            }
+            Request::Probe { path } => match extension(&path).as_str() {
+                "mdp" => archive::pack_index(&mut archive::open(&path, true)?),
+                "mdm" | "mdc" => Ok(json!({})),
+                _ => Ok(serde_json::to_value(media::probe(&path, stop)?)?),
+            },
+            Request::Check { path } => match extension(&path).as_str() {
+                "mdp" => archive::check_pack(&path, true, stop),
+                "mdm" => check_album(&path, true, stop),
+                _ => anyhow::bail!("请选择 MDM 或 MDP"),
+            },
+            Request::Pack {
+                files,
+                path,
+                title,
+                color,
+                overwrite,
+            } => archive::pack(&files, &path, &title, &color, overwrite, stop),
+            Request::Edit { edit } => {
+                let doc = active?;
+                let refresh = self.history.apply(doc, edit)?;
+                snapshot(doc, &self.history, refresh)
+            }
+            Request::Cover { path, embedded } => {
+                let doc = active?;
+                let cover = if let Some(path) = path {
+                    media::picture(&path)?
+                } else if embedded {
+                    let src = doc.source.as_deref().context("当前曲目没有原始媒体")?;
+                    media::extract_cover(
+                        src,
+                        doc.tags.cover.context("未找到内嵌封面")?,
+                        doc.temp.path(),
+                        stop,
+                    )?
+                } else {
+                    doc.wave_cover.clone()
+                };
+                doc.cover = cover;
+                Ok(png(&doc.cover))
+            }
+            Request::Inspect { settings } => {
+                ensure!(
+                    !settings.unapplied,
+                    "制谱设置有变动，请先重新生成或还原设置"
+                );
+                let doc = active?;
+                let (_, _, report) = doc.compile(&settings)?;
+                Ok(report)
+            }
+            Request::Write {
+                path,
+                settings,
+                markers,
+                overwrite,
+            } => {
+                ensure!(
+                    extension(&path) == "mdc" || !settings.unapplied,
+                    "制谱设置有变动，请先重新生成或还原设置"
+                );
+                let doc = active?;
+                // Saving a draft with pending generation options must not make those
+                // options the current chart's undo baseline.
+                let original = std::mem::replace(&mut doc.project.settings, *settings);
+                let annotations = std::mem::replace(&mut doc.project.markers, markers);
+                let result = doc.write(&path, overwrite, stop);
+                doc.project.settings = original;
+                doc.project.markers = annotations;
+                result
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn failed_open_or_change_preserves_current_document_and_history() -> Result<()> {
+        let mut session = Session::default();
+        let stop = &AtomicBool::new(false);
+        let req = |s: &mut Session, v: Value| s.run(serde_json::from_value(v).unwrap(), stop);
+        let opened = req(&mut session, json!({"type":"open","path":null}))?;
+        let original = &opened["charts"]["3"];
+        let count = original.as_array().unwrap().len();
+        let edited = req(
+            &mut session,
+            json!({"type":"edit","edit":{"op":"note","level":3,"index":0}}),
+        )?;
+        assert_eq!(edited["charts"]["3"].as_array().unwrap().len(), count - 1);
+        assert!(req(&mut session, json!({"type":"open","path":"missing.mdc"})).is_err());
+        assert!(req(
+            &mut session,
+            json!({"type":"edit","edit":{"op":"note","level":3,"index":99999}})
+        )
+        .is_err());
+        let undo = req(&mut session, json!({"type":"edit","edit":{"op":"undo"}}))?;
+        assert_eq!(&undo["charts"]["3"], original);
+        let redo = req(&mut session, json!({"type":"edit","edit":{"op":"redo"}}))?;
+        assert_eq!(redo["charts"], edited["charts"]);
+        let mut settings = opened["settings"].clone();
+        settings["density"] = json!(50);
+        let rebuilt = req(
+            &mut session,
+            json!({"type":"edit","edit":{"op":"regenerate","settings":settings}}),
+        )?;
+        assert_ne!(rebuilt["charts"], redo["charts"]);
+        let undo = req(&mut session, json!({"type":"edit","edit":{"op":"undo"}}))?;
+        assert_eq!(undo["settings"]["density"], 100);
+        assert_eq!(undo["charts"], redo["charts"]);
+        assert_eq!(&session.audio(None, stop)?[0..4], b"OggS");
+        Ok(())
+    }
+}
