@@ -9,8 +9,9 @@
     "tauri": "tauri",
     "desktop": "tauri dev",
     "native:build": "tauri build --no-bundle",
-    "format:check": "prettier --check web/src web/index.html scripts/native-smoke.mjs",
-    "test:desktop": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/native-smoke.mjs"
+    "format:check": "prettier --check web/src web/index.html scripts/native-smoke.mjs scripts/native-release.mjs",
+    "test:desktop": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/native-smoke.mjs",
+    "release:native": "node scripts/native-release.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",

@@ -1,0 +1,100 @@
+# MuseDashCustom Studio 0.5.0
+
+## 运行
+
+Linux x86-64 试用包解压后在目录中执行 `./start.sh`。Windows 版使用 `start.cmd`。请先完整解压，保留随附的 `WebView2Loader.dll` 与程序在同一目录。桌面程序和命令行分别为 `musedash-studio` 和 `mdc`，Windows 加 `.exe`。应用会优先使用可执行文件旁边的媒体工具，然后查询 PATH。请只在可信目录下运行。
+
+- 准备带 libvorbis 编码器的 ffmpeg 和 ffprobe。命令行执行 `ffmpeg -version` 和 `ffprobe -version` 检查安装。桌面和 CLI 使用同一套本地工具。
+- Linux 桌面需要 GTK 3、WebKitGTK 4.1、GStreamer 以及 Ogg、Vorbis 插件。Arch 可安装 `webkit2gtk-4.1 gtk3 gst-plugins-base gst-plugins-good ffmpeg`。不同发行版的 glibc 版本可能不兼容，必要时从源码构建。
+- Windows 桌面使用 WebView2 Runtime，加载器 DLL 不含运行时。Windows x64 交叉编译版只在隔离的 Wine 环境验证过命令行读取示例单曲与曲包。若视频或音频有多条音轨，从工具菜单进行高级导入。测试素材不需要联网。
+- 每次启动在临时目录生成 Orbit 示例。可直接编辑、保存、导出。程序不会修改游戏或 Steam 安装目录。CustomAlbums 的安装和游戏配置由用户管理。
+
+## 制作一首歌
+
+打开或拖入有权处理的本地音频、视频、MDC、MDM 或 MDP。FFmpeg 支持的常规媒体可用，默认取第一条音轨。片段长度为 3 秒到 20 分钟。高级导入可指定音轨、截取起点与长度。节拍不足时可指定 40–300 BPM 人工铺拍，静音文件会被拒绝。
+
+默认从原曲提取起音。可选 Demucs 必须另装并提供 `demucs` 命令与 htdemucs 模型。首次分轨可能由 Demucs 下载权重。模型只参与候选起音分析，导出使用导入的完整混音。无模型时可直接选原曲。
+
+| 工作区 | 用法 |
+| --- | --- |
+| 歌曲 | 配置标题、作曲者、谱师、场景、标签、罗马音、三档星级及导出难度。点击封面可换图，支持 PNG、JPEG、WebP、BMP，按中心裁成 512 × 512 |
+| 音频 | 设置裁剪、增益、淡入淡出和选曲试听。结束填 0 到曲末。试听起点相对裁剪后的音频，-1 自动选段，时长 1–60 秒。上方播放条始终播完整原曲 |
+| 制谱 | 调节风格、密度和七种玩法。跟拍敲击至少四次估算 BPM。重新生成会替换三档谱面，可撤销。只需校准时用「平移三档」，正数延后，负数提前。越界对象不导出 |
+| 定位 | 设置间隔至少 250 毫秒的 A/B 点，循环、复制、粘贴、镜像或删除区间。允许跨难度粘贴。编辑区间不允许切断长按或连打。书签、循环点只写入 MDC |
+| 工具 | 高级导入、恢复副本、导出校对音频、批量制谱、多曲包和深度校验 |
+
+点击波形跳转。滚轮移动视野，Ctrl 加滚轮调整缩放。音符选择后可拖动换轨，拖长按尾部修改终点。长按与连打可以用画笔拖出，单击绘制默认一拍。右键或 Delete 删除整组。切换歌曲、关闭窗口前可保存、放弃或返回。操作历史只保存在内存中，最多 50 步，还受总音符数量限制。
+
+空格播放与暂停，左右键选择相邻音符，Shift 加左右键每次微调 10 毫秒。Ctrl+Z / Ctrl+Y 撤销与重做，Ctrl+O 打开，Ctrl+S 保存工程，Ctrl+E 导出预检。
+
+### 工程与恢复
+
+保存 MDC 会写入工程 JSON、原始转码音轨和封面，不保存本机目录。可在制谱参数尚未应用时存草稿。导出前需要重新生成或还原参数。保存时先在同目录构建临时文件、回读，再发布。默认拒绝覆盖。导入 MDM 后请另存。
+
+「工具 → 启用恢复副本」需要选择一个新 MDC 文件。先写入一次，之后编辑停止约 60 秒且工作室空闲时更新。外部文件大小或修改时间变化会停止自动保存。关闭恢复或成功切歌时保留已写入的副本，重开该文件即可恢复。副本含完整歌曲，请选用私有目录。手动保存、快照和谱包导出分别计状态。
+
+### 导出与校验
+
+- 预检会报告音符数量、持续段、双押、最密区间和裁掉的事件数。裁剪遇到跨界长按会整组排除，另一轨独立单点仍按时间保留。
+- 分段变速支持手工编辑当前难度或自动估计。用十进制填写小节和 BPM，每行一组。手工表绑定当前起始 BPM 和裁剪起点，改变这两项后自动重估。启用固定人工铺拍时使用固定速度。
+- 校对音频根据实际编码后回读的 BMS 位置叠加提示音，支持长按释放和密集连打。校对文件独立于游戏用的 MDM。
+- 工具中的批量制谱逐个转换，失败不终止整个批次，不覆盖同名文件。可将成功曲目合为一份 MDP。多首现成 MDM 可一并拖入。MDP 最多 256 首，总输入 4 GiB。
+- 将生成的 MDM 或 MDP 原样放在游戏安装目录的 `Custom_Albums` 中。Linux 注意大小写。导入支持工作室的 192 格 BMS 子集，暂不支持任意第三方 BMS 扩展、隐藏难度、Boss 和场景切换。
+- 检查结构、解码成功和上游解析器验证不能保证游戏能加载所有场景和玩法。当前尚缺 Windows 本机、游戏内判定、真实扬声器输出及 Demucs 真模型验收。
+
+## 命令行
+
+在二进制所在目录执行。Windows PowerShell 将 `./mdc` 改成 `.\mdc.exe`。输出文件默认禁止覆盖，明确传入 `--overwrite` 或 `--force` 才可替换。生成支持输出目录、MDM 或 MDC 文件。命令行的 `--dry-run` 仍会在私有临时目录中执行解码和编译。
+
+```sh
+./mdc demo -o example.mdc
+./mdc generate example.mdc -o example.mdm --offset 10
+./mdc check example.mdm --deep --json
+./mdc guide example.mdc --level 3 -o review.ogg
+./mdc probe video.mkv
+./mdc generate video.mkv --track 2 --extract 0:30 90 --stars 2 6 9 --features all -o charts
+./mdc generate song.flac --bpm 150 --pulse 2 --first 0.4 --dry-run
+./mdc batch song.flac video.mkv -o charts
+./mdc pack example.mdm second.mdm --title "My Set" -o set.mdp
+./mdc probe set.mdp
+./mdc generate set.mdp --member example.mdm -o restored.mdc
+```
+
+对已有工程单独调整偏移会平移三档。指定风格、手动铺拍、首拍、密度或玩法时将重排谱面。批次有失败时命令行返回非零并输出逐项结果。完整参数见 `mdc generate --help`。
+
+## 源码构建
+
+以下步骤在源码仓库根目录执行。使用 Rust 1.92、Node.js 22.12+ 或 24、npm 和上述媒体工具。Windows 需要 MSVC C++ 构建工具与 Windows SDK。Linux 需 C/C++ 编译工具、pkg-config 及 WebKitGTK 4.1、GTK 3、OpenSSL、librsvg、libxdo 和 AppIndicator 的开发包。Ubuntu 24.04 依赖清单见仓库的 `.github/workflows/native.yml`。
+
+```sh
+npm ci
+npm run desktop
+```
+
+开发命令会启动 Vite 和桌面窗口。单独打开 Vite 页面没有 Tauri IPC 和系统对话框。正式构建使用 `npm run native:build`，输出目录为 `src-tauri/target/release`。发布构建将静态资源编进应用。无界面构建无需 Node 和 WebKit。
+
+```sh
+cargo build --locked --manifest-path src-tauri/Cargo.toml --release --no-default-features --bin mdc
+npm run build
+npm run format:check
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+```
+
+Linux 桌面回归另需 WebKitWebDriver、xvfb-run、xauth、xdotool 和中文字体。先构建发布版，再执行 `npm run test:desktop`。脚本使用私有虚拟显示器，操作系统选择器和独立临时目录，输出截图路径与播放时动画回调间隔。它不测扬声器延迟。
+
+从干净提交执行 `npm run release:native -- dist/新目录`，写入当前平台桌面和 CLI、示例、校验文件、压缩包及源码。需要本地 Git 历史时加 `--history`。旧版 Python 的 `scripts/release.py` 仍单独维护。发布脚本只在本地打包。
+
+
+### Linux 交叉构建 Windows x64
+
+需要 x86_64-pc-windows-gnu 标准库与 MinGW-w64 GCC、binutils 和头文件，在 PATH 下确认 `x86_64-w64-mingw32-gcc` 和 `x86_64-w64-mingw32-windres` 可用。手工交叉编译前先构建前端，命令如下。
+
+```sh
+npm run build
+cargo build --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu --release --features custom-protocol
+```
+
+Linux 上带齐两套工具后，执行 `npm run release:native -- dist/新目录 --windows-gnu`，还需 zip 与 unzip。交付脚本从 Cargo 的本次构建元数据获取匹配的 WebView2Loader.dll，两个包共用本地 Linux 引擎生成并校验的 Orbit。Windows 原生构建与交叉构建仍需在目标机器复核。
