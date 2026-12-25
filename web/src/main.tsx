@@ -67,6 +67,8 @@ function App() {
   const [popup, show] = useState<Popup | null>(null),
     [dragging, drag] = useState(false);
   const [player] = useState(() => new Audio());
+  const [recovery, setRecovery] = useState("");
+  const lastSnapshot = useRef<Song | null>(null);
   const [failure, setFailure] = useState("");
   const active = useRef(false),
     baseline = useRef<Settings | null>(null),
@@ -117,6 +119,28 @@ function App() {
     }, 300);
     return () => clearTimeout(timer);
   }, [song, level, !!popup]);
+  async function snapshot(path: string, overwrite: boolean) {
+    if (!song) return;
+    const done = await run("更新恢复副本", async () => {
+      await rpc({
+        type: "write",
+        path,
+        settings: song.settings,
+        markers: song.markers,
+        recovery: true,
+        overwrite,
+      });
+      lastSnapshot.current = song;
+    });
+    setRecovery(done ? path : "");
+    if (done && !overwrite) toast.success("已启用恢复副本 · " + basename(path));
+  }
+  useEffect(() => {
+    if (!recovery || !song || !dirty || locked || lastSnapshot.current === song)
+      return;
+    const timer = setTimeout(() => snapshot(recovery, true), 60000);
+    return () => clearTimeout(timer);
+  }, [song, dirty, recovery, locked]);
   function update(fields: Partial<Song>) {
     setSong((prev) => (prev ? { ...prev, ...fields } : prev));
     setDirty(true);
@@ -150,6 +174,8 @@ function App() {
       path ? "读取音频与谱面" : "准备 Orbit 示例",
       async () => {
         const next = await rpc<Song>({ type: "open", path, member, options });
+        setRecovery("");
+        lastSnapshot.current = null;
         baseline.current = next.settings;
         setSong(next);
         setDirty(false);
@@ -252,6 +278,10 @@ function App() {
   ) {
     const path = await destination(title, extension);
     if (!path) return;
+    if (path === recovery) {
+      toast.warning("请另选文件，避免覆盖当前恢复副本");
+      return;
+    }
     const save = async (overwrite: boolean) => {
       let saved = false;
       await run("写入并回读 " + extension.toUpperCase(), async () => {
@@ -289,6 +319,15 @@ function App() {
   async function tool(id: string) {
     close();
     if (id === "import") open(true);
+    if (id === "recover" && song) {
+      if (recovery) {
+        setRecovery("");
+        toast.info("已停止自动保存，已有恢复文件会保留");
+        return;
+      }
+      const path = await destination(song.settings.title + "-recovery", "mdc");
+      if (path) await snapshot(path, false);
+    }
     if (id === "demo") protect(() => load(null));
     if (id === "guide" && song)
       output("ogg", song.settings.title + "-guide-" + level, {
@@ -439,6 +478,11 @@ function App() {
             本地工作室
           </span>
           <span className="filename">{song?.source ?? "Orbit · 示例工程"}</span>
+          {recovery && (
+            <span className="recover" title={recovery}>
+              恢复副本已开启
+            </span>
+          )}
           <span className="state">
             {song?.settings.unapplied
               ? "制谱参数待应用"
@@ -459,6 +503,7 @@ function App() {
           pack={(files, title, color) =>
             output("mdp", title, { type: "pack", files, title, color })
           }
+          recovery={recovery}
           volume={player.volume}
           go={(time, level) => {
             close();

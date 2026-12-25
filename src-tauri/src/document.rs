@@ -397,7 +397,12 @@ impl Document {
         Ok((info, sheets, report))
     }
 
-    pub fn write(&self, target: &Path, overwrite: bool, stop: &AtomicBool) -> Result<Value> {
+    pub fn write(
+        &self,
+        target: &Path,
+        mode: impl Into<zipio::Publish>,
+        stop: &AtomicBool,
+    ) -> Result<Value> {
         let kind = extension(target);
         ensure!(
             matches!(kind.as_str(), "mdm" | "mdc"),
@@ -417,7 +422,7 @@ impl Document {
         let workspace = tempfile::tempdir_in(self.temp.path())?;
         zipio::atomic(
             target,
-            overwrite,
+            mode,
             stop,
             |file| {
                 let mut archive = ZipWriter::new(file);

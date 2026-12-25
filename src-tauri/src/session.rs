@@ -60,6 +60,8 @@ pub enum Request {
         settings: Box<Settings>,
         markers: Markers,
         overwrite: bool,
+        #[serde(default)]
+        recovery: bool,
     },
 }
 
@@ -67,6 +69,7 @@ pub enum Request {
 pub struct Session {
     document: Option<Document>,
     history: History,
+    recovery: Option<(PathBuf, archive::Stamp)>,
 }
 
 fn png(bytes: &[u8]) -> Value {
@@ -129,6 +132,7 @@ impl Session {
                 media::checkpoint(stop)?;
                 self.document = Some(doc);
                 self.history = history;
+                self.recovery = None;
                 Ok(view)
             }
             Request::Probe { path } => match extension(&path).as_str() {
@@ -205,19 +209,39 @@ impl Session {
                 settings,
                 markers,
                 overwrite,
+                recovery,
             } => {
                 ensure!(
                     extension(&path) == "mdc" || !settings.unapplied,
                     "制谱设置有变动，请先重新生成或还原设置"
                 );
+                let mode = if recovery {
+                    ensure!(extension(&path) == "mdc", "恢复副本必须是工程文件");
+                    if overwrite {
+                        let (_, last) = self
+                            .recovery
+                            .as_ref()
+                            .filter(|(old, _)| old == &path)
+                            .context("恢复文件与当前工程不匹配")?;
+                        archive::Publish::Revision(last.clone())
+                    } else {
+                        archive::Publish::New
+                    }
+                } else {
+                    overwrite.into()
+                };
                 let doc = active?;
                 // Saving a draft with pending generation options must not make those
                 // options the current chart's undo baseline.
                 let original = std::mem::replace(&mut doc.project.settings, *settings);
                 let annotations = std::mem::replace(&mut doc.project.markers, markers);
-                let result = doc.write(&path, overwrite, stop);
+                let result = doc.write(&path, mode, stop);
                 doc.project.settings = original;
                 doc.project.markers = annotations;
+                if result.is_ok() && recovery {
+                    let revision = archive::stamp(&path)?.context("恢复文件已被移除")?;
+                    self.recovery = Some((path, revision));
+                }
                 result
             }
         }
@@ -233,6 +257,18 @@ mod tests {
         let stop = &AtomicBool::new(false);
         let req = |s: &mut Session, v: Value| s.run(serde_json::from_value(v).unwrap(), stop);
         let opened = req(&mut session, json!({"type":"open","path":null}))?;
+        let tmp = tempfile::tempdir()?;
+        let recovery = tmp.path().join("recovery.mdc");
+        let mut save = json!({"type":"write","recovery":true,"overwrite":true,"path":recovery,"settings":opened["settings"],"markers":opened["markers"]});
+        assert!(req(&mut session, save.clone()).is_err());
+        save["overwrite"] = false.into();
+        req(&mut session, save.clone())?;
+        save["settings"]["title"] = "新版".into();
+        save["overwrite"] = true.into();
+        req(&mut session, save.clone())?;
+        fs::write(&recovery, b"external")?;
+        assert!(req(&mut session, save).is_err());
+        assert_eq!(fs::read(&recovery)?, b"external");
         let original = &opened["charts"]["3"];
         let count = original.as_array().unwrap().len();
         let edited = req(

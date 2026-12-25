@@ -73,6 +73,7 @@ export function Dialogs({
   grid,
   go,
   volume,
+  recovery,
   tool,
 }: {
   popup: Popup;
@@ -86,6 +87,7 @@ export function Dialogs({
   grid: (value: Grid | null) => void;
   go: (time: number, level: number) => void;
   volume: number;
+  recovery: string;
   tool: (id: string) => void;
 }) {
   const [options, set] = useState(defaults);
@@ -451,6 +453,12 @@ export function Dialogs({
               ["import", "高级导入 · 选择音轨、截取片段或指定 BPM"],
               ...(song
                 ? [
+                    [
+                      "recover",
+                      recovery
+                        ? "关闭恢复副本 · " + basename(recovery)
+                        : "启用恢复副本 · 停止编辑 60 秒后保存",
+                    ],
                     [
                       "guide",
                       "导出" + levels[level - 1] + "校对音频 · 含双轨击打提示",

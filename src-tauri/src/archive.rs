@@ -31,19 +31,40 @@ pub fn stamp(path: &Path) -> Result<Option<Stamp>> {
     }
 }
 
+/// A recovery file may only replace the exact revision previously written
+/// by this session. Ordinary outputs still require explicit confirmation.
+pub enum Publish {
+    New,
+    Overwrite,
+    Revision(Stamp),
+}
+impl From<bool> for Publish {
+    fn from(overwrite: bool) -> Self {
+        if overwrite {
+            Self::Overwrite
+        } else {
+            Self::New
+        }
+    }
+}
+
 /// Create a sibling file; never replace a different version seen during conversion.
 pub fn atomic<T>(
     path: &Path,
-    overwrite: bool,
+    mode: impl Into<Publish>,
     stop: &AtomicBool,
     make: impl FnOnce(&mut File) -> Result<()>,
     check: impl FnOnce(&Path) -> Result<T>,
 ) -> Result<T> {
     let before = stamp(path)?;
-    ensure!(
-        overwrite || before.is_none(),
-        "目标已存在，请选择其他名称或明确允许覆盖"
-    );
+    match mode.into() {
+        Publish::New => ensure!(before.is_none(), "目标已存在，请选择其他名称或明确允许覆盖"),
+        Publish::Revision(expected) => ensure!(
+            before.as_ref() == Some(&expected),
+            "恢复副本已被移动或外部修改，未覆盖"
+        ),
+        Publish::Overwrite => {}
+    }
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
