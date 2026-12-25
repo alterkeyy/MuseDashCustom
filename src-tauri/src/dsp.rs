@@ -78,7 +78,7 @@ fn localize(frame: &[f32], base: usize) -> Option<f64> {
 
 fn autocorrelation_bpm(weights: &[f64]) -> f64 {
     let n = weights.len();
-    let mut corr = vec![0.; (n / 2 + 18).min(790)];
+    let mut corr = vec![0.; (n / 2 + 18).clamp(171, 790)];
     for (lag, c) in corr.iter_mut().enumerate() {
         *c = weights[..n - lag]
             .iter()
@@ -350,6 +350,11 @@ pub fn sustains(pcm: &[f32], stop: &AtomicBool) -> Result<Vec<Span>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shortest_clip_has_two_lags() {
+        let weights = vec![1.; 296];
+        assert!(autocorrelation_bpm(&weights).is_finite());
+    }
     #[test]
     fn synthetic() {
         for bpm in [73., 95., 120., 137.5, 160., 184.] {

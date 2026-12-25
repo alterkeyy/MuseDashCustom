@@ -1,0 +1,476 @@
+use crate::{archive as zipio, arrange, bms, dsp, media, model::*};
+use anyhow::{bail, ensure, Context, Result};
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeMap,
+    fs::File,
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
+};
+use tempfile::TempDir;
+use zip::{ZipArchive, ZipWriter};
+
+pub type Compilation = (Value, Vec<(String, String)>, Value);
+pub struct Document {
+    pub source: Option<PathBuf>,
+    pub temp: TempDir,
+    pub project: Project,
+    pub duration: f64,
+    pub waveform: Vec<f32>,
+    pub spans: Vec<dsp::Span>,
+    pub cover: Vec<u8>,
+    pub wave_cover: Vec<u8>,
+    pub tags: media::Tags,
+}
+
+fn load_cover(zip: &mut ZipArchive<File>) -> Result<Vec<u8>> {
+    let png = zipio::bytes(zip, "cover.png")?;
+    let mut reader =
+        image::ImageReader::with_format(std::io::Cursor::new(&png), image::ImageFormat::Png);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(512);
+    limits.max_image_height = Some(512);
+    limits.max_alloc = Some(12 * 1024 * 1024);
+    reader.limits(limits);
+    let cover = reader.decode()?;
+    ensure!(
+        cover.width() == 512 && cover.height() == 512,
+        "封面尺寸必须为 512 × 512"
+    );
+    Ok(png)
+}
+fn ogg(zip: &mut ZipArchive<File>, key: &str, target: &Path, stop: &AtomicBool) -> Result<()> {
+    use std::io::Read;
+    zipio::extract(zip, key, &mut File::create(target)?, stop)?;
+    let mut f = File::open(target)?;
+    let mut buf = [0u8; 27];
+    f.read_exact(&mut buf)?;
+    ensure!(
+        &buf[..5] == b"OggS\0" && buf[26] != 0,
+        "{key} 的 OGG 头无效"
+    );
+    let mut header = vec![0; buf[26] as usize + 7];
+    f.read_exact(&mut header)?;
+    ensure!(header.ends_with(b"\x01vorbis"), "{key} 缺少 Vorbis 识别头");
+    Ok(())
+}
+
+fn read_album(z: &mut ZipArchive<File>) -> Result<Project> {
+    let info: Value = serde_json::from_slice(&zipio::bytes(z, "info.json")?)?;
+    let field = |key: &str| info[key].as_str().unwrap_or_default().to_owned();
+    let bpm = field("bpm").parse::<f64>().context("无效的 BPM")?;
+    let mut cfg = Settings {
+        title: field("name"),
+        author: field("author"),
+        designer: field("levelDesigner"),
+        scene: field("scene"),
+        bpm,
+        romanized: field("name_romanized"),
+        keywords: info["searchTags"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default(),
+        levels: vec![],
+        ..Settings::default()
+    };
+    ensure!(!cfg.title.trim().is_empty(), "歌曲名为空");
+    let mut charts = BTreeMap::new();
+    let mut grids = BTreeMap::new();
+    for i in 1..=5u8 {
+        let key = format!("difficulty{i}");
+        let rating = info
+            .get(&key)
+            .map(|v| v.as_str().context("难度格式错误"))
+            .transpose()?
+            .unwrap_or("0");
+        let name = format!("map{i}.bms");
+        ensure!(
+            z.index_for_name(&name).is_some() == (rating != "0"),
+            "难度与谱面不符 · {i}"
+        );
+        if rating == "0" {
+            continue;
+        }
+        ensure!(i <= 3, "不能无损导入隐藏难度");
+        cfg.stars[i as usize - 1] = rating.parse()?;
+        cfg.levels.push(i);
+        let (notes, grid) = bms::decode(&zipio::bytes(z, &name)?, &cfg, i)?;
+        cfg.variable |= !grid.changes.is_empty();
+        charts.insert(i, notes);
+        grids.insert(i, grid);
+    }
+    cfg.check()?;
+    ensure!(!charts.is_empty(), "没有有效难度");
+    Ok(Project {
+        version: 1,
+        settings: cfg,
+        charts,
+        grids,
+        markers: Markers::default(),
+        events: vec![],
+    })
+}
+
+pub fn check_album(path: &Path, deep: bool, stop: &AtomicBool) -> Result<Value> {
+    let mut z = zipio::open(path, false)?;
+    let p = read_album(&mut z)?;
+    load_cover(&mut z)?;
+    let dir = tempfile::tempdir()?;
+    let mut lengths = vec![];
+    for name in ["music.ogg", "demo.ogg"] {
+        let target = dir.path().join(name);
+        ogg(&mut z, name, &target, stop)?;
+        if deep {
+            lengths.push(media::decode_duration(&target, stop)?);
+        }
+    }
+    if deep {
+        ensure!(
+            (2.95..=1200.05).contains(&lengths[0])
+                && (0.05..=60.05).contains(&lengths[1])
+                && lengths[1] <= lengths[0] + 0.05,
+            "主音轨或试听时长错误"
+        );
+        for notes in p.charts.values() {
+            ensure!(
+                notes.last().unwrap().0 <= lengths[0] + 0.02,
+                "末尾音符超出音乐时长"
+            );
+        }
+    }
+    let mut report = json!({"ok":true,"title":p.settings.title,"bpm":p.settings.bpm,"scene":p.settings.scene,"charts":{}});
+    for (i, chart) in p.charts {
+        report["charts"][i.to_string()] = profile(&chart)?;
+    }
+    if deep {
+        report["duration_seconds"] = lengths[0].into();
+        report["preview_seconds"] = lengths[1].into();
+    }
+    Ok(report)
+}
+
+pub fn profile(chart: &[Note]) -> Result<Value> {
+    let logical = groups(chart)?;
+    let mut count = BTreeMap::new();
+    let (mut first, mut peak, mut peak_at, mut gap, mut gap_at) = (0, 0, 0., 0., 0.);
+    let mut last = None::<f64>;
+    for (i, &(a, b)) in logical.iter().enumerate() {
+        *count.entry(&chart[a].2).or_insert(0) += 1;
+        let t = chart[a].0;
+        while chart[logical[first].0].0 <= t - 2. + 1e-10 {
+            first += 1;
+        }
+        if i + 1 - first > peak {
+            peak = i + 1 - first;
+            peak_at = chart[logical[first].0].0;
+        }
+        if let Some(prev) = last {
+            if t - prev > gap {
+                gap = t - prev;
+                gap_at = prev;
+            }
+        }
+        last = Some(last.unwrap_or(0.).max(chart[b].0));
+    }
+    Ok(
+        json!({"events":chart.len(),"objects":logical.len(),"types":count,"peak_groups":peak,"peak_at":peak_at,"gap_seconds":gap,"gap_at":gap_at}),
+    )
+}
+
+impl Document {
+    /// None creates a synthetic local fixture. MDP imports address a single root member.
+    pub fn open(
+        source: Option<&Path>,
+        member: Option<&str>,
+        opt: &media::Import,
+        stop: &AtomicBool,
+    ) -> Result<Self> {
+        let temp = tempfile::tempdir()?;
+        let dir = temp.path();
+        let music = dir.join("music.ogg");
+        let mut tags = media::Tags::default();
+        let mut logical = source.map(Path::to_owned);
+        let input = match source {
+            None => {
+                let path = dir.join("Orbit.wav");
+                media::demo(&path)?;
+                path
+            }
+            Some(src) if extension(src) == "mdp" => {
+                let mut pack = zipio::open(src, true)?;
+                let manifest = zipio::pack_index(&mut pack)?;
+                let key = member.context("请选择曲包中的一首曲目")?;
+                ensure!(
+                    manifest["members"]
+                        .as_array()
+                        .is_some_and(|m| m.iter().any(|v| v == key)),
+                    "曲包中找不到所选曲目"
+                );
+                let path = dir.join("track.mdm");
+                zipio::extract(&mut pack, key, &mut File::create(&path)?, stop)?;
+                logical = Some(src.with_file_name(key));
+                path
+            }
+            Some(src) => src.to_owned(),
+        };
+        let kind = extension(&input);
+        let mut cover = None;
+        let saved = matches!(kind.as_str(), "mdm" | "mdc");
+        let mut p = if saved {
+            let mut z = zipio::open(&input, false)?;
+            cover = Some(load_cover(&mut z)?);
+            ogg(&mut z, "music.ogg", &music, stop)?;
+            if kind == "mdc" {
+                serde_json::from_slice::<Project>(&zipio::bytes(&mut z, "project.json")?)
+                    .context("工程 JSON 无法读取")?
+            } else {
+                read_album(&mut z)?
+            }
+        } else {
+            let options = if source.is_none() {
+                &media::Import::default()
+            } else {
+                opt
+            };
+            tags = media::convert(&input, dir, options, stop)?;
+            let mut cfg = Settings::studio();
+            cfg.title = if !tags.title.is_empty() {
+                tags.title.clone()
+            } else {
+                input
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            };
+            cfg.author = if source.is_none() {
+                "MuseDashCustom".into()
+            } else {
+                tags.artist.clone()
+            };
+            Project {
+                version: 1,
+                settings: cfg,
+                charts: BTreeMap::new(),
+                events: vec![],
+                markers: Markers::default(),
+                grids: BTreeMap::new(),
+            }
+        };
+        let pcm = media::samples(&music, stop)?;
+        let duration = pcm.len() as f64 / dsp::RATE as f64;
+        let wave = dsp::wave(&pcm);
+        let wave_cover = media::art(&wave)?;
+        let spans = dsp::sustains(&pcm, stop)?;
+        if kind == "mdc" {
+            p.check(duration)?;
+        } else {
+            if !saved && source.is_some() && opt.manual_bpm != 0. {
+                p.settings.bpm = opt.manual_bpm;
+                p.settings.pulse = 1;
+                p.events = arrange::pulses(duration, opt.manual_bpm, 1, 0.)?;
+            } else {
+                let stem;
+                let analyzed = if !saved && source.is_some() && opt.stem != "mix" {
+                    stem = media::stem(dir, opt, stop)?;
+                    &stem
+                } else {
+                    &pcm
+                };
+                match dsp::analyze(analyzed, stop) {
+                    Ok((bpm, mut events)) => {
+                        if !saved {
+                            p.settings.bpm = bpm;
+                        }
+                        events.retain(|e| e.0 < duration);
+                        p.events = events;
+                    }
+                    Err(_) if saved => {
+                        media::checkpoint(stop)?;
+                        p.events = p
+                            .charts
+                            .last_key_value()
+                            .unwrap()
+                            .1
+                            .iter()
+                            .map(|n| (n.0, 1., n.1))
+                            .collect();
+                    }
+                    Err(err) => return Err(err),
+                }
+            }
+            for level in 1..=3 {
+                if let std::collections::btree_map::Entry::Vacant(entry) = p.charts.entry(level) {
+                    let chart = arrange::compose(&p.events, &spans, duration, &p.settings, level)?;
+                    entry.insert(chart);
+                }
+            }
+            p.check(duration)?;
+        }
+        Ok(Self {
+            source: logical,
+            temp,
+            project: p,
+            duration,
+            waveform: wave,
+            spans,
+            cover: cover.unwrap_or_else(|| wave_cover.clone()),
+            wave_cover,
+            tags,
+        })
+    }
+    pub fn music(&self) -> PathBuf {
+        self.temp.path().join("music.ogg")
+    }
+    pub fn regenerate(&mut self, cfg: &Settings) -> Result<()> {
+        let mut charts = BTreeMap::new();
+        for level in 1..=3 {
+            charts.insert(
+                level,
+                arrange::compose(&self.project.events, &self.spans, self.duration, cfg, level)?,
+            );
+        }
+        self.project.settings = cfg.clone();
+        self.project.settings.unapplied = false;
+        self.project.charts = charts;
+        Ok(())
+    }
+    pub fn grid(&self, cfg: &Settings, level: u8, stop: f64) -> Grid {
+        if !cfg.variable || cfg.pulse != 0 {
+            return Grid::fixed(cfg.bpm);
+        }
+        if let Some(grid) = self
+            .project
+            .grids
+            .get(&level)
+            .filter(|g| g.bpm == cfg.bpm && g.origin == cfg.start)
+        {
+            let mut next = grid.clone();
+            let (mut t, mut bar, mut speed) = (cfg.start, 1, cfg.bpm);
+            next.changes.retain(|&(at, bpm)| {
+                t += (at - bar) as f64 * 240. / speed;
+                bar = at;
+                speed = bpm as f64;
+                t < stop
+            });
+            return next;
+        }
+        arrange::estimate_grid(&self.project.events, cfg, stop)
+    }
+    pub fn compile(&self, cfg: &Settings) -> Result<Compilation> {
+        let full = cfg.duration(self.duration)?;
+        ensure!(!cfg.levels.is_empty(), "请至少选择一个难度");
+        let mut cfg = cfg.clone();
+        cfg.title = bms::clean(&cfg.title);
+        ensure!(!cfg.title.is_empty(), "请填写曲名");
+        if cfg.author.trim().is_empty() {
+            cfg.author = "Unknown".into()
+        }
+        if cfg.designer.trim().is_empty() {
+            cfg.designer = "MuseDashCustom".into()
+        }
+        let mut info = json!({"name":cfg.title,"author":bms::clean(&cfg.author),"levelDesigner":bms::clean(&cfg.designer),"name_romanized":bms::clean(&cfg.romanized),"scene":cfg.scene,"bpm":cfg.bpm.to_string(),"searchTags":cfg.keywords.split([',','，']).map(str::trim).filter(|x|!x.is_empty()).collect::<Vec<_>>()});
+        let mut sheets = vec![];
+        let mut report = json!({"title":cfg.title,"duration_seconds":full,"charts":{}});
+        for &level in &cfg.levels {
+            let chart = self.project.charts.get(&level).context("缺少谱面")?;
+            let notes = crop(chart, cfg.start, cfg.start + full)?;
+            let grid = self.grid(&cfg, level, cfg.start + full);
+            let data = bms::encode(&cfg, level, &grid, &notes)?;
+            let mut stats = profile(&notes)?;
+            stats["trimmed"] = (chart.len() - notes.len()).into();
+            stats["tempo_changes"] = grid.changes.len().into();
+            report["charts"][level.to_string()] = stats;
+            info[format!("difficulty{level}")] = cfg.stars[level as usize - 1].to_string().into();
+            sheets.push((format!("map{level}.bms"), data));
+        }
+        Ok((info, sheets, report))
+    }
+
+    pub fn write(&self, target: &Path, overwrite: bool, stop: &AtomicBool) -> Result<Value> {
+        let kind = extension(target);
+        ensure!(
+            matches!(kind.as_str(), "mdm" | "mdc"),
+            "输出必须是 .mdm 或 .mdc"
+        );
+        if kind == "mdm"
+            && self.source.as_ref().is_some_and(|p| {
+                p.canonicalize()
+                    .ok()
+                    .is_some_and(|old| Some(old) == target.canonicalize().ok())
+            })
+        {
+            bail!("请另存谱包，不要覆盖源文件");
+        }
+        self.project.check(self.duration)?;
+        let cfg = &self.project.settings;
+        let workspace = tempfile::tempdir_in(self.temp.path())?;
+        zipio::atomic(
+            target,
+            overwrite,
+            stop,
+            |file| {
+                let mut archive = ZipWriter::new(file);
+                zipio::put(&mut archive, "cover.png", &self.cover)?;
+                let original = self.music();
+                let mut music = original.clone();
+                if kind == "mdc" {
+                    zipio::put(
+                        &mut archive,
+                        "project.json",
+                        &serde_json::to_vec(&self.project)?,
+                    )?;
+                } else {
+                    let (info, sheets, _) = self.compile(cfg)?;
+                    if cfg.start > 0. || cfg.end > 0. || cfg.gain != 0. || cfg.fade > 0. {
+                        music = workspace.path().join("main.ogg");
+                        media::render(self.temp.path(), &music, cfg, self.duration, false, stop)?;
+                    }
+                    let demo = workspace.path().join("demo.ogg");
+                    media::render(self.temp.path(), &demo, cfg, self.duration, true, stop)?;
+                    zipio::put(
+                        &mut archive,
+                        "info.json",
+                        &serde_json::to_vec_pretty(&info)?,
+                    )?;
+                    zipio::add_file(&mut archive, "demo.ogg", &demo, stop)?;
+                    for (name, data) in sheets {
+                        zipio::put(&mut archive, &name, data.as_bytes())?;
+                    }
+                }
+                zipio::add_file(&mut archive, "music.ogg", &music, stop)?;
+                archive.finish()?;
+                Ok(())
+            },
+            |path| {
+                if kind == "mdm" {
+                    check_album(path, false, stop)
+                } else {
+                    let mut archive = zipio::open(path, false)?;
+                    let parsed: Project =
+                        serde_json::from_slice(&zipio::bytes(&mut archive, "project.json")?)?;
+                    parsed.check(self.duration)?;
+                    load_cover(&mut archive)?;
+                    ogg(
+                        &mut archive,
+                        "music.ogg",
+                        &workspace.path().join("verified.ogg"),
+                        stop,
+                    )?;
+                    Ok(json!({"ok":true,"project":cfg.title}))
+                }
+            },
+        )
+    }
+}
+pub fn extension(path: &Path) -> String {
+    path.extension()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase()
+}

@@ -99,6 +99,7 @@ pub fn encode(cfg: &Settings, level: u8, grid: &Grid, notes: &[Note]) -> Result<
 }
 
 pub fn decode(bytes: &[u8], cfg: &Settings, level: u8) -> Result<(Chart, Grid)> {
+    ensure!((1..=3).contains(&level), "难度无效");
     let mut grid = Grid::fixed(cfg.bpm);
     let mut headers = BTreeMap::new();
     let mut raw = vec![];
