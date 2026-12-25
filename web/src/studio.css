@@ -884,13 +884,26 @@ label.tick {
     padding: 0 15px;
   }
   .transport {
+    gap: 10px;
+    grid-template-columns: auto minmax(0, 1fr) auto 85px;
+  }
+  .sound select {
+    width: 85px;
+    font-size: 12px;
+    padding-left: 7px;
+  }
+  .sound input {
+    width: 65px;
+  }
+  .player .group {
+    gap: 7px;
+  }
+  .status {
     gap: 12px;
   }
-  .sound {
-    display: none;
-  }
-  .transport {
-    grid-template-columns: auto 1fr auto;
+  .recover {
+    font-size: 11px;
+    color: var(--air);
   }
   .count,
   .studio {
@@ -933,6 +946,9 @@ label.tick {
   .commandbar {
     gap: 6px;
   }
+  .status button {
+    display: none;
+  }
   .commandbar button {
     padding-inline: 10px;
   }
@@ -945,13 +961,15 @@ label.tick {
   [role="tabpanel"] {
     padding-inline: 14px;
   }
+  .inspector section:first-child > .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .tools button svg {
     width: 15px;
   }
   .seg button {
     font-size: 13px;
   }
-  .sound,
   .tools .seg svg {
     display: none;
   }

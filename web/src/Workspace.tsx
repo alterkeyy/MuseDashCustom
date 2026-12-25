@@ -66,6 +66,17 @@ export function Workspace({
       cancelAnimationFrame(frame);
       if (!player.paused) frame = requestAnimationFrame(update);
     };
+    const loopEnd = () => {
+      if (
+        a !== null &&
+        b !== null &&
+        Math.abs(song.duration - b / 1000) < 0.05
+      ) {
+        player.currentTime = a / 1000;
+        void player.play().catch(() => toast.error("无法开始区间循环"));
+      }
+    };
+    player.addEventListener("ended", loopEnd);
     const events = [
       "play",
       "pause",
@@ -78,9 +89,10 @@ export function Workspace({
     update();
     return () => {
       cancelAnimationFrame(frame);
+      player.removeEventListener("ended", loopEnd);
       events.forEach((e) => player.removeEventListener(e, update));
     };
-  }, [player, a, b]);
+  }, [player, a, b, song.duration]);
   const selectedAfterEdit = useRef<number | null>(null);
   useEffect(() => {
     const next = selectedAfterEdit.current;

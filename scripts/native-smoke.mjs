@@ -33,6 +33,7 @@ const driver = spawn(
       GTK_USE_PORTAL: "0",
       WEBKIT_DISABLE_DMABUF_RENDERER: "1",
       GST_AUDIO_SINK: "fakesink",
+      ALSOFT_DRIVERS: "null",
       XDG_DATA_HOME: folder,
       XDG_CACHE_HOME: folder,
       XDG_CONFIG_HOME: folder,
@@ -120,8 +121,34 @@ try {
   );
   assert.ok(first > 100, "layout height");
   console.log("Orbit", initial, "gestures at height", first);
+  await click(".play");
+  await until(
+    async () => (await text(".clock")).slice(0, 5) !== "00:00",
+    "playback clock",
+  );
+  const frames = await send("/execute/async", {
+    script: `
+    const done=arguments[0], dt=[];
+    let previous=performance.now();
+    function tick(){
+      const now=performance.now();dt.push(now-previous);previous=now;
+      if(dt.length<121)requestAnimationFrame(tick);
+      else{dt.shift();dt.sort((a,b)=>a-b);done([dt[59],dt[113]])}
+    }
+    requestAnimationFrame(tick);
+  `,
+    args: [],
+  });
+  console.log("120 animation intervals, median and P95 ms", frames);
+  await click(".play");
+  await click('[aria-label="回到开头"]');
   await press("ArrowRight");
   await until(() => present('[aria-label="删除"]'), "select");
+  await click('[aria-label="推后"]');
+  await until(
+    async () => (await text(".selection")).includes("00:00.510"),
+    "nudge selection",
+  );
   await click('[aria-label="删除"]');
   await until(async () => (await count()) === initial - 1, "delete");
   await click('[aria-label="撤销"]');
@@ -177,7 +204,12 @@ try {
     let id;
     await until(() => {
       try {
-        id = tool("search", "--onlyvisible", "--name", "保存 MD|选择音视频")
+        id = tool(
+          "search",
+          "--onlyvisible",
+          "--name",
+          "保存 MD|选择音视频|保存 OGG",
+        )
           .split("\n")
           .pop();
         return !!id;
@@ -202,6 +234,20 @@ try {
       } catch {}
     }
   };
+  const recovery = join(folder, "draft.mdc");
+  await click(".commandbar .text");
+  await chooseFile('[data-tool="recover"]', recovery);
+  await until(() => present(".recover"), "snapshot enabled");
+  assert.ok(existsSync(recovery));
+  assert.ok(
+    await present(".commandbar .dot"),
+    "snapshot must not clear dirty state",
+  );
+  await click(".commandbar .text");
+  const guide = join(folder, "proof.ogg");
+  await chooseFile('[data-tool="guide"]', guide);
+  await until(() => existsSync(guide), "export guide");
+  console.log("Guide and recovery OK");
   const target = join(folder, "orbit-test.mdm");
   await click(".commandbar .primary");
   await until(() => present(".report"), "inspect before export");
@@ -228,6 +274,10 @@ try {
   await until(
     async () => (await text(".filename")) === "orbit-test.mdm",
     "open MDM",
+  );
+  assert.ok(
+    !(await present(".recover")),
+    "recovery belongs to only one project",
   );
   console.log("Native open, recovery and save OK");
 } catch (e) {

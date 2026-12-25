@@ -118,7 +118,7 @@ function App() {
       });
     }, 300);
     return () => clearTimeout(timer);
-  }, [song, level, !!popup]);
+  }, [song, level, popup]);
   async function snapshot(path: string, overwrite: boolean) {
     if (!song) return;
     const done = await run("更新恢复副本", async () => {
@@ -369,6 +369,8 @@ function App() {
   current.current = { openFile, protect, locked };
   useEffect(() => {
     const win = getCurrentWindow();
+    player.onerror = () =>
+      toast.error("系统无法解码试听，请检查 Vorbis 支持。仍可编辑或导出谱面。");
     const closeEvent = win.onCloseRequested((e) => {
       e.preventDefault();
       if (active.current) {
