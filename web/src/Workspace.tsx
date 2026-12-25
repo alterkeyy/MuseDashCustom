@@ -1,0 +1,432 @@
+import { useEffect, useState } from "react";
+import {
+  ArrowDownUp,
+  ChevronsLeft,
+  ChevronsRight,
+  MousePointer2,
+  Pause,
+  Pencil,
+  Play,
+  Redo2,
+  SkipBack,
+  SkipForward,
+  Trash2,
+  Undo2,
+  Volume2,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Timeline } from "./Timeline";
+import { bound, clock, labels, levels, type Song, type Note } from "./model";
+
+type Props = {
+  song: Song;
+  player: HTMLAudioElement;
+  level: number;
+  setLevel: (n: number) => void;
+  edit: (data: object) => Promise<boolean>;
+  cover: () => void;
+  locked: boolean;
+};
+export function Workspace({
+  song,
+  player,
+  level,
+  setLevel,
+  edit,
+  cover,
+  locked,
+}: Props) {
+  const [time, setTime] = useState(player.currentTime),
+    [playing, setPlaying] = useState(false);
+  const [rate, setRate] = useState(player.defaultPlaybackRate),
+    [volume, setVolume] = useState(player.volume);
+  const [selected, select] = useState(-1),
+    [brush, setBrush] = useState(""),
+    [last, setLast] = useState("01");
+  const [snap, setSnap] = useState(4),
+    [zoom, setZoom] = useState(8);
+  const cfg = song.settings,
+    chart = song.charts[level],
+    picked = chart[selected];
+  const { a, b } = song.markers;
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      if (
+        !player.paused &&
+        a !== null &&
+        b !== null &&
+        player.currentTime * 1000 >= b
+      )
+        player.currentTime = a / 1000;
+      setTime(player.currentTime);
+      setPlaying(!player.paused);
+      cancelAnimationFrame(frame);
+      if (!player.paused) frame = requestAnimationFrame(update);
+    };
+    const events = [
+      "play",
+      "pause",
+      "seeked",
+      "loadedmetadata",
+      "ended",
+      "timeupdate",
+    ];
+    events.forEach((e) => player.addEventListener(e, update));
+    update();
+    return () => {
+      cancelAnimationFrame(frame);
+      events.forEach((e) => player.removeEventListener(e, update));
+    };
+  }, [player, a, b]);
+  useEffect(() => select(-1), [level, chart]);
+  const seek = (t: number) => {
+    player.currentTime = bound(t, 0, song.duration);
+    setTime(player.currentTime);
+  };
+  const play = () => {
+    if (!player.paused) {
+      player.pause();
+      return;
+    }
+
+    if (player.ended || player.currentTime >= song.duration - 0.001) seek(0);
+    if (
+      a !== null &&
+      b !== null &&
+      (player.currentTime * 1000 < a || player.currentTime * 1000 >= b)
+    )
+      seek(a / 1000);
+    player
+      .play()
+      .catch(() =>
+        toast.error("无法播放 Ogg，请检查系统音频设备和 Vorbis 解码器"),
+      );
+  };
+  const change = (index: number | null, value: Note | null) => {
+    player.pause();
+    edit({ op: "note", level, index, value });
+  };
+  const history = (op: string) => {
+    player.pause();
+    edit({ op });
+  };
+  const nudge = (delta: number) => {
+    if (picked) {
+      const [s, l, c, e] = picked;
+      change(selected, [s + delta, l, c, e + delta]);
+    }
+  };
+  const resize = (more: boolean) =>
+    setZoom((z) => bound(z * (more ? 0.5 : 2), 2, 32));
+  function next(direction: number) {
+    let i = chart.findIndex(
+      (n) => n[0] > player.currentTime + (direction > 0 ? 0.002 : -0.002),
+    );
+    if (i < 0) i = chart.length;
+    if (direction < 0) i--;
+    if (chart[i]) {
+      select(i);
+      seek(chart[i][0]);
+    }
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        locked ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLSelectElement ||
+        e.target instanceof HTMLTextAreaElement
+      )
+        return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (e.code === "Space") play();
+      else if (mod && e.code === "KeyZ") history(e.shiftKey ? "redo" : "undo");
+      else if (mod && e.code === "KeyY") history("redo");
+      else if (e.key === "Delete" && picked) change(selected, null);
+      else if (e.key === "Escape") {
+        setBrush("");
+        select(-1);
+      } else if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+        const dir = e.key === "ArrowLeft" ? -1 : 1;
+        if (e.shiftKey && picked) nudge(dir * 0.01);
+        else next(dir);
+      } else if (e.key === "Home") seek(0);
+      else if (e.key === "-" || e.key === "=") resize(e.key === "=");
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [locked, song, selected, level]);
+  return (
+    <main className="workspace">
+      <div className="transport">
+        <button className="sleeve" title="更换曲绘" onClick={cover}>
+          <img src={song.cover} alt="歌曲封面" />
+        </button>
+        <div className="identity">
+          <div className="eyebrow">
+            {song.source ? "当前曲目" : "内置示例"}
+            <span>·</span>
+            {cfg.bpm} BPM
+          </div>
+          <h1 title={cfg.title}>{cfg.title || "未命名歌曲"}</h1>
+          <div className="artist">{cfg.author || "未知艺术家"}</div>
+        </div>
+        <div className="player">
+          <div className="group">
+            <button
+              className="icon"
+              title="回到开头"
+              aria-label="回到开头"
+              onClick={() => seek(0)}
+            >
+              <SkipBack fill="currentColor" />
+            </button>
+            <button
+              className="play"
+              aria-label={playing ? "暂停" : "播放"}
+              onClick={play}
+            >
+              {playing ? (
+                <Pause fill="currentColor" />
+              ) : (
+                <Play fill="currentColor" />
+              )}
+            </button>
+            <button
+              className="icon"
+              title="下一个音符"
+              aria-label="下一个音符"
+              onClick={() => next(1)}
+            >
+              <SkipForward fill="currentColor" />
+            </button>
+          </div>
+          <div className="clock">
+            {clock(time)} <span>/ {clock(song.duration, false)}</span>
+          </div>
+        </div>
+        <div className="sound">
+          <select
+            aria-label="播放速度"
+            value={rate}
+            onChange={(e) => {
+              setRate(+e.target.value);
+              player.defaultPlaybackRate = player.playbackRate =
+                +e.target.value;
+            }}
+          >
+            {[0.5, 0.75, 0.9, 1, 1.25, 1.5].map((n) => (
+              <option key={n} value={n}>
+                {n.toFixed(2)} ×
+              </option>
+            ))}
+          </select>
+          <div className="group">
+            <Volume2 />
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={volume}
+              aria-label="音量"
+              onChange={(e) => {
+                setVolume(+e.target.value);
+                player.volume = +e.target.value;
+              }}
+            />
+          </div>
+        </div>
+      </div>
+      <div className="editor">
+        <div className="editor-head">
+          <div className="seg" aria-label="编辑难度">
+            {levels.map((name, i) => (
+              <button
+                key={name}
+                aria-pressed={level === i + 1}
+                onClick={() => setLevel(i + 1)}
+              >
+                {name}
+                <span>{cfg.stars[i]}</span>
+              </button>
+            ))}
+          </div>
+          <span className="count">{chart.length} 组音符</span>
+          <div className="group zoom">
+            <button
+              className="icon"
+              aria-label="缩小"
+              disabled={zoom >= 32}
+              onClick={() => resize(false)}
+            >
+              <ZoomOut />
+            </button>
+            <span>{zoom} 秒</span>
+            <button
+              className="icon"
+              disabled={zoom <= 2}
+              aria-label="放大"
+              onClick={() => resize(true)}
+            >
+              <ZoomIn />
+            </button>
+          </div>
+        </div>
+        <Timeline
+          {...{
+            song,
+            time,
+            level,
+            zoom,
+            selected,
+            brush,
+            snap,
+            seek,
+            select,
+            change,
+          }}
+          onZoom={resize}
+        />
+        <div className="tools">
+          <div className="seg">
+            <button aria-pressed={!brush} onClick={() => setBrush("")}>
+              <MousePointer2 />
+              选择
+            </button>
+            <button aria-pressed={!!brush} onClick={() => setBrush(last)}>
+              <Pencil />
+              绘制
+            </button>
+          </div>
+          <select
+            value={brush || ""}
+            aria-label="音符画笔"
+            onChange={(e) => {
+              setBrush(e.target.value);
+              setLast(e.target.value);
+            }}
+          >
+            <option value="" disabled>
+              选画笔
+            </option>
+            {[
+              "01",
+              "04",
+              "0F",
+              "0E",
+              "0G",
+              "0H",
+              "0A",
+              "21",
+              "22",
+              "23",
+              "02",
+              "03",
+            ].map((code) => (
+              <option key={code} value={code}>
+                {labels[code]}
+              </option>
+            ))}
+          </select>
+          <select
+            value={snap}
+            onChange={(e) => setSnap(+e.target.value)}
+            aria-label="网格吸附"
+          >
+            {[0, 1, 2, 3, 4, 8].map((n) => (
+              <option key={n} value={n}>
+                {n === 0 ? "不吸附" : n === 1 ? "吸附整拍" : "1/" + n + " 拍"}
+              </option>
+            ))}
+          </select>
+          <div className="group undo">
+            <button
+              className="icon"
+              title="撤销 · Ctrl Z"
+              aria-label="撤销"
+              disabled={!song.history[0]}
+              onClick={() => history("undo")}
+            >
+              <Undo2 />
+            </button>
+            <button
+              className="icon"
+              title="重做 · Ctrl Y"
+              aria-label="重做"
+              disabled={!song.history[1]}
+              onClick={() => history("redo")}
+            >
+              <Redo2 />
+            </button>
+          </div>
+        </div>
+        <div className="selection">
+          {picked ? (
+            <>
+              <span>
+                {labels[picked[2]]} · {clock(picked[0])}
+                {picked[3] > picked[0] ? " — " + clock(picked[3]) : ""}
+              </span>
+              <div className="group">
+                <button
+                  className="icon"
+                  title="提前 10 毫秒"
+                  aria-label="提前"
+                  onClick={() => nudge(-0.01)}
+                >
+                  <ChevronsLeft />
+                </button>
+                <button
+                  className="icon"
+                  title="推后 10 毫秒"
+                  aria-label="推后"
+                  onClick={() => nudge(0.01)}
+                >
+                  <ChevronsRight />
+                </button>
+                <button
+                  className="icon"
+                  title="换轨"
+                  aria-label="换轨"
+                  disabled={picked[2] === "0E"}
+                  onClick={() =>
+                    change(selected, [
+                      picked[0],
+                      23 - picked[1],
+                      picked[2],
+                      picked[3],
+                    ])
+                  }
+                >
+                  <ArrowDownUp />
+                </button>
+                <button
+                  className="icon"
+                  title="删除 · Delete"
+                  aria-label="删除"
+                  onClick={() => change(selected, null)}
+                >
+                  <Trash2 />
+                </button>
+              </div>
+            </>
+          ) : (
+            <span>
+              {brush
+                ? "在轨道空白处绘制" +
+                  labels[brush] +
+                  "，长按和连打可拖出持续时间"
+                : "点击波形定位，拖动音符调整时间或换轨，右键删除"}
+            </span>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}

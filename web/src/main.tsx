@@ -1,0 +1,442 @@
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import {
+  AudioLines,
+  ChevronDown,
+  Download,
+  FolderOpen,
+  HardDrive,
+  LoaderCircle,
+  Save,
+  Wrench,
+} from "lucide-react";
+import { toast, Toaster } from "sonner";
+import {
+  basename,
+  cancel,
+  choose,
+  destination,
+  rpc,
+  sound,
+  type Grid,
+  type Options,
+  type Probe,
+  type Report,
+  type Settings,
+  type Snapshot,
+  type Song,
+} from "./model";
+import { Dialogs, type Popup } from "./Dialogs";
+import { Workspace } from "./Workspace";
+import { Inspector } from "./Inspector";
+import "./studio.css";
+
+function generation(s: Settings) {
+  const {
+    bpm,
+    offset,
+    density,
+    pulse,
+    first,
+    style,
+    features,
+    special,
+    unapplied,
+  } = s;
+  return {
+    bpm,
+    offset,
+    density,
+    pulse,
+    first,
+    style,
+    features,
+    special,
+    unapplied,
+  };
+}
+function App() {
+  const [song, setSong] = useState<Song | null>(null),
+    [level, setLevel] = useState(3);
+  const [dirty, setDirty] = useState(false),
+    [busy, label] = useState("");
+  const [popup, show] = useState<Popup | null>(null),
+    [dragging, drag] = useState(false);
+  const [player] = useState(() => new Audio());
+  const [failure, setFailure] = useState("");
+  const active = useRef(false),
+    baseline = useRef<Settings | null>(null),
+    url = useRef("");
+  const locked = !!busy || !!popup;
+  const close = () => {
+    if (popup?.kind === "preview") URL.revokeObjectURL(popup.url);
+    show(null);
+  };
+  async function run(name: string, work: () => Promise<void>) {
+    if (active.current) return false;
+    active.current = true;
+    label(name);
+    try {
+      await work();
+      return true;
+    } catch (e) {
+      const message = String(e);
+      if (!song) setFailure(message);
+      toast.error(message, { duration: 6500 });
+      return false;
+    } finally {
+      active.current = false;
+      label("");
+    }
+  }
+  function update(fields: Partial<Song>) {
+    setSong((prev) => (prev ? { ...prev, ...fields } : prev));
+    setDirty(true);
+  }
+  function patch(fields: Partial<Settings>, pending = false) {
+    setSong((prev) =>
+      prev
+        ? {
+            ...prev,
+            settings: {
+              ...prev.settings,
+              ...fields,
+              ...(pending ? { unapplied: true } : {}),
+            },
+          }
+        : prev,
+    );
+    setDirty(true);
+  }
+  function seek(time: number) {
+    player.currentTime = time;
+  }
+  function protect(next: () => void) {
+    if (dirty) show({ kind: "discard", next });
+    else next();
+  }
+  async function load(path: string | null, member?: string, options?: Options) {
+    const wasPlaying = !player.paused;
+    player.pause();
+    const success = await run(
+      path ? "读取音频与谱面" : "准备 Orbit 示例",
+      async () => {
+        const next = await rpc<Song>({ type: "open", path, member, options });
+        baseline.current = next.settings;
+        setSong(next);
+        setDirty(false);
+        setFailure("");
+        setLevel(next.settings.levels.at(-1) ?? 3);
+        show(null);
+        player.removeAttribute("src");
+        player.load();
+        if (url.current) URL.revokeObjectURL(url.current);
+        try {
+          const bytes = await sound();
+          url.current = URL.createObjectURL(
+            new Blob([bytes], { type: "audio/ogg" }),
+          );
+          player.src = url.current;
+          player.load();
+        } catch (e) {
+          toast.error("无法装载试听音频 · " + e);
+        }
+      },
+    );
+    if (!success && wasPlaying) player.play().catch(() => {});
+  }
+  function openFile(path: string, advanced = false) {
+    protect(() => {
+      if (/\.mdp$/i.test(path) || (advanced && !/\.md[cm]$/i.test(path))) {
+        run("读取文件信息", async () => {
+          let info: Probe;
+          try {
+            info = await rpc<Probe>({ type: "probe", path });
+          } catch (e) {
+            if (/\.mdp$/i.test(path)) throw e;
+            info = {};
+          }
+          show({ kind: "import", path, info });
+        });
+      } else load(path);
+    });
+  }
+  async function open(advanced = false) {
+    const path = await choose("选择音视频、工程或谱包");
+    if (path) openFile(path, advanced);
+  }
+  async function edit(edit: object) {
+    return run("更新谱面", async () => {
+      const data = await rpc<Snapshot>({ type: "edit", edit });
+      if (data.settings) {
+        baseline.current = data.settings;
+        data.settings = { ...song!.settings, ...generation(data.settings) };
+      }
+      update(data);
+    });
+  }
+  function cover(mode: string) {
+    run("处理封面", async () => {
+      const path =
+        mode === "file"
+          ? await choose("选择封面", ["jpg", "jpeg", "png", "bmp", "webp"])
+          : null;
+      if (mode === "file" && !path) return;
+      update({
+        cover: await rpc<string>({
+          type: "cover",
+          path,
+          embedded: mode === "tag",
+        }),
+      });
+    });
+  }
+  async function audition() {
+    player.pause();
+    await run("渲染试听片段", async () => {
+      const bytes = await sound(song!.settings);
+
+      show({
+        kind: "preview",
+        url: URL.createObjectURL(new Blob([bytes], { type: "audio/ogg" })),
+      });
+    });
+  }
+  function inspect() {
+    if (!song) return;
+    if (song.settings.unapplied) {
+      toast.warning("制谱设置尚未应用，请在「制谱」页重新生成或还原");
+      return;
+    }
+    run("检查谱面", async () => {
+      const report = await rpc<Report>({
+        type: "inspect",
+        settings: song.settings,
+      });
+      show({ kind: "check", report });
+    });
+  }
+  async function output(
+    extension: string,
+    title: string,
+    request: object,
+    after?: () => void,
+  ) {
+    const path = await destination(title, extension);
+    if (!path) return;
+    const save = async (overwrite: boolean) => {
+      let saved = false;
+      await run("写入并回读 " + extension.toUpperCase(), async () => {
+        try {
+          await rpc({ ...request, path, overwrite });
+        } catch (err) {
+          if (!overwrite && String(err).includes("目标已存在")) {
+            show({ kind: "overwrite", path, next: () => save(true) });
+            return;
+          }
+          throw err;
+        }
+        saved = true;
+        show(null);
+        if (extension === "mdc") setDirty(false);
+        toast.success(
+          (extension === "mdc" ? "工程已保存" : "已导出") +
+            " · " +
+            basename(path),
+        );
+      });
+      if (saved) after?.();
+    };
+    await save(false);
+  }
+  function write(ext: string, after?: () => void) {
+    if (song)
+      output(
+        ext,
+        song.settings.title,
+        { type: "write", settings: song.settings, markers: song.markers },
+        after,
+      );
+  }
+  async function tool(id: string) {
+    close();
+    if (id === "import") open(true);
+    if (id === "demo") protect(() => load(null));
+    if (id === "pack") show({ kind: "pack", files: [] });
+    if (id === "verify") {
+      const path = await choose("选择要校验的谱包", ["mdm", "mdp"]);
+      if (!path) return;
+      run("完整解码并检查文件", async () => {
+        const result = await rpc<{ title: string; albums?: unknown[] }>({
+          type: "check",
+          path,
+        });
+        toast.success(
+          "通过谱面与音频校验 · " +
+            result.title +
+            " · " +
+            (result.albums?.length ?? 1) +
+            " 首",
+        );
+      });
+    }
+  }
+  async function grid(value: Grid | null) {
+    if (await edit({ op: "grid", level, grid: value })) close();
+  }
+  const current = useRef({ openFile, protect, locked });
+  current.current = { openFile, protect, locked };
+  useEffect(() => {
+    const win = getCurrentWindow();
+    const closeEvent = win.onCloseRequested((e) => {
+      e.preventDefault();
+      if (active.current) {
+        toast.info("请先取消任务或等待任务完成");
+        return;
+      }
+      current.current.protect(() => {
+        void win.destroy();
+      });
+    });
+    const drop = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (current.current.locked) return;
+      if (payload.type === "enter") drag(true);
+      if (payload.type === "leave") drag(false);
+      if (payload.type === "drop") {
+        drag(false);
+        const paths = payload.paths;
+        if (paths.length > 1 && paths.every((p) => /\.mdm$/i.test(p)))
+          show({ kind: "pack", files: paths });
+        else if (paths.length === 1) current.current.openFile(paths[0]);
+        else toast.info("每次请拖入一个文件，或拖入多首 MDM 打包");
+      }
+    });
+    void load(null);
+    return () => {
+      closeEvent.then((fn) => fn());
+      drop.then((fn) => fn());
+      if (url.current) URL.revokeObjectURL(url.current);
+    };
+  }, []);
+  useEffect(() => {
+    const shortcut = (e: KeyboardEvent) => {
+      if (locked || !(e.ctrlKey || e.metaKey)) return;
+      if (e.code === "KeyO") open();
+      else if (e.code === "KeyS") write("mdc");
+      else if (e.code === "KeyE") inspect();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [locked, song, dirty]);
+  return (
+    <>
+      <div className="shell" inert={!!busy}>
+        <header className="appbar">
+          <div className="brand">
+            <span className="logo">
+              <AudioLines />
+            </span>
+            MuseDashCustom<span className="studio">Studio</span>
+          </div>
+          <div className="commandbar">
+            <button className="text" onClick={() => show({ kind: "tools" })}>
+              <Wrench />
+              工具 <ChevronDown />
+            </button>
+            <button className="open" onClick={() => open()}>
+              <FolderOpen />
+              打开
+            </button>
+            <button disabled={!song} onClick={() => write("mdc")}>
+              <Save />
+              保存工程{dirty && <i className="dot" />}
+            </button>
+            <button className="primary" disabled={!song} onClick={inspect}>
+              <Download />
+              导出 MDM
+            </button>
+          </div>
+        </header>
+        {song ? (
+          <div className="workbench">
+            <Workspace
+              {...{ song, player, level, setLevel, edit, locked }}
+              cover={() => cover("file")}
+            />
+            <Inspector
+              {...{ song, patch, cover, seek }}
+              time={() => player.currentTime}
+              preview={audition}
+              markers={(markers) => update({ markers })}
+              regen={() => {
+                player.pause();
+                edit({ op: "regenerate", settings: song.settings });
+              }}
+              reset={() => {
+                if (baseline.current)
+                  patch(generation({ ...baseline.current, unapplied: false }));
+              }}
+              grid={() => show({ kind: "grid" })}
+            />
+          </div>
+        ) : (
+          <div className="empty">
+            <AudioLines />
+            <h1>从本地歌曲开始</h1>
+            <p>{failure || "拖入音视频、MDC 工程或 CustomAlbums 谱包"}</p>
+            <button onClick={() => open()} className="primary">
+              打开文件
+            </button>
+          </div>
+        )}
+        <footer className="status">
+          <span>
+            <HardDrive />
+            本地工作室
+          </span>
+          <span className="filename">{song?.source ?? "Orbit · 示例工程"}</span>
+          <span className="state">
+            {song?.settings.unapplied
+              ? "制谱参数待应用"
+              : dirty
+                ? "工程有未保存的修改"
+                : ""}
+          </span>
+          <button className="text" onClick={() => show({ kind: "tools" })}>
+            <kbd>空格</kbd>播放　<kbd>← →</kbd>定位
+          </button>
+        </footer>
+      </div>
+      {popup && (
+        <Dialogs
+          {...{ popup, close, song, level, load, write, grid, tool }}
+          pack={(files, title, color) =>
+            output("mdp", title, { type: "pack", files, title, color })
+          }
+          volume={player.volume}
+          go={(time, level) => {
+            close();
+            setLevel(level);
+            seek(time);
+          }}
+        />
+      )}
+      {busy && (
+        <div className="busy" role="status">
+          <div>
+            <LoaderCircle />
+            {busy}
+            <button onClick={() => cancel()}>取消</button>
+          </div>
+        </div>
+      )}
+      {dragging && <div className="drop">松开以打开音频、视频或谱包</div>}
+      <Toaster theme="dark" position="bottom-center" closeButton richColors />
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

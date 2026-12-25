@@ -1,0 +1,246 @@
+// Linux WebKitGTK integration test against the packaged app. Use a private Xvfb display.
+import assert from "node:assert/strict";
+import { spawn, execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, existsSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+assert.ok(
+  process.env.XAUTHORITY?.includes("xvfb-run."),
+  "Only run inside xvfb-run",
+);
+const folder = mkdtempSync(join(tmpdir(), "studio-ui-"));
+const binary = resolve(
+  process.argv[2] || "src-tauri/target/release/musedash-studio",
+);
+const cli = join(resolve(binary, ".."), "mdc");
+const socket = createServer();
+await new Promise((done) => socket.listen(0, "127.0.0.1", done));
+const port = socket.address().port;
+await new Promise((done) => socket.close(done));
+console.log("Test workspace", folder);
+const driver = spawn(
+  "WebKitWebDriver",
+  ["--host=127.0.0.1", "--port=" + port],
+  {
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      TAURI_WEBVIEW_AUTOMATION: "true",
+      GDK_BACKEND: "x11",
+      GSETTINGS_BACKEND: "memory",
+      GTK_USE_PORTAL: "0",
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1",
+      GST_AUDIO_SINK: "fakesink",
+      XDG_DATA_HOME: folder,
+      XDG_CACHE_HOME: folder,
+      XDG_CONFIG_HOME: folder,
+    },
+  },
+);
+let session = "";
+async function send(path, data, method = data === undefined ? "GET" : "POST") {
+  const response = await fetch("http://127.0.0.1:" + port + session + path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(35000),
+  });
+  const { value } = await response.json();
+  if (!response.ok) throw new Error(JSON.stringify(value));
+  return value;
+}
+const js = (script, ...args) => send("/execute/sync", { script, args });
+async function until(test, label) {
+  const deadline = Date.now() + 25000;
+  while (Date.now() < deadline) {
+    if (await test()) return;
+    await wait(100);
+  }
+  throw new Error("Timeout: " + label);
+}
+async function screenshot(file) {
+  const data = await send("/screenshot");
+  writeFileSync(join(folder, file + ".png"), Buffer.from(data, "base64"));
+}
+try {
+  await until(
+    () =>
+      send("/status").then(
+        (v) => v.ready,
+        () => false,
+      ),
+    "driver",
+  );
+  const response = await send("/session", {
+    capabilities: {
+      alwaysMatch: { "webkitgtk:browserOptions": { binary, args: [] } },
+    },
+  });
+  session = "/session/" + response.sessionId;
+  console.log("WebKit session", response.capabilities.browserVersion);
+  await until(
+    () =>
+      js(
+        "return !!document.querySelector('.editor')&&!document.querySelector('.busy')",
+      ),
+    "open Orbit",
+  );
+  await screenshot("editor");
+
+  assert.equal(
+    await js('return document.querySelector("h1").innerText'),
+    "Orbit",
+  );
+  const click = async (selector) => {
+    const elem = await send("/element", {
+      using: "css selector",
+      value: selector,
+    });
+    return send("/element/" + Object.values(elem)[0] + "/click", {});
+  };
+  const text = (selector) =>
+    js(
+      "return document.querySelector(arguments[0])?.innerText || ''",
+      selector,
+    );
+  const present = (selector) =>
+    js("return !!document.querySelector(arguments[0])", selector);
+  const press = (key, ctrlKey = false) =>
+    js(
+      "window.dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],code:arguments[0],ctrlKey:arguments[1]}))",
+      key,
+      ctrlKey,
+    );
+  const count = async () => parseInt(await text(".count"), 10);
+  const initial = await count();
+  const first = await js(
+    'return document.querySelector(".timeline canvas").getBoundingClientRect().height',
+  );
+  assert.ok(first > 100, "layout height");
+  console.log("Orbit", initial, "gestures at height", first);
+  await press("ArrowRight");
+  await until(() => present('[aria-label="删除"]'), "select");
+  await click('[aria-label="删除"]');
+  await until(async () => (await count()) === initial - 1, "delete");
+  await click('[aria-label="撤销"]');
+  await until(async () => (await count()) === initial, "undo");
+  await click('[aria-label="重做"]');
+  await until(async () => (await count()) === initial - 1, "redo");
+  await click('[aria-label="撤销"]');
+  await until(async () => (await count()) === initial, "restore");
+  await click(".tabbar button:nth-child(3)");
+  await until(() => present(".checks"), "arrangement tab");
+  await screenshot("arrange");
+  await click(".checks input");
+  await click("[role=tabpanel] .primary");
+  await until(
+    async () => !(await present(".busy")) && !(await present(".tabbar .dot")),
+    "regenerate",
+  );
+  await click(".commandbar .primary");
+  await until(() => present(".report"), "inspect");
+  await screenshot("inspect");
+  await click('button[aria-label="关闭"]');
+  await click(".tabbar button:nth-child(2)");
+  await click("[role=tabpanel] button.wide");
+  await until(() => present("audio"), "render preview");
+  await until(
+    () => js("return document.querySelector('audio').readyState>=2"),
+    "decode preview",
+  );
+  console.log(
+    "Preview duration",
+    await js("return document.querySelector('audio').duration"),
+  );
+  await click('button[aria-label="关闭"]');
+  await click(".tabbar button:nth-child(1)");
+  await send("/window/rect", { width: 800, height: 580, x: 0, y: 0 });
+  await until(() => js("return window.innerWidth<=820"), "compact window");
+  await screenshot("compact");
+  assert.ok(
+    await js(
+      "return [...document.querySelectorAll('.tools,.editor-head,.appbar')].every(n=>n.clientWidth>=n.scrollWidth)",
+    ),
+    "toolbar clipped",
+  );
+  await send("/window/rect", { width: 1280, height: 820, x: 0, y: 0 });
+  console.log("UI interaction OK");
+  const chooseFile = async (selector, path) => {
+    await click(selector);
+    const tool = (...args) =>
+      execFileSync("xdotool", args, {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+    let id;
+    await until(() => {
+      try {
+        id = tool("search", "--onlyvisible", "--name", "保存 MD|选择音视频")
+          .split("\n")
+          .pop();
+        return !!id;
+      } catch {
+        return false;
+      }
+    }, "native file dialog");
+    tool("windowfocus", "--sync", id);
+    tool("key", "--clearmodifiers", "ctrl+l");
+    tool("key", "--clearmodifiers", "ctrl+a");
+    tool("type", "--delay", "4", path);
+    await wait(350); // allow GtkFileChooser to finish path completion
+    tool("key", "Return");
+    await wait(420);
+    if (selector === "button.open") {
+      try {
+        if (
+          tool("search", "--onlyvisible", "--name", "选择音视频").includes(id)
+        ) {
+          tool("key", "Return");
+        }
+      } catch {}
+    }
+  };
+  const target = join(folder, "orbit-test.mdm");
+  await click(".commandbar .primary");
+  await until(() => present(".report"), "inspect before export");
+  await chooseFile(".modal footer .primary", target);
+  await until(() => existsSync(target), "save album");
+  console.log(
+    "Exported",
+    JSON.parse(execFileSync(cli, ["check", target, "--deep", "--json"])).title,
+  );
+  const project = join(folder, "sample.mdc");
+  await chooseFile(".commandbar button:nth-child(3)", project);
+  await until(() => existsSync(project), "save project");
+  await until(async () => !(await present(".commandbar .dot")), "clean state");
+  const bad = join(folder, "invalid.mdc");
+  writeFileSync(bad, "bad");
+  await chooseFile("button.open", bad);
+  await until(
+    () => js('return document.querySelector("[data-type=error]")!==null'),
+    "recover from failed open",
+  );
+  console.log("Bad file", await text("[data-type=error]"));
+  assert.equal(await text("h1"), "Orbit");
+  await chooseFile("button.open", target);
+  await until(
+    async () => (await text(".filename")) === "orbit-test.mdm",
+    "open MDM",
+  );
+  console.log("Native open, recovery and save OK");
+} catch (e) {
+  if (session) {
+    console.log(
+      await js(
+        "return [location.href,document.body.innerText.slice(0,1000)]",
+      ).catch(() => null),
+    );
+    await screenshot("failed").catch(() => {});
+  }
+  throw e;
+} finally {
+  if (session) await send("", undefined, "DELETE").catch(() => {});
+  driver.kill();
+}

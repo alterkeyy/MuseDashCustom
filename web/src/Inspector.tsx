@@ -1,0 +1,497 @@
+import * as Tabs from "@radix-ui/react-tabs";
+import {
+  Bookmark,
+  Check,
+  ImagePlus,
+  Music2,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  Wind,
+} from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import {
+  bound,
+  clock,
+  levels,
+  type Markers,
+  type Settings,
+  type Song,
+} from "./model";
+
+type Props = {
+  song: Song;
+  patch: (change: Partial<Settings>, generation?: boolean) => void;
+  cover: (mode: string) => void;
+  regen: () => void;
+  reset: () => void;
+  time: () => number;
+  seek: (t: number) => void;
+  markers: (m: Markers) => void;
+  preview: () => void;
+  grid: () => void;
+};
+export function Numeric({
+  name,
+  value,
+  min,
+  max,
+  onChange,
+  step = 1,
+}: {
+  name: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (n: number) => void;
+  step?: number;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const normalize = (v: number) =>
+    bound(step === 1 ? Math.round(v) : Math.round(v * 1000) / 1000, min, max);
+  return (
+    <label>
+      {name}
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={draft ?? value}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          if (Number.isFinite(e.target.valueAsNumber))
+            onChange(normalize(e.target.valueAsNumber));
+        }}
+        onBlur={(e) => {
+          if (Number.isFinite(e.target.valueAsNumber))
+            onChange(normalize(e.target.valueAsNumber));
+          setDraft(null);
+        }}
+      />
+    </label>
+  );
+}
+const styles: Record<string, string> = {
+  phrases: "乐句编排",
+  balanced: "均衡",
+  mirror: "镜像",
+  alternate: "上下交替",
+  treble: "高频优先",
+  bass: "低频优先",
+};
+const features: Record<string, string> = {
+  holds: "延音长按",
+  cross: "跨轨点按",
+  doubles: "双押",
+  mash: "密集连打",
+  gears: "地面齿轮",
+  items: "爱心与音符",
+  variants: "幽灵与变体",
+};
+const modes = ["歌曲", "音频", "制谱", "定位"];
+export function Inspector({
+  song,
+  patch,
+  cover,
+  regen,
+  reset,
+  time,
+  seek,
+  markers,
+  preview,
+  grid,
+}: Props) {
+  const cfg = song.settings,
+    m = song.markers;
+  const [label, setLabel] = useState("");
+  const [target, setTarget] = useState(0);
+  const input = (
+    name: string,
+    key: "title" | "author" | "designer" | "romanized" | "keywords",
+    hint = "",
+  ) => (
+    <label>
+      {name}
+      <input
+        value={cfg[key]}
+        maxLength={150}
+        placeholder={hint}
+        onChange={(e) => patch({ [key]: e.target.value })}
+      />
+    </label>
+  );
+  const num = (
+    name: string,
+    key: keyof Settings,
+    min: number,
+    max: number,
+    step = 1,
+    generate = false,
+  ) => (
+    <Numeric
+      name={name}
+      value={Number(cfg[key])}
+      min={min}
+      max={max}
+      step={step}
+      onChange={(v) => {
+        if (v !== cfg[key]) patch({ [key]: v }, generate);
+      }}
+    />
+  );
+  function mark(which: "a" | "b") {
+    const next = { ...m, [which]: Math.floor(time() * 1000) };
+    if (next.a !== null && next.b !== null && next.b - next.a < 250) {
+      toast.error("B 点需晚于 A 点至少 0.25 秒");
+      return;
+    }
+    markers(next);
+  }
+  function bookmark() {
+    const stamps = new Map(m.bookmarks);
+    stamps.set(
+      Math.floor(time() * 1000),
+      label.trim() || "标记 " + (stamps.size + 1),
+    );
+    if (stamps.size > 256) {
+      toast.error("最多添加 256 个书签");
+      return;
+    }
+    markers({
+      ...m,
+      bookmarks: [...stamps.entries()].sort(([a], [b]) => a - b),
+    });
+    setLabel("");
+  }
+  return (
+    <Tabs.Root defaultValue="歌曲" className="inspector">
+      <Tabs.List className="tabbar" aria-label="设置页">
+        {modes.map((mode) => (
+          <Tabs.Trigger key={mode} value={mode}>
+            {mode}
+            {mode === "制谱" && cfg.unapplied && <span className="dot" />}
+          </Tabs.Trigger>
+        ))}
+      </Tabs.List>
+      <Tabs.Content value="歌曲">
+        <section>
+          <h2>
+            <Music2 /> 曲目信息
+          </h2>
+          {input("曲名", "title", "输入歌曲名称")}
+          <div className="pair">
+            {input("艺术家", "author", "Unknown")}
+            {input("谱师", "designer")}
+          </div>
+          <label>
+            游戏场景
+            <select
+              value={cfg.scene}
+              onChange={(e) => patch({ scene: e.target.value })}
+            >
+              {[1, 2, 3, 4, 5].map((i) => (
+                <option key={i} value={"scene_0" + i}>
+                  场景 0{i}　·　scene_0{i}
+                </option>
+              ))}
+            </select>
+          </label>
+          <details>
+            <summary>搜索与别名</summary>
+            {input("罗马音", "romanized")}
+            {input("搜索标签", "keywords", "多个标签用逗号分隔")}
+          </details>
+        </section>
+        <section>
+          <h2>
+            导出难度<span className="muted">星级 1–12</span>
+          </h2>
+          {levels.map((name, i) => (
+            <div className="difficulty" key={name}>
+              <label className="tick">
+                <input
+                  type="checkbox"
+                  checked={cfg.levels.includes(i + 1)}
+                  onChange={(e) =>
+                    patch({
+                      levels: e.target.checked
+                        ? [...cfg.levels, i + 1].sort()
+                        : cfg.levels.filter((n) => n !== i + 1),
+                    })
+                  }
+                />
+                {name}
+              </label>
+              <div className="stars" aria-hidden>
+                {Array.from({ length: 12 }, (_, k) => (
+                  <i key={k} className={k < cfg.stars[i] ? "lit" : ""} />
+                ))}
+              </div>
+              <select
+                aria-label={name + "星级"}
+                value={cfg.stars[i]}
+                onChange={(e) =>
+                  patch({
+                    stars: cfg.stars.map((s, j) =>
+                      j === i ? +e.target.value : s,
+                    ),
+                  })
+                }
+              >
+                {Array.from({ length: 12 }, (_, j) => (
+                  <option key={j}>{j + 1}</option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </section>
+        <section>
+          <h2>
+            曲绘<span className="muted">512 × 512</span>
+          </h2>
+          <div className="actions">
+            <button onClick={() => cover("file")}>
+              <ImagePlus />
+              更换图片
+            </button>
+            <button onClick={() => cover("wave")}>
+              <Wind />
+              波形封面
+            </button>
+          </div>
+          {song.attached && (
+            <button onClick={() => cover("tag")}>读取媒体内嵌封面</button>
+          )}
+        </section>
+      </Tabs.Content>
+      <Tabs.Content value="音频">
+        <section>
+          <h2>导出区间</h2>
+          <div className="pair">
+            {num("开始秒数", "start", 0, song.duration, 0.01)}
+            {num("结束秒数", "end", 0, song.duration, 0.01)}
+          </div>
+          <div className="actions">
+            <button onClick={() => patch({ start: +time().toFixed(3) })}>
+              光标设为开始
+            </button>
+            <button onClick={() => patch({ end: +time().toFixed(3) })}>
+              光标设为结束
+            </button>
+          </div>
+          <p>结束填 0 表示曲末。至少保留 3 秒，跨边界的长按会整组移除。</p>
+          <div className="pair">
+            {num("增益 · dB", "gain", -24, 12, 0.5)}
+            {num("淡入淡出 · 秒", "fade", 0, 10, 0.1)}
+          </div>
+        </section>
+        <section>
+          <h2>选曲试听</h2>
+          <div className="pair">
+            {num("起点 · 秒", "preview", -1, 1200, 0.1)}
+            {num("时长 · 秒", "length", 1, 60, 0.5)}
+          </div>
+          <p>
+            起点相对裁剪后的开头，填 -1 自动选段。主播放条始终播放完整原曲。
+          </p>
+          <button className="wide" onClick={preview}>
+            <Play />
+            试听导出效果
+          </button>
+          <button
+            className="text"
+            onClick={() =>
+              patch({
+                start: 0,
+                end: 0,
+                gain: 0,
+                fade: 0,
+                preview: -1,
+                length: 20,
+              })
+            }
+          >
+            <RotateCcw />
+            还原音频设置
+          </button>
+        </section>
+      </Tabs.Content>
+      <Tabs.Content value="制谱">
+        <section>
+          <h2>节拍与落点</h2>
+          <div className="pair">
+            {num("速度 · BPM", "bpm", 40, 300, 0.1, true)}
+            {num("偏移 · 毫秒", "offset", -5000, 5000, 1, true)}
+          </div>
+          <label>
+            铺拍依据
+            <select
+              value={cfg.pulse}
+              onChange={(e) => patch({ pulse: +e.target.value }, true)}
+            >
+              <option value="0">自动分析 · {song.events} 个候选</option>
+              {[1, 2, 4].map((n) => (
+                <option key={n} value={n}>
+                  手动 · 每拍 {n} 个候选
+                </option>
+              ))}
+            </select>
+          </label>
+          {cfg.pulse !== 0 ? (
+            num("首拍 · 秒", "first", 0, song.duration, 0.01, true)
+          ) : (
+            <>
+              <label className="tick">
+                <input
+                  type="checkbox"
+                  checked={cfg.variable}
+                  onChange={(e) => patch({ variable: e.target.checked })}
+                />
+                按段变速
+              </label>
+              {cfg.variable && <button onClick={grid}>编辑本难度变速表</button>}
+            </>
+          )}
+        </section>
+        <section>
+          <h2>编排风格</h2>
+          <select
+            aria-label="编排风格"
+            value={cfg.style}
+            onChange={(e) => patch({ style: e.target.value }, true)}
+          >
+            {Object.entries(styles).map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <label>
+            密度 · {cfg.density}%
+            <input
+              type="range"
+              min={40}
+              max={180}
+              value={cfg.density}
+              onChange={(e) => patch({ density: +e.target.value }, true)}
+            />
+          </label>
+          <div className="pair checks">
+            {Object.entries(features).map(([key, title]) => (
+              <label className="tick" key={key}>
+                <input
+                  type="checkbox"
+                  checked={cfg.features.includes(key)}
+                  onChange={(e) =>
+                    patch(
+                      {
+                        special: false,
+                        features: e.target.checked
+                          ? [...cfg.features, key]
+                          : cfg.features.filter((f) => f !== key),
+                      },
+                      true,
+                    )
+                  }
+                />
+                {title}
+              </label>
+            ))}
+          </div>
+          <p>
+            长按由持续音触发，组合玩法还取决于难度和节奏间距。重新生成会替换三档谱面，可撤销。
+          </p>
+          <button className="primary wide" onClick={regen}>
+            <Sparkles />
+            重新生成三档
+          </button>
+          {cfg.unapplied && (
+            <button className="text" onClick={reset}>
+              <RotateCcw />
+              还原制谱参数
+            </button>
+          )}
+        </section>
+      </Tabs.Content>
+      <Tabs.Content value="定位">
+        <section>
+          <h2>跳转</h2>
+          <div className="actions">
+            <Numeric
+              name="秒数"
+              min={0}
+              max={song.duration}
+              step={0.01}
+              value={target}
+              onChange={setTarget}
+            />
+            <button onClick={() => seek(target)}>定位</button>
+          </div>
+        </section>
+        <section>
+          <h2>区间循环</h2>
+          <div className="actions">
+            {(["a", "b"] as const).map((k) => (
+              <button key={k} onClick={() => mark(k)}>
+                {k.toUpperCase()} ·{" "}
+                {m[k] === null ? "设为当前" : clock(m[k] / 1000, false)}
+              </button>
+            ))}
+          </div>
+          <button
+            className="text"
+            onClick={() => markers({ ...m, a: null, b: null })}
+          >
+            <RotateCcw />
+            清除循环点
+          </button>
+          <p>定位到 A 点后播放，到达 B 点会自动循环。两点至少间隔 0.25 秒。</p>
+        </section>
+        <section>
+          <h2>
+            <Bookmark />
+            时间书签
+          </h2>
+          <div className="actions">
+            <input
+              aria-label="书签名"
+              placeholder="如副歌、间奏"
+              value={label}
+              maxLength={48}
+              onChange={(e) => setLabel(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") bookmark();
+              }}
+            />
+            <button onClick={bookmark}>
+              <Check />
+              添加
+            </button>
+          </div>
+          {m.bookmarks.map(([ms, name]) => (
+            <div className="mark" key={ms}>
+              <button className="text" onClick={() => seek(ms / 1000)}>
+                {clock(ms / 1000, false)} · {name}
+              </button>
+              <button
+                className="icon"
+                aria-label="删除书签"
+                onClick={() =>
+                  markers({
+                    ...m,
+                    bookmarks: m.bookmarks.filter(([t]) => t !== ms),
+                  })
+                }
+              >
+                <Trash2 />
+              </button>
+            </div>
+          ))}
+        </section>
+      </Tabs.Content>
+    </Tabs.Root>
+  );
+}
