@@ -35,6 +35,14 @@ pub enum Request {
         color: String,
         overwrite: bool,
     },
+    Copy {
+        level: u8,
+        a: u32,
+        b: u32,
+    },
+    Tap {
+        taps: Vec<f64>,
+    },
     Edit {
         edit: Edit,
     },
@@ -152,6 +160,11 @@ impl Session {
                 color,
                 overwrite,
             } => archive::pack(&files, &path, &title, &color, overwrite, stop),
+            Request::Copy { level, a, b } => {
+                self.history.copy(active?, level, a, b)?;
+                Ok(Value::Null)
+            }
+            Request::Tap { taps } => Ok(json!(crate::phrase::tap_tempo(&taps)?)),
             Request::Edit { edit } => {
                 let doc = active?;
                 let refresh = self.history.apply(doc, edit)?;

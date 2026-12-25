@@ -67,6 +67,7 @@ function App() {
   const [popup, show] = useState<Popup | null>(null),
     [dragging, drag] = useState(false);
   const [player] = useState(() => new Audio());
+  const [clipboard, setClipboard] = useState(false);
   const [recovery, setRecovery] = useState("");
   const lastSnapshot = useRef<Song | null>(null);
   const [failure, setFailure] = useState("");
@@ -176,6 +177,7 @@ function App() {
         const next = await rpc<Song>({ type: "open", path, member, options });
         setRecovery("");
         lastSnapshot.current = null;
+        setClipboard(false);
         baseline.current = next.settings;
         setSong(next);
         setDirty(false);
@@ -228,6 +230,19 @@ function App() {
       }
       update(data);
     });
+  }
+  function section(op: string) {
+    if (!song) return;
+    const { a, b } = song.markers;
+    player.pause();
+    if (op === "copy") {
+      run("复制区间", async () => {
+        await rpc({ type: "copy", level, a, b });
+        setClipboard(true);
+        toast.success("已复制，可切换难度后粘贴");
+      });
+    } else if (op === "paste") edit({ op, level, at: player.currentTime });
+    else edit({ op: "region", level, a, b, mirror: op === "mirror" });
   }
   function cover(mode: string) {
     run("处理封面", async () => {
@@ -449,7 +464,8 @@ function App() {
               cover={() => cover("file")}
             />
             <Inspector
-              {...{ song, patch, cover, seek }}
+              key={url.current}
+              {...{ song, patch, cover, seek, section, clipboard }}
               time={() => player.currentTime}
               preview={audition}
               markers={(markers) => update({ markers })}

@@ -84,6 +84,16 @@ pub enum Edit {
         index: Option<usize>,
         value: Option<Gesture>,
     },
+    Region {
+        level: u8,
+        a: u32,
+        b: u32,
+        mirror: bool,
+    },
+    Paste {
+        level: u8,
+        at: f64,
+    },
     Regenerate {
         settings: Box<Settings>,
     },
@@ -130,9 +140,15 @@ impl Change {
 pub struct History {
     past: VecDeque<Change>,
     future: Vec<Change>,
+    clip: Option<crate::phrase::Phrase>,
 }
 
 impl History {
+    pub fn copy(&mut self, doc: &Document, level: u8, a: u32, b: u32) -> Result<()> {
+        let chart = doc.project.charts.get(&level).context("无效难度")?;
+        self.clip = Some(crate::phrase::Phrase::copy(chart, a, b, doc.duration)?);
+        Ok(())
+    }
     pub fn available(&self) -> [bool; 2] {
         [!self.past.is_empty(), !self.future.is_empty()]
     }
@@ -167,6 +183,25 @@ impl History {
             } => {
                 let chart = p.charts.get_mut(&level).context("无效难度")?;
                 let next = replace(chart, index, value, doc.duration)?;
+                Change::Chart(level, std::mem::replace(chart, next))
+            }
+            Edit::Region {
+                level,
+                a,
+                b,
+                mirror,
+            } => {
+                let chart = p.charts.get_mut(&level).context("无效难度")?;
+                let next = crate::phrase::transform(chart, a, b, doc.duration, mirror)?;
+                Change::Chart(level, std::mem::replace(chart, next))
+            }
+            Edit::Paste { level, at } => {
+                let chart = p.charts.get_mut(&level).context("无效难度")?;
+                let next =
+                    self.clip
+                        .as_ref()
+                        .context("请先复制区间")?
+                        .paste(chart, at, doc.duration)?;
                 Change::Chart(level, std::mem::replace(chart, next))
             }
             Edit::Grid { level, grid } => {

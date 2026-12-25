@@ -10,11 +10,12 @@ import {
   Trash2,
   Wind,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { toast } from "sonner";
 import {
   bound,
   clock,
+  rpc,
   levels,
   type Markers,
   type Settings,
@@ -32,6 +33,8 @@ type Props = {
   markers: (m: Markers) => void;
   preview: () => void;
   grid: () => void;
+  section: (op: string) => void;
+  clipboard: boolean;
 };
 export function Numeric({
   name,
@@ -103,11 +106,28 @@ export function Inspector({
   markers,
   preview,
   grid,
+  section,
+  clipboard,
 }: Props) {
   const cfg = song.settings,
     m = song.markers;
   const [label, setLabel] = useState("");
   const [target, setTarget] = useState(0);
+  const taps = useRef<number[]>([]);
+  const [tapped, tapLabel] = useState(0);
+  const rangeReady = m.a !== null && m.b !== null;
+  async function tap() {
+    const now = performance.now() / 1000;
+    if (now - (taps.current.at(-1) ?? 0) > 1.55) taps.current = [];
+    taps.current = [...taps.current, now].slice(-9);
+    tapLabel(taps.current.length);
+    try {
+      const bpm = await rpc<number | null>({ type: "tap", taps: taps.current });
+      if (bpm !== null && bpm !== cfg.bpm) patch({ bpm }, true);
+    } catch (error) {
+      toast.error(String(error));
+    }
+  }
   const input = (
     name: string,
     key: "title" | "author" | "designer" | "romanized" | "keywords",
@@ -322,6 +342,9 @@ export function Inspector({
       <Tabs.Content value="制谱">
         <section>
           <h2>节拍与落点</h2>
+          <button type="button" onClick={tap}>
+            跟拍敲击 · {tapped > 0 ? "已记录 " + tapped + " 次" : "至少 4 次"}
+          </button>
           <div className="pair">
             {num("速度 · BPM", "bpm", 40, 300, 0.1, true)}
             {num("偏移 · 毫秒", "offset", -5000, 5000, 1, true)}
@@ -341,7 +364,14 @@ export function Inspector({
             </select>
           </label>
           {cfg.pulse !== 0 ? (
-            num("首拍 · 秒", "first", 0, song.duration, 0.01, true)
+            <>
+              {num("首拍 · 秒", "first", 0, song.duration, 0.01, true)}
+              <button
+                onClick={() => patch({ first: +time().toFixed(3) }, true)}
+              >
+                将播放位置设为首拍
+              </button>
+            </>
           ) : (
             <>
               <label className="tick">
@@ -449,6 +479,21 @@ export function Inspector({
             清除循环点
           </button>
           <p>定位到 A 点后播放，到达 B 点会自动循环。两点至少间隔 0.25 秒。</p>
+          <div className="pair">
+            <button disabled={!rangeReady} onClick={() => section("copy")}>
+              复制区间
+            </button>
+            <button disabled={!clipboard} onClick={() => section("paste")}>
+              粘贴到光标
+            </button>
+            <button disabled={!rangeReady} onClick={() => section("mirror")}>
+              上下镜像
+            </button>
+            <button disabled={!rangeReady} onClick={() => section("remove")}>
+              删除区间
+            </button>
+          </div>
+          <p>可切换难度再粘贴。区间不能截断长按或连打，冲突时保留已有音符。</p>
         </section>
         <section>
           <h2>

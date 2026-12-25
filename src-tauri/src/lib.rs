@@ -9,4 +9,5 @@ pub mod editor;
 pub mod guide;
 pub mod media;
 pub mod model;
+pub mod phrase;
 pub mod session;
