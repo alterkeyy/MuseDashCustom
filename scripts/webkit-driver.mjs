@@ -159,7 +159,9 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
         }, "cancel native picker");
         return;
       }
-      tool("key", "--clearmodifiers", "ctrl+l");
+      // GTK changes focus to a newly realized location entry on Ctrl+L.
+      // Separate keydown and keyup; delaying only the first key is unreliable.
+      tool("key", "--clearmodifiers", "--delay", "160", "ctrl+l");
       tool("key", "--clearmodifiers", "ctrl+a");
       tool("type", "--delay", "4", path);
       await wait(350); // allow GtkFileChooser to finish path completion

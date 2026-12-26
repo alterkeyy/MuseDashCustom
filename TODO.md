@@ -10,7 +10,7 @@
 - P1 · 待游戏环境。用同一 SHA-256 的 MDM 和 MDP 在 Windows 与 Linux / Proton 的 CustomAlbums 中逐档验证。检查曲名、选曲试听、长按释放、双押、连打、齿轮、场景与结算，记录三处时间偏差。禁止自动修改用户游戏目录。
 - P2 · 待设备。对扬声器输出测量开头、中段、结尾的同步误差。Demucs 需要本地模型与适用设备，确认鼓组、人声和原曲三种输入的差异。
 - P2 · 依赖检查。v0.5.0 的原生 CI 已通过。旧版 Ubuntu 作业因 [Pillow 审计告警](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)失败，保留审计并跟踪修复版本。开发分支完成 RustSec 首轮扫描。保留并跟进 glib、proc-macro-error、chrono 三条间接依赖警告，见[安全记录](docs/SECURITY.md)。
-- P2 · 待场景复现。部分 GTK 文件选择器在 Xvfb 自动按键关闭时打印 WIDGET_REALIZED_FOR_EVENT 警告。回读及后续交互通过。需在正常桌面与物理键盘复核，排除自动按键时序影响。
+- P3 · 待设备。Xvfb 的 GTK 文件选择器按键警告经测试驱动调整后未再复现，仍待正常桌面和物理键盘验收。
 - P3 · 待验收。复杂混音和自由速度仍建议人工校对。下一批真实曲风应在有使用权的本地音频上比较强弱起音召回与误触，不提交媒体。
 
 已完成的迁移与构建入口见[开发记录](PROGRESS.md)和[使用说明](docs/NATIVE.md)。
