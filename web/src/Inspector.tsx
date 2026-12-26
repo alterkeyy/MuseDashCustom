@@ -12,6 +12,7 @@ import {
   ImagePlus,
   ChartNoAxesColumn,
   LockKeyhole,
+  Magnet,
   Music2,
   Play,
   RotateCcw,
@@ -32,7 +33,7 @@ import {
 } from "./model";
 
 type Props = {
-  record: () => void;
+  openRegion: (kind: "record" | "align") => void;
   tryChart: (target: Target) => void;
   level: number;
   selectRegion: (a: number, b: number) => void;
@@ -98,7 +99,7 @@ function Offset({
 }
 const modes = ["歌曲", "音频", "制谱", "定位"];
 export function Inspector({
-  record,
+  openRegion,
   tryChart,
   level,
   selectRegion,
@@ -548,30 +549,50 @@ export function Inspector({
                 "循环，保留区间。"
               : "分别设置 A、B 点，至少间隔 0.25 秒。两点设好后播放会自动循环。"}
           </p>
-          <button
-            type="button"
-            className="record-region wide"
-            data-action="record-region"
-            disabled={!rangeReady || covered || cfg.unapplied}
-            title={
-              !rangeReady
-                ? "按住 Shift 在时间尺上拖选一段"
-                : covered
-                  ? "该选区已受保护"
-                  : cfg.unapplied
-                    ? "请先处理待应用的制谱参数"
-                    : "随原曲按 " +
-                      keys[0] +
-                      " 和 " +
-                      keys[1] +
-                      "，试听后再应用"
-            }
-            onClick={record}
-          >
-            <Keyboard />
-            选区跟拍 <kbd>{keys[0]}</kbd>
-            <kbd>{keys[1]}</kbd>
-          </button>
+          <div className="regional-choices">
+            <button
+              type="button"
+              className="record-region"
+              data-action="record-region"
+              disabled={!rangeReady || covered || cfg.unapplied}
+              title={
+                !rangeReady
+                  ? "按住 Shift 在时间尺上拖选一段"
+                  : covered
+                    ? "该选区已受保护"
+                    : cfg.unapplied
+                      ? "请先处理待应用的制谱参数"
+                      : "随原曲按 " +
+                        keys[0] +
+                        " 和 " +
+                        keys[1] +
+                        "，试听后再应用"
+              }
+              onClick={() => openRegion("record")}
+            >
+              <Keyboard />
+              选区跟拍 <kbd>{keys[0]}</kbd>
+              <kbd>{keys[1]}</kbd>
+            </button>
+            <button
+              type="button"
+              data-action="align-region"
+              disabled={!rangeReady || covered || cfg.unapplied}
+              title={
+                !rangeReady
+                  ? "请先选择 A/B 区间"
+                  : covered
+                    ? "该区间已受保护"
+                    : cfg.unapplied
+                      ? "请先处理待应用的制谱参数"
+                      : "平移和吸附当前难度的选区，保留音符数量"
+              }
+              onClick={() => openRegion("align")}
+            >
+              <Magnet />
+              节拍校准
+            </button>
+          </div>
           <div className="section-tools">
             <button
               type="button"

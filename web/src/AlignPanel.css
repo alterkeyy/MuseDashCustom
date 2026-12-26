@@ -1,0 +1,40 @@
+.align-body {
+  gap: 11px;
+}
+.align-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+}
+.align-grid fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  margin: 0;
+}
+.align-grid fieldset:disabled {
+  opacity: 0.55;
+}
+.align-grid input[type="range"] {
+  margin-block: 13px;
+}
+.align-body .kept-notes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 9px 12px;
+  background: var(--field);
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 12px;
+}
+.kept-notes span {
+  color: var(--muted);
+}
+@media (max-width: 624px) {
+  .align-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

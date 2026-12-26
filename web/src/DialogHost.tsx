@@ -17,6 +17,14 @@ export class DialogHost extends Component<
   static getDerivedStateFromError() {
     return { failed: true };
   }
+  componentDidMount() {
+    // A confirmation from the previous edit can cover this dialog's footer
+    // in a short window. Leave errors and warnings available.
+    for (const notice of toast.getToasts()) {
+      if ("type" in notice && notice.type === "success")
+        toast.dismiss(notice.id);
+    }
+  }
   componentDidCatch() {
     this.props.close();
     toast.error("无法打开此工具。当前工程仍在，可以先另存为 MDC。", {

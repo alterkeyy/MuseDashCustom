@@ -19,7 +19,7 @@ export function TrialAudio({
   length,
   load,
 }: {
-  name: "录入" | "试编" | "建议";
+  name: "录入" | "试编" | "建议" | "校准";
   first?: string;
   follow?: (fraction: number) => void;
   volume: number;

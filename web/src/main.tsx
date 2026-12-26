@@ -1,3 +1,4 @@
+import type { AlignedTrial } from "./AlignPanel";
 import { Appearance, useAppearance } from "./Appearance";
 import type { MixReport } from "./loudness";
 import { useRecovery } from "./useRecovery";
@@ -269,23 +270,47 @@ function App() {
     player.pause();
     show({ kind: "trial", target });
   }
-  function record() {
+  function openRegion(kind: "record" | "align") {
     if (!song || active.current) return;
     const { a, b } = song.markers;
     if (a === null || b === null) {
       onTab("定位");
-      toast.info("在时间尺上按住 Shift 拖选录入区间，或设置 A/B 点");
+      toast.info("在时间尺上按住 Shift 拖选区间，或设置 A/B 点");
       return;
     }
     if (song.settings.unapplied) {
       onTab("制谱");
-      toast.warning("请先应用或还原制谱参数，再开始跟拍");
+      toast.warning("请先应用或还原制谱参数，再编辑选区");
       return;
     }
     if (
       song.protected_ranges?.[level]?.some(([from, to]) => from <= a && to >= b)
     ) {
       toast.warning("该区间已受保护，请选择其他片段");
+      return;
+    }
+    if (kind === "align") {
+      player.pause();
+      show({
+        kind,
+        a,
+        b,
+        async preview(params) {
+          let report: AlignedTrial | undefined;
+          await run(
+            "检查校准后的间距",
+            async () => {
+              report = await rpc<AlignedTrial>({
+                type: "previewAlignment",
+                edit: { level, a, b, ...params },
+                settings: song.settings,
+              });
+            },
+            100,
+          );
+          return report;
+        },
+      });
       return;
     }
     if (!url.current || !player.hasAttribute("src")) {
@@ -530,7 +555,7 @@ function App() {
     if (id === "preferences") return show({ kind: "preferences" });
     if (id === "open") return open();
     if (song) {
-      if (id === "record") return record();
+      if (id === "record" || id === "align") return openRegion(id);
       if (id === "loudness") return measureLoudness();
       if (id === "trial") return tryChart({ kind: "level" });
       if (
@@ -742,7 +767,7 @@ function App() {
               cover={() => cover("file")}
             />
             <Inspector
-              record={record}
+              openRegion={openRegion}
               tryChart={tryChart}
               level={level}
               selectRegion={selectRegion}

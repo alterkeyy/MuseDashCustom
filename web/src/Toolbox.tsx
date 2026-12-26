@@ -14,6 +14,7 @@ import {
   Keyboard,
   LibraryBig,
   ListMusic,
+  Magnet,
   Save,
   Search,
   Settings2,
@@ -135,6 +136,16 @@ export function Toolbox({
         aliases: "局部 重编 试编 variation",
       });
     file.push(
+      {
+        id: "align",
+        name: "选区节拍校准",
+        detail: hasRegion
+          ? "平移、按力度吸附并预览冲突"
+          : "先选择 A/B 区间，保留每个音符",
+        icon: Magnet,
+        aliases:
+          "节奏 量化 jiaozhun lianghua 平移 吸附 对齐 timing snap quantize",
+      },
       {
         id: "record",
         name: "选区跟拍",

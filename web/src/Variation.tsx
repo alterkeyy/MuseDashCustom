@@ -1,5 +1,11 @@
 import { TrialAudio, type Audition } from "./TrialAudio";
-import { useCallback, useRef, useState, type RefObject } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   ArrowRight,
   Check,
@@ -328,12 +334,14 @@ export function TrialComparison({
   audition,
   volume,
   name,
+  summary,
 }: {
   trial: Trial;
   local: boolean;
   audition: Audition;
   volume: number;
-  name: "试编" | "录入";
+  name: "试编" | "录入" | "校准";
+  summary?: ReactNode;
 }) {
   const oldCursor = useRef<SVGPathElement>(null);
   const newCursor = useRef<SVGPathElement>(null);
@@ -346,25 +354,26 @@ export function TrialComparison({
   return (
     <>
       <div className="delta">
-        {trial.ticket === null ? (
-          <span>
-            {name === "试编"
-              ? "编排没有变化，可调整风格或密度再试。"
-              : "录入结果与原谱一致。"}
-          </span>
-        ) : (
-          <>
+        {summary ??
+          (trial.ticket === null ? (
             <span>
-              新增 <strong>{trial.delta.added}</strong>
+              {name === "试编"
+                ? "编排没有变化，可调整风格或密度再试。"
+                : "录入结果与原谱一致。"}
             </span>
-            <span>
-              替换 <strong>{trial.delta.modified}</strong>
-            </span>
-            <span>
-              移除 <strong>{trial.delta.removed}</strong>
-            </span>
-          </>
-        )}
+          ) : (
+            <>
+              <span>
+                新增 <strong>{trial.delta.added}</strong>
+              </span>
+              <span>
+                替换 <strong>{trial.delta.modified}</strong>
+              </span>
+              <span>
+                移除 <strong>{trial.delta.removed}</strong>
+              </span>
+            </>
+          ))}
         <span>
           片段 {clock(sample.start)} – {clock(sample.end)}
         </span>

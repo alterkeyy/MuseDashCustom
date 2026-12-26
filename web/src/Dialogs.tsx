@@ -1,3 +1,4 @@
+import type { PreviewAlignment } from "./AlignPanel";
 import { PreferencesPanel } from "./PreferencesPanel";
 import type { MixActions } from "./LoudnessPanel";
 import type { Take, RecordedTrial } from "./take";
@@ -23,6 +24,9 @@ import {
 } from "./model";
 
 import type { BatchResult, QueueActions } from "./useBatch";
+const AlignPanel = lazy(() =>
+  import("./AlignPanel").then((m) => ({ default: m.AlignPanel })),
+);
 const LoudnessPanel = lazy(() =>
   import("./LoudnessPanel").then((m) => ({ default: m.LoudnessPanel })),
 );
@@ -40,6 +44,7 @@ const BatchResults = lazy(() =>
 );
 export type Popup =
   | { kind: "preferences" }
+  | { kind: "align"; a: number; b: number; preview: PreviewAlignment }
   | ({ kind: "levels" } & MixActions)
   | { kind: "batchSetup"; files: string[] }
   | { kind: "trial"; target: Target }
@@ -439,6 +444,20 @@ export function Dialogs({
             close={close}
             volume={volume}
             go={(t) => go(t, level)}
+          />
+        </Suspense>,
+      );
+    case "align":
+      return sheet(
+        "选区节拍校准",
+        <Suspense fallback={<p>准备选区…</p>}>
+          <AlignPanel
+            {...popup}
+            level={level}
+            audition={playTrial}
+            volume={volume}
+            accept={acceptChart}
+            close={close}
           />
         </Suspense>,
       );

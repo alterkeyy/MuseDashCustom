@@ -1481,3 +1481,24 @@ label.density-slider {
     padding-block: 8px;
   }
 }
+.regional-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.regional-choices button {
+  display: flex;
+  gap: 4px;
+  padding: 6px 4px;
+  font-size: 13px;
+}
+.inspector .regional-choices kbd {
+  margin: 0;
+  padding: 1px 3px;
+  font-size: 11px;
+}
+@media (max-width: 930px) {
+  .regional-choices .record-region svg {
+    display: none;
+  }
+}
