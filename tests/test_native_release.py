@@ -38,7 +38,7 @@ def sources(root: Path):
         z.writestr("src-tauri/Cargo.lock", "[[package]]\n" + info)
 
 
-def product(root: Path, windows: bool, *, manual=False):
+def product(root: Path, windows: bool, *, manual=False, practice=False):
     name = f"MuseDashCustom-{VERSION}-" + ("windows-x64" if windows else "linux-x64")
     directory = root / name
     directory.mkdir()
@@ -67,6 +67,22 @@ def product(root: Path, windows: bool, *, manual=False):
         (directory / "COMPATIBILITY.md").write_text("format", encoding="utf-8")
         spec["guide_assets"] = [image]
         (directory / "BUILD.json").write_text(json.dumps(spec), encoding="utf-8")
+    if practice:
+        (directory / "Orbit-practice.mdm").write_bytes(b"training")
+        spec["practice"] = {
+            "ok": True,
+            "charts": {"3": {"objects": 30}},
+            "duration_seconds": 20.25,
+        }
+        for file, field in [
+            ("Orbit.mdm", "example"),
+            ("Orbit-practice.mdm", "practice"),
+        ]:
+            spec[field].update(
+                sha256=file_digest(directory / file),
+                file_bytes=(directory / file).stat().st_size,
+            )
+        (directory / "BUILD.json").write_text(json.dumps(spec), encoding="utf8")
     manifest(directory, recursive=manual)
     if windows:
         path = root / (name + ".zip")
@@ -147,4 +163,23 @@ def test_manual_only_allows_the_reviewed_image_subtree(tmp_path):
     (folder / "images/studio-06/foreign.txt").write_text("extras")
     manifest(folder, recursive=True)
     with pytest.raises(ValueError, match="无效的手册插图"):
+        verify(tmp_path)
+
+
+def test_practice_sample_identity_must_match_the_build_record(tmp_path):
+    sources(tmp_path)
+    product(tmp_path, True, manual=True, practice=True)
+    folder, _ = product(tmp_path, False, manual=True, practice=True)
+    assert len(verify(tmp_path)["targets"]) == 2
+    (folder / "Orbit-practice.mdm").write_bytes(b"changed")
+    manifest(folder, recursive=True)
+    with pytest.raises(ValueError, match="示例摘要"):
+        verify(tmp_path)
+
+
+def test_cross_build_cannot_omit_an_example_on_one_platform(tmp_path):
+    sources(tmp_path)
+    product(tmp_path, False, practice=True)
+    product(tmp_path, True)
+    with pytest.raises(ValueError, match="不同平台"):
         verify(tmp_path)

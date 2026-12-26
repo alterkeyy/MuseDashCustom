@@ -107,6 +107,38 @@ try {
   await mdc("demo", "-o", "Orbit.mdc");
   await mdc("generate", "Orbit.mdc", "-o", "Orbit.mdm");
   await mdc("guide", "Orbit.mdc", "--level", "3", "-o", "Orbit-guide-3.ogg");
+  const practiceName = "Orbit-practice.mdm";
+  const plan = JSON.parse(
+    await mdc(
+      "practice",
+      "Orbit.mdc",
+      "--level",
+      "3",
+      "--range",
+      "5",
+      "9",
+      "--speed",
+      "75",
+      "--repeats",
+      "3",
+      "--gap-ms",
+      "750",
+      "-o",
+      practiceName,
+      "--json",
+    ),
+  );
+  const practice = JSON.parse(
+    await mdc("check", practiceName, "--deep", "--json"),
+  );
+  if (
+    !practice.ok ||
+    Object.keys(practice.charts).join(",") !== "3" ||
+    practice.charts["3"].objects !== plan.groups ||
+    plan.groups !== plan.per_repeat * 3 ||
+    !(Math.abs(practice.duration_seconds - 20.25) < 0.05)
+  )
+    throw Error("练习谱回读与选区不一致");
   const report = JSON.parse(
     await mdc("check", "Orbit.mdm", "--deep", "--json"),
   );
@@ -119,6 +151,7 @@ try {
     build_environment: environment,
     guide_assets: guideAssets,
     example: report,
+    practice,
     includes_history: process.argv.includes("--history"),
   };
   writeFileSync(
@@ -181,7 +214,12 @@ try {
       join(folder, "WebView2Loader.dll"),
     );
     copyFileSync("start.cmd", join(folder, "start.cmd"));
-    for (const sample of ["Orbit.mdc", "Orbit.mdm", "Orbit-guide-3.ogg"]) {
+    for (const sample of [
+      "Orbit.mdc",
+      "Orbit.mdm",
+      "Orbit-guide-3.ogg",
+      practiceName,
+    ]) {
       copyFileSync(join(product, sample), join(folder, sample));
     }
     writeFileSync(

@@ -162,6 +162,7 @@ def verify(folder: Path, expected=None, version=None):
     require(not expected or expected == commit, "提交号与预期不符")
     require(not version or version == current, "版本与预期不符")
     targets, media = [], {}
+    practice_included = None
     artifacts = {SOURCE, HISTORY} if HISTORY in top else {SOURCE}
     for product in sorted(p for p in folder.iterdir() if p.is_dir()):
         files = checked_files(product)
@@ -211,7 +212,34 @@ def verify(folder: Path, expected=None, version=None):
         if target == "x86_64-pc-windows-gnu":
             required.add("WebView2Loader.dll")
         require(required <= files.keys(), "便携包缺少程序、启动器、示例或加载器")
-        for key in SAMPLES:
+        has_practice = "practice" in record
+        if practice_included is None:
+            practice_included = has_practice
+        require(practice_included == has_practice, "不同平台的示例不一致")
+        samples = SAMPLES
+        if has_practice:
+            practice = record["practice"]
+            require(
+                practice["ok"]
+                and set(practice["charts"]) == {"3"}
+                and practice["charts"]["3"]["objects"] > 0
+                and abs(practice["duration_seconds"] - 20.25) < 0.05,
+                "练习谱校验记录不完整",
+            )
+            samples = samples | {"Orbit-practice.mdm"}
+        for key, field in [
+            ("Orbit.mdm", "example"),
+            ("Orbit-practice.mdm", "practice"),
+        ]:
+            report = record.get(field)
+            if report and ("sha256" in report or has_practice):
+                require(
+                    key in files
+                    and report.get("sha256") == files[key]
+                    and report.get("file_bytes") == (product / key).stat().st_size,
+                    "示例摘要或大小与构建记录不符",
+                )
+        for key in samples:
             require(
                 media.setdefault(key, files[key]) == files[key], "不同平台的示例不一致"
             )

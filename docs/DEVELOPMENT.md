@@ -15,7 +15,7 @@ npm run release:native -- dist/checkpoint --history
 python3 scripts/verify_native.py dist/checkpoint --commit "$(git rev-parse HEAD)"
 ```
 
-交付脚本先核对版本，构建完成后复查工作区和提交号。再检查本地 CLI 完整版本与编解码环境，创建示例工程、单曲和校对音频。打包后检查压缩包目录，使用 `--history` 时额外运行 `git bundle verify`。默认不附历史。产物中的 `build_environment` 指构建机环境，交叉编译不等于目标平台已通过试听。
+交付脚本先核对版本，构建完成后复查工作区和提交号。再检查本地 CLI 完整版本与编解码环境，创建示例工程、三档单曲、大师档练习谱和校对音频。两份 MDM 的深检报告随 BUILD.json 保存，附带的图片仅来自手册明确引用的相对路径。打包后检查压缩包目录，使用 `--history` 时额外运行 `git bundle verify`。默认不附历史。产物中的 `build_environment` 指构建机环境，交叉编译不等于目标平台已通过试听。
 
 独立校验器对照内外两层 SHA-256 清单、源码版本及提交号、各平台示例、文件类型、压缩包成员和解压目录。它不解压用户文件，也不验证发布方身份。对外传递时仍需经可信渠道核对来源。原生打包脚本不会推送仓库、创建标签或发布 Release。
 
