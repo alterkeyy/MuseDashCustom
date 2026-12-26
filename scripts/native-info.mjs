@@ -5,13 +5,16 @@ import { promisify } from "node:util";
 import { createHash } from "node:crypto";
 import {
   closeSync,
+  copyFileSync,
+  lstatSync,
+  mkdirSync,
   openSync,
   readFileSync,
   readSync,
   readdirSync,
   writeFileSync,
 } from "node:fs";
-import { resolve, join } from "node:path";
+import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export function checkVersions(pkg, lock, tauri, cargo) {
@@ -85,11 +88,45 @@ export function fileHash(path) {
   }
 }
 
-export function checksums(path) {
+// Ship just the screenshots linked by the offline manual. Never collect a
+// whole directory that may contain developer captures or private filenames.
+const screen = /^images\/studio-[0-9]+\/[a-z0-9-]+\.png$/;
+export function copyManual(destination, docs = "docs") {
+  const source = join(docs, "NATIVE.md");
+  const body = readFileSync(source, "utf8");
+  const images = [
+    ...new Set([...body.matchAll(/\]\((images\/[^)]+)\)/g)].map((m) => m[1])),
+  ].sort();
+  for (const image of images) {
+    if (!screen.test(image)) throw Error("无效的手册插图路径 " + image);
+    for (const part of ["images", dirname(image)]) {
+      if (!lstatSync(join(docs, part)).isDirectory())
+        throw Error("手册插图目录无效");
+    }
+    const info = lstatSync(join(docs, image));
+    if (!info.isFile() || info.size > 5 * 1024 * 1024)
+      throw Error("无效的手册插图 " + image);
+    mkdirSync(join(destination, dirname(image)), { recursive: true });
+    copyFileSync(join(docs, image), join(destination, image));
+  }
+  copyFileSync(source, join(destination, "README.md"));
+  copyFileSync(
+    join(docs, "COMPATIBILITY.md"),
+    join(destination, "COMPATIBILITY.md"),
+  );
+  return images;
+}
+
+export function checksums(path, images = []) {
   const entries = readdirSync(path, { withFileTypes: true })
     .filter((e) => e.isFile() && e.name !== "SHA256SUMS")
-    .map((e) => e.name)
-    .sort();
+    .map((e) => e.name);
+  for (const image of images) {
+    if (!screen.test(image) || !lstatSync(join(path, image)).isFile())
+      throw Error("校验清单中的插图路径无效");
+    entries.push(image);
+  }
+  entries.sort();
   const lines = entries.map((file) => fileHash(join(path, file)) + "  " + file);
   writeFileSync(join(path, "SHA256SUMS"), lines.join("\n") + "\n");
 }

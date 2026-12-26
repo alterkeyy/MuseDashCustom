@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -8,6 +14,7 @@ import {
   checkVersions,
   checkBinaryVersion,
   checksums,
+  copyManual,
   fileHash,
 } from "./native-info.mjs";
 
@@ -49,5 +56,43 @@ test("hash streams include a partial final block and the manifest excludes itsel
     );
   } finally {
     rmSync(folder, { recursive: true });
+  }
+});
+
+test("portable guide ships only reviewed relative screenshots and hashes their exact paths", () => {
+  const root = mkdtempSync(join(tmpdir(), "studio-guide-"));
+  try {
+    const docs = join(root, "docs"),
+      out = join(root, "out");
+    mkdirSync(join(docs, "images", "studio-06"), { recursive: true });
+    mkdirSync(out);
+    const guide = join(docs, "NATIVE.md");
+    const photo = "images/studio-06/practice.png";
+    writeFileSync(
+      guide,
+      "[A](" + photo + ") [B](" + photo + ") [remote](https://example.org)",
+    );
+    writeFileSync(join(docs, "COMPATIBILITY.md"), "format");
+    writeFileSync(join(docs, photo), "synthetic");
+    writeFileSync(join(docs, "images", "studio-06", "private.png"), "no");
+    const images = copyManual(out, docs);
+    assert.deepEqual(images, [photo]);
+    checksums(out, images);
+    const list = readFileSync(join(out, "SHA256SUMS"), "utf8");
+    assert.ok(list.includes(fileHash(join(docs, photo)) + "  " + photo + "\n"));
+    assert.ok(!list.includes("private.png"));
+    assert.throws(() =>
+      readFileSync(join(out, "images", "studio-06", "private.png")),
+    );
+    for (const invalid of [
+      "images/../secret.png",
+      "images/studio-06/note.txt",
+      "images/studio-06/missing.png",
+    ]) {
+      writeFileSync(guide, "[wrong](" + invalid + ")");
+      assert.throws(() => copyManual(out, docs));
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

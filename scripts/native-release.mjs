@@ -1,7 +1,12 @@
 // Build and verify an offline handoff from a clean checkout. No publishing.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { nativeInfo, checkBinaryVersion, checksums } from "./native-info.mjs";
+import {
+  nativeInfo,
+  checkBinaryVersion,
+  checksums,
+  copyManual,
+} from "./native-info.mjs";
 import {
   copyFileSync,
   existsSync,
@@ -89,8 +94,7 @@ try {
     copyFileSync(localLoader, join(product, "WebView2Loader.dll"));
   const launcher = windows ? "start.cmd" : "start.sh";
   copyFileSync(launcher, join(product, launcher));
-  copyFileSync("docs/NATIVE.md", join(product, "README.md"));
-  copyFileSync("docs/COMPATIBILITY.md", join(product, "COMPATIBILITY.md"));
+  const guideAssets = copyManual(product);
   const mdc = (...args) =>
     run(join(product, "mdc" + suffix), args, {
       cwd: product,
@@ -113,6 +117,7 @@ try {
     commit,
     target,
     build_environment: environment,
+    guide_assets: guideAssets,
     example: report,
     includes_history: process.argv.includes("--history"),
   };
@@ -120,7 +125,7 @@ try {
     join(product, "BUILD.json"),
     JSON.stringify(record, null, 2) + "\n",
   );
-  checksums(product);
+  checksums(product, guideAssets);
   const archive = join(stage, name + (windows ? ".zip" : ".tar.gz"));
   const flags = windows ? ["-a", "-cf"] : ["-czf"];
   await run("tar", [...flags, archive, "-C", stage, name]);
@@ -176,13 +181,7 @@ try {
       join(folder, "WebView2Loader.dll"),
     );
     copyFileSync("start.cmd", join(folder, "start.cmd"));
-    for (const sample of [
-      "Orbit.mdc",
-      "Orbit.mdm",
-      "Orbit-guide-3.ogg",
-      "README.md",
-      "COMPATIBILITY.md",
-    ]) {
+    for (const sample of ["Orbit.mdc", "Orbit.mdm", "Orbit-guide-3.ogg"]) {
       copyFileSync(join(product, sample), join(folder, sample));
     }
     writeFileSync(
@@ -193,7 +192,8 @@ try {
         2,
       ) + "\n",
     );
-    checksums(folder);
+    copyManual(folder);
+    checksums(folder, guideAssets);
     await run("zip", ["-q", "-r", winName + ".zip", winName], { cwd: stage });
     await run("unzip", ["-t", winName + ".zip"], { cwd: stage });
   }

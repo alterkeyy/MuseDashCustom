@@ -8,8 +8,9 @@ import stat
 import tarfile
 import tomllib
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
+IMAGE = re.compile(r"images/studio-[0-9]+/[a-z0-9-]+\.png")
 MANIFEST = "SHA256SUMS"
 SOURCE = "MuseDashCustom-src.zip"
 HISTORY = "MuseDashCustom.bundle"
@@ -35,33 +36,62 @@ def file_digest(path):
 
 def checked_files(folder: Path, *, root=False):
     files = {}
-    for path in folder.iterdir():
-        require(not path.is_symlink(), f"发现符号链接 {path.name}")
-        if root and path.is_dir():
-            continue
-        require(path.is_file(), f"不是普通文件 {path.name}")
-        if path.name != MANIFEST:
-            files[path.name] = file_digest(path)
+
+    def walk(directory):
+        for path in directory.iterdir():
+            name = path.relative_to(folder).as_posix()
+            require(not path.is_symlink(), f"发现符号链接 {name}")
+            if path.is_dir():
+                if root:
+                    continue
+                require(
+                    name == "images" or re.fullmatch(r"images/studio-[0-9]+", name),
+                    f"未知的交付子目录 {name}",
+                )
+                walk(path)
+                continue
+            require(path.is_file(), f"不是普通文件 {name}")
+            if "/" in name:
+                require(
+                    IMAGE.fullmatch(name) and path.stat().st_size <= 5 * 1024 * 1024,
+                    f"无效的手册插图 {name}",
+                )
+            if name != MANIFEST:
+                files[name] = file_digest(path)
+
+    walk(folder)
     manifest = folder / MANIFEST
     require(manifest.stat().st_size < 1024 * 1024, "校验清单过大")
     listed = {}
     for line in manifest.read_text(encoding="utf8").splitlines():
-        match = re.fullmatch(r"([a-f0-9]{64})  ([^/\\]+)", line)
+        match = re.fullmatch(r"([a-f0-9]{64})  ([^\\]+)", line)
         require(match is not None, "校验行格式错误")
         checksum, name = match.groups()
         require(name not in listed, f"校验项重复 {name}")
+        require(name in files, f"校验清单指向未知文件 {name}")
         listed[name] = checksum
     require(files == listed, f"{folder.name} 的文件清单或 SHA-256 不匹配")
     return files
 
 
 def check_contents(path: Path, product: Path, hashes: dict):
-    # Names come from an already verified, flat directory. Reject everything
-    # else before reading its data, including alternate paths and duplicates.
+    # Only the already verified files and their parent directories are valid.
+    # Never open a path taken directly from a manifest or archive.
     names = {
         product.name + "/" + key: ((product / key).stat().st_size, value)
         for key, value in hashes.items()
     }
+
+    directories = {
+        str(parent)
+        for name in names
+        for parent in PurePosixPath(name).parents
+        if str(parent) != "."
+    }
+
+    def directory(name):
+        require(name in directories, f"压缩包出现额外或重复目录 {name}")
+        directories.remove(name)
 
     def read(name, size, opener):
         require(name in names, f"压缩包出现额外或重复成员 {name}")
@@ -74,15 +104,17 @@ def check_contents(path: Path, product: Path, hashes: dict):
         with zipfile.ZipFile(path) as z:
             for item in z.infolist():
                 kind = stat.S_IFMT(item.external_attr >> 16)
-                if item.is_dir() and item.filename == product.name + "/":
-                    require(kind in (0, stat.S_IFDIR), "无效的 ZIP 根目录")
+                if item.is_dir():
+                    require(kind in (0, stat.S_IFDIR), "无效的 ZIP 目录")
+                    directory(item.filename[:-1])
                     continue
                 require(kind in (0, stat.S_IFREG), "ZIP 中出现非普通文件")
                 read(item.filename, item.file_size, lambda row=item: z.open(row))
     else:
         with tarfile.open(path, "r|gz") as tar:
             for item in tar:
-                if item.isdir() and item.name == product.name:
+                if item.isdir():
+                    directory(item.name)
                     continue
                 require(item.isfile(), "tar 包中出现非普通文件")
                 read(item.name, item.size, lambda row=item: tar.extractfile(row))
@@ -146,6 +178,22 @@ def verify(folder: Path, expected=None, version=None):
             and set(record["example"]["charts"]) == {"1", "2", "3"},
             "示例校验记录不完整",
         )
+        # Alpha 1 and older handoffs did not ship linked screenshots.
+        if "guide_assets" in record:
+            require(
+                "README.md" in files and "COMPATIBILITY.md" in files,
+                "手册或兼容性说明缺失",
+            )
+            manual = product / "README.md"
+            require(manual.stat().st_size < 1024 * 1024, "手册过大")
+            links = set(
+                re.findall(r"\]\((images/[^)]+)\)", manual.read_text(encoding="utf8"))
+            )
+            actual = {name for name in files if "/" in name}
+            require(
+                sorted(links) == record["guide_assets"] and links == actual,
+                "手册插图与构建记录不符",
+            )
         target = record["target"]
         platform = "windows-x64" if target == "x86_64-pc-windows-gnu" else target
         require(
