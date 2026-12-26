@@ -15,6 +15,8 @@ struct Job {
     child: Box<dyn ChildWrapper>,
     errors: File,
     name: String,
+    #[cfg(windows)]
+    leader_exit: Option<Instant>,
 }
 
 impl Job {
@@ -49,19 +51,46 @@ impl Job {
             child,
             errors,
             name,
+            #[cfg(windows)]
+            leader_exit: None,
         })
+    }
+
+    fn status(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
+        let status = self.child.try_wait()?;
+        #[cfg(windows)]
+        if status.is_none() && matches!(self.name.trim_end_matches(".exe"), "ffmpeg" | "ffprobe") {
+            // JobObject::try_wait waits for all associated processes. In Wine,
+            // a helper may outlive an already successful, synchronous FFmpeg.
+            // SAFETY: only poll the native leader already polled by JobObject.
+            // Child::try_wait caches the exit status. Do not move the child,
+            // take any handles or change job ownership. Drop below still reaps
+            // the whole job, including when the operation is cancelled.
+            let leader = unsafe { self.child.try_inner_child_mut() };
+            if let Some(leader) = leader {
+                if let Some(code) = leader.try_wait()? {
+                    let first = self.leader_exit.get_or_insert_with(Instant::now);
+                    if first.elapsed() >= Duration::from_millis(300) {
+                        return Ok(Some(code));
+                    }
+                }
+            }
+        }
+        Ok(status)
     }
 
     fn wait(mut self, secs: u64, stop: &AtomicBool) -> Result<()> {
         let start = Instant::now();
         loop {
             checkpoint(stop)?;
-            ensure!(
-                start.elapsed() <= Duration::from_secs(secs),
-                "{} 运行超时",
-                self.name
-            );
-            if let Some(status) = self.child.try_wait()? {
+            if start.elapsed() > Duration::from_secs(secs) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    format!("{} 运行超时", self.name),
+                )
+                .into());
+            }
+            if let Some(status) = self.status()? {
                 if status.success() {
                     return Ok(());
                 }
@@ -123,6 +152,65 @@ pub(super) fn pipe<T: Send>(
 mod tests {
     use super::*;
     use std::sync::atomic::Ordering;
+    #[cfg(windows)]
+    #[test]
+    fn completed_encoder_does_not_wait_for_an_idle_helper() -> Result<()> {
+        const CHILD: &str = "MDC_TEST_IDLE_HELPER";
+        const THIS: &str =
+            "media::process::tests::completed_encoder_does_not_wait_for_an_idle_helper";
+        if let Ok(mode) = std::env::var(CHILD) {
+            if mode == "idle" {
+                std::thread::sleep(Duration::from_secs(8));
+            } else {
+                // The outer job owns this helper. Its handle must be closed when
+                // the leader exits, and the job must reap the idle descendant.
+                let helper = Command::new(std::env::current_exe()?)
+                    .env(CHILD, "idle")
+                    .args(["--exact", THIS])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()?;
+                drop(helper);
+                println!("leader finished");
+            }
+            return Ok(());
+        }
+        let dir = tempfile::tempdir()?;
+        let binary = dir.path().join("ffmpeg.exe");
+        std::fs::copy(std::env::current_exe()?, &binary)?;
+        let mut cmd = Command::new(&binary);
+        cmd.env(CHILD, "start")
+            .args(["--exact", THIS, "--nocapture"]);
+        let output = run(cmd, 5, &AtomicBool::new(false))?;
+        ensure!(
+            String::from_utf8_lossy(&output).contains("leader finished"),
+            "encoder did not complete"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn expired_deadline_is_not_reported_as_an_absent_tool() {
+        let mut cmd = super::super::ffmpeg();
+        cmd.args([
+            "-re",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=44100:d=1",
+            "-f",
+            "null",
+            "-",
+        ]);
+        let err = run(cmd, 0, &AtomicBool::new(false)).unwrap_err();
+        assert_eq!(
+            err.downcast_ref::<std::io::Error>().map(|e| e.kind()),
+            Some(std::io::ErrorKind::TimedOut)
+        );
+        assert!(err.to_string().contains("超时"));
+    }
+
     #[test]
     fn cancellation_unblocks_a_live_reader_and_reaps_the_decoder() -> Result<()> {
         let dir = tempfile::tempdir()?;

@@ -43,16 +43,32 @@ fn version_token(name: &str, output: &[u8]) -> Option<String> {
     Some(number.to_owned())
 }
 
+fn tool_problem(name: &str, error: &anyhow::Error, seconds: u64) -> String {
+    use std::io::ErrorKind;
+    match error.downcast_ref::<std::io::Error>().map(|e| e.kind()) {
+        Some(ErrorKind::TimedOut) => {
+            format!("等待 {name} 响应超过 {seconds} 秒。请稍后重试，或在终端运行 {name} -version。")
+        }
+        Some(ErrorKind::PermissionDenied) => {
+            format!("无法启动 {name}，请检查程序及所在目录的执行权限。")
+        }
+        Some(ErrorKind::NotFound) => {
+            format!("找不到 {name}。请将它放在程序旁，或加入 PATH 并重启工作室。")
+        }
+        _ => format!("无法启动或运行 {name}，请在终端运行 {name} -version 检查安装。"),
+    }
+}
+
 fn check_executable(name: &'static str, required: bool, stop: &AtomicBool) -> Result<Check> {
     let mut cmd = program(name);
     cmd.arg("-version");
-    let result = run(cmd, 10, stop);
+    let timeout = 10;
+    let result = run(cmd, timeout, stop);
     checkpoint(stop)?;
     let ok = result.is_ok();
     let detail = match result {
         Ok(bytes) => version_token(name, &bytes).unwrap_or_else(|| "可以启动".into()),
-        Err(_) if required => "无法启动。请将 ffmpeg 放在程序旁，或加入 PATH 并重启工作室。".into(),
-        Err(_) => "无法启动。请安装 ffprobe 以识别音轨、曲名和内嵌封面。".into(),
+        Err(error) => tool_problem(name, &error, timeout),
     };
     Ok(Check {
         name,
@@ -165,6 +181,25 @@ mod tests {
             "",
         ] {
             assert_eq!(version_token("ffmpeg", value.as_bytes()), None);
+        }
+    }
+    #[test]
+    fn installation_advice_distinguishes_slow_missing_and_unexecutable_tools() {
+        use std::io::{Error, ErrorKind};
+        for (kind, reason) in [
+            (ErrorKind::TimedOut, "超过 30 秒"),
+            (ErrorKind::NotFound, "找不到"),
+            (ErrorKind::PermissionDenied, "执行权限"),
+            (ErrorKind::InvalidData, "检查安装"),
+        ] {
+            let cause = anyhow::Error::new(Error::new(kind, "private filename"))
+                .context("private directory");
+            let message = tool_problem("ffmpeg", &cause, 30);
+            assert!(
+                message.contains(reason) && message.contains("ffmpeg"),
+                "{message}"
+            );
+            assert!(!message.contains("private"));
         }
     }
     #[test]
