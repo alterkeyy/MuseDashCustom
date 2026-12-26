@@ -8,6 +8,12 @@
 - 对分轨素材只在用户明确选择时启动 Demucs。模型下载由该工具管理。工程和恢复副本含整首音频，建议放在私有目录。日志和报错可能包含本机路径，分享前请检查。
 - 开发分支已执行包含开发依赖的 `npm audit`，此次结果未报告漏洞。依赖审计不能替代对系统 WebView、音视频解码器和第三方程序的更新。
 
+### 原生选择器
+
+移除了 WebView 的通用对话框插件和相应权限。仅主窗口可发出文件选择请求。Rust 限定选择用途和保存格式，不接收自定义默认目录。建议文件名去掉路径分隔符、控制符、Windows 保留设备名和过长部分。选定后仍需经过原来的输入检查与覆盖确认。
+
+Linux 的 [GTK 原生选择器](https://docs.gtk.org/gtk3/ctor.FileChooserNative.new.html)由创建方持有。窗口结束后先关闭，再释放最后的 Rust 引用。Windows 继续调用 [rfd 原生文件选择器](https://docs.rs/rfd/0.17.2/rfd/struct.FileDialog.html)。切换存储位置和保存期间的防覆盖逻辑相同。
+
 ### 媒体工具的生命周期
 
 开发分支使用 [process-wrap 11.0](https://docs.rs/process-wrap/11.0.0/process_wrap/) 隔离每次调用。Unix 使用独立进程组，Windows 使用 [Job Object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)。取消、超时和异常返回都要先停止任务里的媒体进程，再等管道读取器退出。不会按进程名搜索或结束用户启动的同名程序。回归包含真实 FFmpeg 和多一层启动器的 FFmpeg，须同时通过，不可通过扩大取消时限跳过问题。

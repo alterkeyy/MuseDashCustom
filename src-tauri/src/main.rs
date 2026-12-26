@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod picker;
+
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Mutex,
@@ -124,9 +126,9 @@ fn finish_batch(state: State<'_, Shared>) {
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
         .manage(Shared::default())
         .invoke_handler(tauri::generate_handler![
+            picker::choose_local,
             studio,
             timing,
             audio,

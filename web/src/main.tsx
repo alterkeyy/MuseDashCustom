@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import {
-  albums,
+  chooseMany,
   audition as trialSound,
   basename,
   bound,
@@ -269,7 +269,7 @@ function App() {
     });
   }
   async function open(advanced = false) {
-    const path = await pick(() => choose("选择音视频、工程或谱包"));
+    const path = await pick(() => choose("media"));
     if (path) current.current.openFile(path, advanced);
   }
   function edit(edit: object) {
@@ -403,12 +403,7 @@ function App() {
     else edit({ op: "region", level, a, b, mirror: op === "mirror" });
   }
   async function cover(mode: string) {
-    const path =
-      mode === "file"
-        ? await pick(() =>
-            choose("选择封面", ["jpg", "jpeg", "png", "bmp", "webp"]),
-          )
-        : null;
+    const path = mode === "file" ? await pick(() => choose("cover")) : null;
     if ((mode === "file" && !path) || !stillCurrent()) return;
     run("处理封面", async () => {
       update({
@@ -571,7 +566,7 @@ function App() {
       show({ kind: "batch", result: queue.last });
     if (id === "pack") show({ kind: "pack", files: [] });
     if (id === "verify") {
-      const path = await pick(() => choose("选择要校验的谱包", ["mdm", "mdp"]));
+      const path = await pick(() => choose("verify"));
       if (!path) return;
       run("完整解码并检查文件", async () => {
         const result = await rpc<{ title: string; albums?: unknown[] }>({
@@ -815,7 +810,7 @@ function App() {
           previewChart={previewChart}
           previewRecording={previewRecording}
           acceptChart={acceptChart}
-          pickAlbums={() => pick(albums)}
+          pickAlbums={() => pick(() => chooseMany("albums"))}
           blocked={picking || !!busy}
           {...{
             popup,

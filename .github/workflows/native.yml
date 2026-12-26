@@ -36,6 +36,8 @@ jobs:
       - run: npm run build
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
       - run: npm run native:build
+      - name: Check native picker choices and filenames
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release --features custom-protocol --bin musedash-studio
       - name: Check full CLI workflow
         shell: bash
         run: |

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
-import type { Settings } from "./model";
+import { choose, chooseMany, type Settings } from "./model";
 import type { Popup } from "./Dialogs";
 
 export type BatchResult = {
@@ -57,10 +56,8 @@ export function useBatch(
   const [progress, setProgress] = useState<Progress | null>(null);
   const queue: QueueActions = {
     last,
-    files: () =>
-      pick(() => open({ title: "批量选择媒体或工程", multiple: true })),
-    folder: () =>
-      pick(() => open({ title: "选择批量输出目录", directory: true })),
+    files: () => pick(() => chooseMany("batch")),
+    folder: () => pick(() => choose("folder")),
     async execute(request) {
       const forget = request.type === "forget";
       await run(

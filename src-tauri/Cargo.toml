@@ -16,7 +16,7 @@ required-features = ["desktop"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-build"]
+desktop = ["dep:tauri", "dep:gtk", "dep:rfd", "dep:tauri-build"]
 custom-protocol = ["tauri/custom-protocol"]
 
 [build-dependencies]
@@ -24,7 +24,6 @@ tauri-build = { version = "2", optional = true, features = [] }
 
 [dependencies]
 tauri = { version = "2", optional = true, features = [] }
-tauri-plugin-dialog = { version = "2", optional = true }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
@@ -37,6 +36,12 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 clap = { version = "4", features = ["derive"] }
 base64 = "0.22"
 hound = "3.5"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { version = "0.18.2", optional = true }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+rfd = { version = "0.17.2", optional = true, default-features = false, features = ["common-controls-v6"] }
 
 [profile.dev]
 debug = 0

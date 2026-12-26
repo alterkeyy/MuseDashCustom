@@ -1,5 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { open, save } from "@tauri-apps/plugin-dialog";
 
 export type Note = [number, number, string, number];
 export type Grid = { bpm: number; origin: number; changes: [number, number][] };
@@ -145,28 +144,20 @@ export const sound = (preview: Settings | null = null) =>
 export const audition = (ticket: number, alternate: boolean) =>
   invoke<ArrayBuffer>("trial_audio", { ticket, alternate });
 export const cancel = () => invoke("cancel");
-export const choose = (title: string, extensions?: string[]) =>
-  open({
-    title,
-    filters: extensions ? [{ name: title, extensions }] : undefined,
-  });
-export const albums = () =>
-  open({
-    title: "选择要打包的谱面",
-    multiple: true,
-    filters: [{ name: "谱包", extensions: ["mdm"] }],
-  });
+type Selection = "media" | "cover" | "verify" | "albums" | "batch" | "folder";
+const pickPaths = (
+  request:
+    { kind: Selection } | { kind: "save"; title: string; extension: string },
+) => invoke<string[]>("choose_local", { request });
+export async function choose(kind: Exclude<Selection, "albums" | "batch">) {
+  return (await pickPaths({ kind }))[0] ?? null;
+}
+export async function chooseMany(kind: "albums" | "batch") {
+  const files = await pickPaths({ kind });
+  return files.length ? files : null;
+}
 export async function destination(title: string, extension: string) {
-  const name =
-    title
-      .replace(/[\\/:*?"<>|]/g, "_")
-      .trim()
-      .slice(0, 100) || "Untitled";
-  const file = await save({
-    title: "保存 " + extension.toUpperCase(),
-    defaultPath: name + "." + extension,
-    filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
-  });
+  const [file] = await pickPaths({ kind: "save", title, extension });
   if (!file) return null;
   return file.toLowerCase().endsWith("." + extension)
     ? file
