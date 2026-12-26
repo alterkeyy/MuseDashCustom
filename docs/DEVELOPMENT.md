@@ -1,8 +1,25 @@
 # 开发指南
 
-## 0.5 开发入口
+## 原生工作室开发入口
 
 依赖、命令和交付步骤见 [Tauri 工作室](NATIVE.md#源码构建)，模块边界见 [架构](ARCHITECTURE.md)。先构建 `web/dist` 再做桌面目标检查，独立命令行不需要前端资源。提交 `Cargo.lock` 和 `package-lock.json`，不提交构建产物。Windows 和 Ubuntu 的构建工作流为 `.github/workflows/native.yml`，本地运行不代表托管 CI 已通过。
+
+## 校验版本与本地交付
+
+同步修改 `package.json`、`package-lock.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock` 中工作室自己的版本号。Tauri 配置没有单列版本时采用 [Cargo 版本](https://v2.tauri.app/reference/config/#version)，不要额外维护一份易漂移的数字。运行 `npm run check:version` 和 `npm run test:release`。旧版 Python 保留独立版本线。
+
+从干净提交打包。示例命令在仓库根目录执行，目标目录必须尚不存在。用 Python 3.11 以上的标准库校验完整目录，无需运行其中的程序。
+
+```sh
+npm run release:native -- dist/checkpoint --history
+python3 scripts/verify_native.py dist/checkpoint --commit "$(git rev-parse HEAD)"
+```
+
+交付脚本先核对版本，构建完成后复查工作区和提交号。再检查本地 CLI 完整版本与编解码环境，创建示例工程、单曲和校对音频。打包后检查压缩包目录，使用 `--history` 时额外运行 `git bundle verify`。默认不附历史。产物中的 `build_environment` 指构建机环境，交叉编译不等于目标平台已通过试听。
+
+独立校验器对照内外两层 SHA-256 清单、源码版本及提交号、各平台示例、文件类型、压缩包成员和解压目录。它不解压用户文件，也不验证发布方身份。对外传递时仍需经可信渠道核对来源。原生打包脚本不会推送仓库、创建标签或发布 Release。
+
+## 实窗和回归测试
 
 Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用 FFmpeg 并校验 ZIP、OGG、MDC、MDM 和 MDP。更改事件编码还需执行 [固定源码解析回归](COMPATIBILITY.md)。Linux 桌面测试需要 Xvfb 与 WebKitWebDriver，运行 `npm run test:desktop`，切勿把自动输入脚本指向个人桌面。
 

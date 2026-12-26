@@ -24,7 +24,9 @@
     "test:review": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-review.mjs",
     "test:variation": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-variation.mjs",
     "test:batch": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-batch.mjs",
-    "test:drop": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-drop.mjs"
+    "test:drop": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-drop.mjs",
+    "check:version": "node scripts/native-info.mjs",
+    "test:release": "node --test scripts/test-release.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",

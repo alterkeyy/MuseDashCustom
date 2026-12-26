@@ -26,6 +26,8 @@ jobs:
       - run: rustup override set 1.92.0
       - run: node --version
       - run: npm ci
+      - run: npm run check:version
+      - run: npm run test:release
       - run: npm run format:check
       - run: npm run test:web
       - run: npm audit --omit=dev --audit-level=high
@@ -69,3 +71,4 @@ jobs:
             src-tauri/target/release/musedash-studio.exe
             src-tauri/target/release/mdc
             src-tauri/target/release/mdc.exe
+            src-tauri/target/release/WebView2Loader.dll
