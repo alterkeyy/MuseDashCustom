@@ -140,6 +140,7 @@ fn snapshot(doc: &Document, history: &History, impact: Impact) -> Result<Value> 
             result["charts"][level.to_string()] = serde_json::to_value(gestures(chart)?)?;
         }
         Impact::Grids => result["grids"] = serde_json::to_value(&doc.project.grids)?,
+        Impact::Draft => result["settings"] = serde_json::to_value(&doc.project.settings)?,
         Impact::AllCharts | Impact::Rebuilt => {
             for (level, chart) in &doc.project.charts {
                 result["charts"][level.to_string()] = serde_json::to_value(gestures(chart)?)?;
@@ -151,6 +152,23 @@ fn snapshot(doc: &Document, history: &History, impact: Impact) -> Result<Value> 
         }
     }
     Ok(result)
+}
+
+// Do not rely on an "applied" checkbox from a stale window. The document
+// owns the committed generation and calibrated offset between requests.
+fn verify_recipe(doc: &Document, settings: &Settings, allow_draft: bool) -> Result<()> {
+    let original = &doc.project.settings;
+    ensure!(original.offset == settings.offset, "校准值已更新，请重试");
+    if allow_draft && settings.unapplied {
+        return Ok(());
+    }
+    ensure!(
+        !settings.unapplied
+            && !original.unapplied
+            && original.generation() == settings.generation(),
+        "制谱设置有变动，请先在制谱页处理待应用的参数"
+    );
+    Ok(())
 }
 
 impl Session {
@@ -215,9 +233,15 @@ impl Session {
                 member,
                 options,
             } => {
-                let doc = Document::open(path.as_deref(), member.as_deref(), &options, stop)?;
+                let mut doc = Document::open(path.as_deref(), member.as_deref(), &options, stop)?;
                 let history = History::default();
                 let mut view = snapshot(&doc, &history, Impact::Rebuilt)?;
+                // Present the saved draft, but make undo and future saves start
+                // from the exact recipe that was active when it was written.
+                if doc.project.applied_generation.is_some() {
+                    doc.project.restore_generation()?;
+                    view["applied"] = serde_json::to_value(&doc.project.settings)?;
+                }
                 view["source"] = json!(doc
                     .source
                     .as_deref()
@@ -289,16 +313,14 @@ impl Session {
                 overwrite,
             } => {
                 let doc = active?;
+                verify_recipe(doc, &settings, false)?;
                 self.prompt.write(&path, overwrite, |mode| {
                     doc.guide(&path, &settings, level, mode, stop)
                 })
             }
             Request::Inspect { settings } => {
-                ensure!(
-                    !settings.unapplied,
-                    "制谱设置有变动，请先重新生成或还原设置"
-                );
                 let doc = active?;
+                verify_recipe(doc, &settings, false)?;
                 match doc.compile(&settings) {
                     Ok((_, _, report)) => Ok(report),
                     Err(error) => match error.downcast::<Overflow>() {
@@ -314,18 +336,19 @@ impl Session {
                 overwrite,
                 recovery,
             } => {
-                ensure!(
-                    extension(&path) == "mdc" || !settings.unapplied,
-                    "制谱设置有变动，请先重新生成或还原设置"
-                );
                 let doc = active?;
+                verify_recipe(doc, &settings, extension(&path) == "mdc")?;
                 let save = |mode| {
                     // Keep the applied controls as the undo baseline even if the
                     // user saves a draft with unapplied generation settings.
                     let original = std::mem::replace(&mut doc.project.settings, *settings);
+                    doc.project.applied_generation = (doc.project.settings.unapplied
+                        && !original.unapplied)
+                        .then(|| original.generation());
                     let annotations = std::mem::replace(&mut doc.project.markers, markers);
                     let result = doc.write(&path, mode, stop);
                     doc.project.settings = original;
+                    doc.project.applied_generation = None;
                     doc.project.markers = annotations;
                     result
                 };
@@ -407,10 +430,8 @@ mod tests {
         )?;
         let doc = session.document.as_mut().unwrap();
         doc.duration = 1020.;
-        let settings = Box::new(Settings {
-            bpm: 240.,
-            ..doc.project.settings.clone()
-        });
+        doc.project.settings.bpm = 240.;
+        let settings = Box::new(doc.project.settings.clone());
         doc.project
             .charts
             .get_mut(&3)

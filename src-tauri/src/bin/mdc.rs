@@ -94,6 +94,9 @@ enum Action {
 
 #[derive(Args, Default)]
 struct Options {
+    #[arg(long, value_parser=["restore","apply","keep"],
+        help="草稿处理方式。restore 还原原参数，apply 重制三档，keep 沿用缺失原参数的旧谱")]
+    draft: Option<String>,
     #[arg(long)]
     title: Option<String>,
     #[arg(long)]
@@ -216,6 +219,24 @@ impl Options {
             device: self.device.clone(),
         };
         let mut doc = Document::open(Some(input), member, &import, stop)?;
+        if let Some(mode) = self.draft.as_deref() {
+            ensure!(
+                doc.project.settings.unapplied,
+                "当前工程没有待应用的制谱参数"
+            );
+            match mode {
+                "restore" => doc.project.restore_generation()?,
+                "keep" => {
+                    ensure!(
+                        doc.project.applied_generation.is_none(),
+                        "此草稿已记录原参数，请使用 --draft restore 还原"
+                    );
+                    doc.project.settings.unapplied = false;
+                }
+                "apply" => {}
+                _ => anyhow::bail!("不支持的草稿处理方式"),
+            }
+        }
         let mut cfg = doc.project.settings.clone();
         if let Some(path) = &self.cover {
             doc.cover = media::picture(path)?;
@@ -224,13 +245,18 @@ impl Options {
                 doc.cover = media::extract_cover(input, index, doc.temp.path(), stop)?;
             }
         }
-        let regenerate = self.density.is_some()
+        let regenerate = self.draft.as_deref() == Some("apply")
+            || self.density.is_some()
             || self.pulse.is_some()
             || self.first.is_some()
             || (!saved && self.offset.is_some())
             || self.style.is_some()
             || self.features.is_some()
             || (self.bpm.is_some() && (!saved || cfg.pulse != 0));
+        ensure!(
+            !regenerate || !matches!(self.draft.as_deref(), Some("restore" | "keep")),
+            "保留现谱时不能同时传入重制参数"
+        );
         macro_rules! override_fields {
             ($($field:ident),*) => {$(if let Some(value) = &self.$field { cfg.$field = value.clone(); })*}
         }
@@ -274,6 +300,8 @@ fn check_project(input: &Path, stop: &AtomicBool) -> Result<Value> {
     // A portable draft can be valid without a usable export range.
     let mut result = json!({
         "ok":true, "title":doc.project.settings.title,
+        "unapplied":doc.project.settings.unapplied,
+        "can_restore":doc.project.applied_generation.is_some(),
         "duration_seconds":doc.duration,"events":doc.project.events.len()
     });
     match doc.capacity(&doc.project.settings) {

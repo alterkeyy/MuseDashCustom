@@ -46,6 +46,8 @@
 
 .mdc 版本 1 以 ZIP 保存 music.ogg、cover.png、project.json。JSON 包含 settings、events、charts 和可选 grids。grids 按难度保存导入时的 bpm 与 changes，旧工程缺少时自动分析，事件时间单位为秒。项目只读取固定名称成员，限制成员大小并检查字段类型、时间顺序、轨道和长按配对。
 
+开发版只在 `settings.unapplied` 为真且已知原参数时，写入顶层可选字段 `applied_generation`。字段仅含 bpm、density、pulse、first、style、features 和 special。offset 校准直接平移音符，沿用 settings 内的值。旧版 Python 读回器和 v0.5.0 的 `mdc check` 已读入新草稿。旧版再保存时可能丢弃这个可选字段。新版不会把缺少原参数的草稿当成已生成的谱面。此字段只在 MDC 内使用，MDM 和 MDP 格式不变。
+
 ## 与上游 C# 方法交叉验证
 
 需要 Python 项目依赖、.NET 8 SDK 或可构建 net8.0 的 SDK、.NET 8 运行时和上游指定提交的本地源码。使用已信任的源目录。

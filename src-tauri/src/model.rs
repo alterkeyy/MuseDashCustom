@@ -9,6 +9,19 @@ pub const FEATURES: [&str; 7] = [
     "holds", "cross", "doubles", "mash", "gears", "items", "variants",
 ];
 
+/// Only controls that can be pending in the arrangement editor. Calibration
+/// always moves the existing notes immediately, so offset is not part of this.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Generation {
+    bpm: f64,
+    density: u16,
+    pulse: u8,
+    first: f64,
+    style: String,
+    features: Vec<String>,
+    special: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -68,6 +81,31 @@ impl Default for Settings {
     }
 }
 impl Settings {
+    pub fn generation(&self) -> Generation {
+        Generation {
+            bpm: self.bpm,
+            density: self.density,
+            pulse: self.pulse,
+            first: self.first,
+            style: self.style.clone(),
+            features: self.features.clone(),
+            special: self.special,
+        }
+    }
+
+    fn with_generation(&self, applied: &Generation) -> Self {
+        Self {
+            bpm: applied.bpm,
+            density: applied.density,
+            pulse: applied.pulse,
+            first: applied.first,
+            style: applied.style.clone(),
+            features: applied.features.clone(),
+            special: applied.special,
+            unapplied: false,
+            ..self.clone()
+        }
+    }
     pub fn studio() -> Self {
         Self {
             features: FEATURES.map(String::from).to_vec(),
@@ -201,6 +239,9 @@ impl Grid {
 pub struct Project {
     pub version: u8,
     pub settings: Settings,
+    /// Optional top-level v1 field. Old readers ignore it and retain the draft.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied_generation: Option<Generation>,
     pub charts: BTreeMap<u8, Chart>,
     pub events: Vec<Event>,
     #[serde(default)]
@@ -209,6 +250,16 @@ pub struct Project {
     pub grids: BTreeMap<u8, Grid>,
 }
 impl Project {
+    pub fn restore_generation(&mut self) -> Result<()> {
+        let Some(baseline) = &self.applied_generation else {
+            bail!("此草稿未记录上次制谱参数，可明确保留现谱或重新生成");
+        };
+        let restored = self.settings.with_generation(baseline);
+        restored.check()?;
+        self.settings = restored;
+        self.applied_generation = None;
+        Ok(())
+    }
     /// Calibrate existing objects without replacing hand edits or analytical candidates.
     pub fn shift(&mut self, offset: i32, duration: f64) -> Result<()> {
         ensure!((-5000..=5000).contains(&offset), "偏移必须在 ±5000 毫秒内");
@@ -228,6 +279,10 @@ impl Project {
     }
     pub fn check(&self, duration: f64) -> Result<()> {
         self.settings.check()?;
+        if let Some(baseline) = &self.applied_generation {
+            ensure!(self.settings.unapplied, "工程没有待应用的制谱设置");
+            self.settings.with_generation(baseline).check()?;
+        }
         ensure!(
             self.version == 1 && self.charts.keys().copied().eq(1..=3),
             "工程版本或难度不匹配"

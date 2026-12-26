@@ -36,30 +36,8 @@ import { Inspector } from "./Inspector";
 import type { Diagnostics } from "./Diagnostics";
 import "./studio.css";
 
-function generation(s: Settings) {
-  const {
-    bpm,
-    offset,
-    density,
-    pulse,
-    first,
-    style,
-    features,
-    special,
-    unapplied,
-  } = s;
-  return {
-    bpm,
-    offset,
-    density,
-    pulse,
-    first,
-    style,
-    features,
-    special,
-    unapplied,
-  };
-}
+import { generation, initialRecipe, pendingRecipe } from "./recipe";
+
 function App() {
   const [song, setSong] = useState<Song | null>(null),
     [level, setLevel] = useState(3);
@@ -154,18 +132,15 @@ function App() {
     setDirty(true);
   }
   function patch(fields: Partial<Settings>, pending = false) {
-    setSong((prev) =>
-      prev
-        ? {
-            ...prev,
-            settings: {
-              ...prev.settings,
-              ...fields,
-              ...(pending ? { unapplied: true } : {}),
-            },
-          }
-        : prev,
-    );
+    const applied = baseline.current;
+    setSong((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev.settings, ...fields };
+      return {
+        ...prev,
+        settings: pending ? pendingRecipe(next, applied) : next,
+      };
+    });
     setDirty(true);
   }
   function seek(time: number) {
@@ -182,12 +157,17 @@ function App() {
     const success = await run(
       path ? "读取音频与谱面" : "准备 Orbit 示例",
       async () => {
-        const next = await rpc<Song>({ type: "open", path, member, options });
+        const { applied, ...next } = await rpc<Song & { applied?: Settings }>({
+          type: "open",
+          path,
+          member,
+          options,
+        });
         setRecovery("");
         lastSnapshot.current = null;
         setClipboard(false);
         setRevision((r) => r + 1);
-        baseline.current = next.settings;
+        baseline.current = initialRecipe(next.settings, applied);
         setSong(next);
         setDirty(false);
         setFailure("");
@@ -235,7 +215,7 @@ function App() {
       "更新谱面",
       async () => {
         const reply = await rpc<EditResult>({ type: "edit", edit });
-        if (reply.settings) baseline.current = reply.settings;
+        if (reply.settings) baseline.current = initialRecipe(reply.settings);
         else if (baseline.current && baseline.current.offset !== reply.offset) {
           baseline.current = { ...baseline.current, offset: reply.offset };
         }
@@ -297,7 +277,7 @@ function App() {
   function inspect() {
     if (!song) return;
     if (song.settings.unapplied) {
-      toast.warning("制谱设置尚未应用，请在「制谱」页重新生成或还原");
+      toast.warning("制谱设置尚未应用，请在「制谱」页选择处理方式");
       return;
     }
     if (overflowed(capacity)) {
@@ -522,9 +502,13 @@ function App() {
                 player.pause();
                 edit({ op: "regenerate", settings: song.settings });
               }}
+              canRestore={baseline.current !== null}
               reset={() => {
-                if (baseline.current)
-                  patch(generation({ ...baseline.current, unapplied: false }));
+                if (baseline.current) patch(generation(baseline.current));
+                else {
+                  player.pause();
+                  void edit({ op: "keepChart" });
+                }
               }}
               grid={() => show({ kind: "grid" })}
             />
@@ -560,7 +544,7 @@ function App() {
           )}
           <span className="state">
             {song?.settings.unapplied
-              ? "制谱参数待应用"
+              ? (dirty ? "未保存" : "草稿已保存") + " · 制谱参数待应用"
               : dirty
                 ? "工程有未保存的修改"
                 : ""}

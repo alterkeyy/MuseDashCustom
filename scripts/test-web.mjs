@@ -156,3 +156,45 @@ test("indexed picking agrees with full search on mixed hold, double and tap char
     }
   }
 });
+
+import { initialRecipe, pendingRecipe } from "../web/src/recipe.ts";
+
+test("a saved draft cannot silently replace the last applied controls", () => {
+  const applied = {
+    density: 100,
+    features: ["holds", "mash"],
+    unapplied: false,
+  };
+  const draft = { ...applied, density: 45, unapplied: true };
+  assert.equal(initialRecipe(applied), applied);
+  assert.equal(initialRecipe(draft), null);
+  assert.equal(initialRecipe(draft, applied), applied);
+  assert.equal(pendingRecipe(applied, null).unapplied, true);
+  assert.equal(pendingRecipe(draft, applied).unapplied, true);
+});
+
+test("returning to the original recipe preserves draft metadata and feature order", () => {
+  const original = {
+    density: 80,
+    features: ["holds", "mash"],
+    offset: 0,
+    unapplied: false,
+  };
+  const edited = {
+    ...original,
+    features: ["mash", "holds"],
+    title: "新曲",
+    offset: 20,
+    unapplied: true,
+  };
+  assert.deepEqual(pendingRecipe(edited, original), {
+    ...original,
+    title: "新曲",
+    offset: 20,
+  });
+  assert.equal(
+    pendingRecipe({ ...edited, features: ["gears", "mash"] }, original)
+      .unapplied,
+    true,
+  );
+});

@@ -53,6 +53,7 @@ pub enum Impact {
     },
     Level(u8),
     Grids,
+    Draft,
     AllCharts,
     Rebuilt,
 }
@@ -138,6 +139,7 @@ fn modify(
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum Edit {
+    KeepChart,
     Note {
         level: u8,
         index: Option<usize>,
@@ -168,6 +170,7 @@ pub enum Edit {
 }
 
 enum Change {
+    Draft(bool),
     Point(u8, PointChange),
     Chart(u8, Chart),
     Shift(i32),
@@ -177,6 +180,7 @@ enum Change {
 impl Change {
     fn impact(&self) -> Impact {
         match self {
+            Self::Draft(_) => Impact::Draft,
             Self::Point(level, point) => Impact::Note {
                 level: *level,
                 remove: point.before.as_ref().map(|p| p.index),
@@ -193,11 +197,12 @@ impl Change {
             Self::Point(..) => 2,
             Self::Chart(_, c) => c.len(),
             Self::Rebuild(c, _) => c.values().map(Vec::len).sum(),
-            Self::Grid(..) | Self::Shift(_) => 0,
+            Self::Grid(..) | Self::Shift(_) | Self::Draft(_) => 0,
         }
     }
     fn swap(&mut self, p: &mut Project, duration: f64) -> Result<()> {
         match self {
+            Self::Draft(unapplied) => std::mem::swap(unapplied, &mut p.settings.unapplied),
             Self::Shift(offset) => {
                 let current = p.settings.offset;
                 p.shift(*offset, duration)?;
@@ -271,6 +276,14 @@ impl History {
                 let change = self.future.pop().unwrap();
                 self.push(change);
                 return Ok(impact);
+            }
+            Edit::KeepChart => {
+                ensure!(
+                    p.settings.unapplied && p.applied_generation.is_none(),
+                    "当前不是缺少原参数的草稿"
+                );
+                p.settings.unapplied = false;
+                Change::Draft(true)
             }
             Edit::Shift { offset } => {
                 let previous = p.settings.offset;
@@ -359,6 +372,7 @@ mod tests {
         let mut saved = History::default();
         let mut project = Project {
             version: 1,
+            applied_generation: None,
             settings: Settings::default(),
             charts: BTreeMap::from([(3, chart.clone())]),
             events: vec![],

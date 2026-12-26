@@ -153,6 +153,7 @@ fn read_album(z: &mut ZipArchive<File>) -> Result<Project> {
     ensure!(!charts.is_empty(), "没有有效难度");
     Ok(Project {
         version: 1,
+        applied_generation: None,
         settings: cfg,
         charts,
         grids,
@@ -300,6 +301,7 @@ impl Document {
             };
             Project {
                 version: 1,
+                applied_generation: None,
                 settings: cfg,
                 charts: BTreeMap::new(),
                 events: vec![],
@@ -387,6 +389,7 @@ impl Document {
         }
         self.project.settings = cfg.clone();
         self.project.settings.unapplied = false;
+        self.project.applied_generation = None;
         self.project.charts = charts;
         Ok(())
     }

@@ -1123,3 +1123,35 @@ label.tick {
 button[data-close-button] {
   min-height: 0;
 }
+.recipe-state {
+  margin-top: 16px;
+  padding: 0 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  font-size: 13px;
+  color: var(--muted);
+  border-radius: 8px;
+  background: var(--field);
+}
+.recipe-state span:first-child {
+  font-weight: 600;
+  color: var(--air);
+}
+.recipe-state[data-pending="true"] {
+  background: #352837;
+}
+.recipe-state[data-pending="true"] span:first-child,
+.recipe-state button.text {
+  color: #ffc297;
+}
+.recipe-state button.text {
+  font-size: 13px;
+  min-height: 28px;
+  padding: 4px;
+}
+.recipe-detail {
+  padding-top: 8px;
+}

@@ -27,6 +27,7 @@ type Props = {
   patch: (change: Partial<Settings>, generation?: boolean) => void;
   cover: (mode: string) => void;
   regen: () => void;
+  canRestore: boolean;
   reset: () => void;
   time: () => number;
   seek: (t: number) => void;
@@ -140,6 +141,7 @@ export function Inspector({
   patch,
   cover,
   regen,
+  canRestore,
   reset,
   time,
   seek,
@@ -381,6 +383,35 @@ export function Inspector({
         </section>
       </Tabs.Content>
       <Tabs.Content value="制谱">
+        <div className="recipe-state" data-pending={cfg.unapplied}>
+          <span role="status">
+            {cfg.unapplied ? (canRestore ? "待应用" : "旧草稿") : "当前编排"}
+          </span>
+          {cfg.unapplied ? (
+            <button
+              className="text"
+              data-action="restore"
+              onClick={reset}
+              title={
+                canRestore
+                  ? "保留手改音符、校准与曲目信息"
+                  : "恢复文件中保存的参数并保留谱面，可撤销"
+              }
+            >
+              <RotateCcw />
+              {canRestore ? "还原制谱参数" : "沿用旧谱与已存参数"}
+            </button>
+          ) : (
+            <span>
+              {styles[cfg.style]} · {cfg.density}%
+            </span>
+          )}
+        </div>
+        {cfg.unapplied && !canRestore && (
+          <p className="recipe-detail">
+            旧草稿没有记录原参数。可重新生成，或保留手改谱面并使用文件里保存的参数。沿用后请校对拍点。
+          </p>
+        )}
         <section>
           <h2>节拍与落点</h2>
           <button type="button" onClick={tap}>
@@ -479,12 +510,6 @@ export function Inspector({
             <Sparkles />
             重新生成三档
           </button>
-          {cfg.unapplied && (
-            <button className="text" onClick={reset}>
-              <RotateCcw />
-              还原制谱参数
-            </button>
-          )}
         </section>
       </Tabs.Content>
       <Tabs.Content value="定位">
