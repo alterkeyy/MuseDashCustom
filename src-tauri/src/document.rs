@@ -1,3 +1,4 @@
+pub mod practice;
 pub use crate::workload::profile;
 use crate::{archive as zipio, arrange, bms, dsp, media, model::*};
 use anyhow::{bail, ensure, Context, Result};

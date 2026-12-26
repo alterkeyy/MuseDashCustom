@@ -12,7 +12,7 @@ use std::{
 };
 use studio::{
     archive,
-    document::{check_album, extension, Document},
+    document::{check_album, extension, practice::Practice, Document},
     editor::{Edit, History},
     media,
     variation::{Choice, Plan, Target},
@@ -38,6 +38,28 @@ struct Cli {
 enum Action {
     /// 离线检查 FFmpeg、ffprobe、临时目录与 Vorbis 编解码
     Doctor,
+    /// 将 MDC 或 MDM 的选区重复为独立单档练习谱
+    Practice {
+        input: PathBuf,
+        #[arg(short, long, required_unless_present = "dry_run")]
+        output: Option<PathBuf>,
+        #[arg(
+            long,
+            conflicts_with = "output",
+            help = "只编译练习谱并显示数量和时长，不输出文件"
+        )]
+        dry_run: bool,
+        #[arg(long,value_parser=clap::value_parser!(u8).range(1..=3))]
+        level: u8,
+        #[arg(long,num_args=2,value_names=["开始","结束"],value_parser=seconds,required=true)]
+        range: Vec<f64>,
+        #[arg(long,default_value_t=100,value_parser=clap::value_parser!(u16).range(50..=125),help="速度百分比，速度和音高同步改变")]
+        speed: u16,
+        #[arg(long,default_value_t=3,value_parser=clap::value_parser!(u8).range(1..=12),help="练习轮数")]
+        repeats: u8,
+        #[arg(long,default_value_t=1000,value_parser=clap::value_parser!(u16).range(250..=5000),help="每轮结束后的静音毫秒数")]
+        gap_ms: u16,
+    },
     /// 试编 MDC 的一个难度或指定区间，全曲制谱设置不变
     Vary {
         input: PathBuf,
@@ -501,6 +523,44 @@ fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
                 failure = Some("核心环境检查未通过，详见结果");
             }
             serde_json::to_value(report)?
+        }
+        Action::Practice {
+            input,
+            output,
+            level,
+            range,
+            speed,
+            repeats,
+            gap_ms,
+            ..
+        } => {
+            ensure!(
+                matches!(extension(&input).as_str(), "mdc" | "mdm"),
+                "请选择 MDC 工程或 MDM 单曲"
+            );
+            let (a, b) = region_points(&range)?;
+            let destination = output
+                .map(|path| -> Result<_> {
+                    ensure!(extension(&path) == "mdm", "练习谱请导出为 MDM");
+                    let mode = archive::Publish::plan(&path, cli.overwrite)?;
+                    Ok((path, mode))
+                })
+                .transpose()?;
+            let doc = Document::open(Some(&input), None, &Default::default(), stop)?;
+            let plan = Practice {
+                level,
+                a,
+                b,
+                speed,
+                repeats,
+                gap_ms,
+            }
+            .prepare(&doc, &doc.project.settings, stop)?;
+            if let Some((file, mode)) = destination {
+                plan.write(&file, mode, stop)?
+            } else {
+                plan.summary
+            }
         }
         Action::Vary {
             input,

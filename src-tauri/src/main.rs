@@ -83,6 +83,18 @@ async fn audio(state: State<'_, Shared>, preview: Option<Settings>) -> Result<Re
 }
 
 #[tauri::command]
+async fn practice_audio(
+    state: State<'_, Shared>,
+    spec: studio::document::practice::Practice,
+    settings: Settings,
+) -> Result<Response, String> {
+    dispatch(state.inner().clone(), move |s, stop| {
+        s.practice_audio(spec, &settings, stop).map(Response::new)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn trial_audio(
     state: State<'_, Shared>,
     ticket: u64,
@@ -133,6 +145,7 @@ fn main() {
             timing,
             audio,
             trial_audio,
+            practice_audio,
             cancel,
             batch,
             finish_batch

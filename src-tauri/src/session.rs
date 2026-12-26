@@ -3,7 +3,7 @@
 use crate::{
     archive,
     capacity::{Capacity, Overflow},
-    document::{check_album, extension, Document},
+    document::{check_album, extension, practice::Practice, Document},
     editor::{gestures, Edit, History, Impact},
     media,
     model::*,
@@ -21,6 +21,13 @@ use std::{
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Request {
+    Practice {
+        settings: Box<Settings>,
+        spec: Practice,
+        path: Option<PathBuf>,
+        #[serde(default)]
+        overwrite: bool,
+    },
     PreviewAlignment {
         edit: crate::alignment::Alignment,
         settings: Box<Settings>,
@@ -254,6 +261,17 @@ impl Session {
         Ok(fs::read(doc.music())?)
     }
 
+    pub fn practice_audio(
+        &self,
+        spec: Practice,
+        settings: &Settings,
+        stop: &AtomicBool,
+    ) -> Result<Vec<u8>> {
+        let doc = self.document.as_ref().context("请先打开歌曲")?;
+        verify_recipe(doc, settings, false)?;
+        spec.prepare(doc, settings, stop)?.audition(stop)
+    }
+
     pub fn trial_audio(&self, ticket: u64, alternate: bool, stop: &AtomicBool) -> Result<Vec<u8>> {
         let plan = self
             .staged
@@ -302,6 +320,10 @@ impl Session {
                 overwrite: true,
                 recovery: false,
                 ..
+            } | Request::Practice {
+                path: Some(_),
+                overwrite: true,
+                ..
             } | Request::Guide {
                 overwrite: true,
                 ..
@@ -314,6 +336,24 @@ impl Session {
         }
         let active = self.document.as_mut().context("请先打开歌曲");
         match request {
+            Request::Practice {
+                spec,
+                settings,
+                path,
+                overwrite,
+            } => {
+                let doc = active?;
+                verify_recipe(doc, &settings, false)?;
+                let plan = spec.prepare(doc, &settings, stop)?;
+                if let Some(file) = path {
+                    ensure!(extension(&file) == "mdm", "练习谱请导出为 MDM");
+                    self.prompt
+                        .write(&file, overwrite, |mode| plan.write(&file, mode, stop))
+                } else {
+                    ensure!(!overwrite, "预览不支持覆盖");
+                    Ok(plan.summary)
+                }
+            }
             Request::PreviewAlignment { edit, settings } => {
                 let doc = active?;
                 verify_recipe(doc, &settings, false)?;
