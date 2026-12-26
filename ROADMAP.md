@@ -1,6 +1,6 @@
 # MuseDashCustom Studio 发展路线图
 
-2026 年 12 月 26 日更新 · 当前开发版本 0.6.0-alpha.1 · 已发布 [v0.5.0 预发布版](https://github.com/alterkeyy/MuseDashCustom/releases/tag/v0.5.0) · [现状、测量与复现方法](docs/STATUS-0.5.0.md)
+2026 年 12 月 26 日更新 · 当前开发版本 0.6.0-alpha.2 · 已发布 [v0.5.0 预发布版](https://github.com/alterkeyy/MuseDashCustom/releases/tag/v0.5.0) · [现状、测量与复现方法](docs/STATUS-0.5.0.md)
 
 开发分支已完成 21 档预检与读回一致性对照、长曲容量提示和离线环境检查。已验证的范围包括本机离线流程与部分托管构建。双平台游戏实测仍待安排。当前先验证长曲资源、复杂节奏和局部编辑质量。进展与实际交付以[开发记录](PROGRESS.md)为准。
 
