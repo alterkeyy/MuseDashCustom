@@ -62,12 +62,19 @@ with zipfile.ZipFile(sys.argv[1]) as source, zipfile.ZipFile(sys.argv[2],"x") as
       old,
     ]);
     async function reopen(file) {
+      // Saving now updates the caption immediately. Wait for a new inspector,
+      // not just the same basename, when opening the project we just wrote.
+      await js("window.previousInspector=document.querySelector('.inspector')");
       await chooseFile("button.open", join(folder, file));
       await until(
         async () =>
-          (await text(".filename")) === file && !(await present(".busy")),
+          (await text(".filename")) === file &&
+          (await js(
+            "return !window.previousInspector.isConnected && !document.querySelector('.shell[inert]')",
+          )),
         "open " + file,
       );
+      await js("delete window.previousInspector");
       await click(editTab);
       await until(() => present(restore), "reopened pending controls");
       assert.equal(await current(), false);

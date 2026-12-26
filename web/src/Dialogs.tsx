@@ -6,7 +6,6 @@ import { Toolbox, Shortcuts } from "./Toolbox";
 import { Numeric } from "./Inspector";
 import { DiagnosticReport, type Diagnostics } from "./Diagnostics";
 import {
-  albums,
   basename,
   clock,
   defaults,
@@ -37,11 +36,13 @@ export type Popup =
 function Sheet({
   title,
   kind,
+  blocked,
   close,
   children,
 }: {
   title: string;
   kind: Popup["kind"];
+  blocked: boolean;
   close: () => void;
   children: ReactNode;
 }) {
@@ -49,13 +50,14 @@ function Sheet({
     <Dialog.Root
       open
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open && !blocked) close();
       }}
     >
       <Dialog.Portal>
         <Dialog.Overlay className="shade" />
         <Dialog.Content
           className="modal"
+          inert={blocked}
           data-panel={kind}
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => {
@@ -84,6 +86,8 @@ function Sheet({
 }
 export function Dialogs({
   popup,
+  pickAlbums,
+  blocked,
   close,
   song,
   level,
@@ -99,6 +103,8 @@ export function Dialogs({
   tool,
 }: {
   popup: Popup;
+  pickAlbums: () => Promise<string[] | null>;
+  blocked: boolean;
   close: () => void;
   song: Song | null;
   level: number;
@@ -124,7 +130,7 @@ export function Dialogs({
   );
   const [error, fail] = useState("");
   const sheet = (title: string, body: ReactNode) => (
-    <Sheet close={close} title={title} kind={popup.kind}>
+    <Sheet blocked={blocked} close={close} title={title} kind={popup.kind}>
       {body}
     </Sheet>
   );
@@ -365,7 +371,7 @@ export function Dialogs({
           <button
             className="wide"
             onClick={async () => {
-              const paths = await albums();
+              const paths = await pickAlbums();
               if (paths) setFiles([...new Set([...files, ...paths])]);
             }}
           >

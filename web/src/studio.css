@@ -338,6 +338,9 @@ kbd {
   text-overflow: ellipsis;
 }
 .state {
+  color: var(--air);
+}
+.state[data-dirty="true"] {
   color: #ffc297;
 }
 .status button {

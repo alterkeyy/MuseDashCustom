@@ -10,6 +10,8 @@ Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用
 
 运行 `npm run test:drafts` 会在同样的独立窗口保存待应用的草稿、重新打开并还原。脚本用 Python 标准库在私有临时目录构造一份缺少原参数的旧版文件，验证用户明确选择与撤销。
 
+用 `npm run test:tools` 检查中文搜索、键盘选择、焦点提示和最小窗口。用 `npm run test:files` 验证系统选择器取消、延迟编辑、磁盘标题、另存后文件名、放弃修改提示及导出取消。上述用例依赖桌面和 CLI 两个程序在同一构建目录。
+
 Linux 下可用 `npm run bench:load -- src-tauri/target/release/musedash-studio dist/perf-input/180.mdc 20 60` 记录重新打开与连续播放。最后两个数字指定预热后的打开次数和播放秒数，播放设为 0 时只测打开。输入来自 `scripts/native_fixtures.py`。测试使用专用 Xvfb、WebKitWebDriver 与 xdotool。仅在测试窗口里观察页面解锁、音频可播放事件和动画回调，使用 /proc 读取这个窗口所属进程树的 RSS 和描述符数量。口径与限制见[性能说明](PERFORMANCE.md)。
 
 ## 0.4.1 回归环境

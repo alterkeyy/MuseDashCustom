@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import {
+  albums,
   basename,
   batch,
   cancel,
@@ -43,6 +44,7 @@ import { generation, initialRecipe, pendingRecipe } from "./recipe";
 function App() {
   const [song, setSong] = useState<Song | null>(null),
     [level, setLevel] = useState(3);
+  const [picking, setPicking] = useState(false);
   const [dirty, setDirty] = useState(false),
     [busy, label] = useState("");
   const [popup, show] = useState<Popup | null>(null),
@@ -57,7 +59,30 @@ function App() {
   const active = useRef(false),
     baseline = useRef<Settings | null>(null),
     url = useRef("");
-  const locked = !!busy || !!popup;
+  const activeSong = useRef(song);
+  activeSong.current = song;
+  const locked = !!busy || !!popup || picking;
+  // The native chooser can stay open while IPC or a delayed form update is
+  // delivered. Reserve the session without showing a cancellable encoder job.
+  async function pick<T>(work: () => Promise<T | null>): Promise<T | null> {
+    if (active.current) return null;
+    active.current = true;
+    setPicking(true);
+    try {
+      return await work();
+    } catch (e) {
+      toast.error("无法打开文件对话框 · " + String(e));
+      return null;
+    } finally {
+      active.current = false;
+      setPicking(false);
+    }
+  }
+  function stillCurrent() {
+    if (activeSong.current === song) return true;
+    toast.warning("选择文件时工程已变化，请检查当前内容后重试");
+    return false;
+  }
   const close = () => {
     if (popup?.kind === "preview") URL.revokeObjectURL(popup.url);
     show(null);
@@ -211,8 +236,8 @@ function App() {
     });
   }
   async function open(advanced = false) {
-    const path = await choose("选择音视频、工程或谱包");
-    if (path) openFile(path, advanced);
+    const path = await pick(() => choose("选择音视频、工程或谱包"));
+    if (path) current.current.openFile(path, advanced);
   }
   async function edit(edit: object) {
     return run(
@@ -251,13 +276,15 @@ function App() {
     } else if (op === "paste") edit({ op, level, at: player.currentTime });
     else edit({ op: "region", level, a, b, mirror: op === "mirror" });
   }
-  function cover(mode: string) {
+  async function cover(mode: string) {
+    const path =
+      mode === "file"
+        ? await pick(() =>
+            choose("选择封面", ["jpg", "jpeg", "png", "bmp", "webp"]),
+          )
+        : null;
+    if ((mode === "file" && !path) || !stillCurrent()) return;
     run("处理封面", async () => {
-      const path =
-        mode === "file"
-          ? await choose("选择封面", ["jpg", "jpeg", "png", "bmp", "webp"])
-          : null;
-      if (mode === "file" && !path) return;
       update({
         cover: await rpc<string>({
           type: "cover",
@@ -305,13 +332,14 @@ function App() {
     request: object,
     after?: () => void,
   ) {
-    const path = await destination(title, extension);
+    const path = await pick(() => destination(title, extension));
     if (!path) return;
     if (path === recovery) {
       toast.warning("请另选文件，避免覆盖当前恢复副本");
       return;
     }
     const save = async (overwrite: boolean) => {
+      if (extension !== "mdp" && !stillCurrent()) return;
       let saved = false;
       await run("写入并回读 " + extension.toUpperCase(), async () => {
         const result = await rpc<{ confirm_overwrite?: boolean }>({
@@ -323,9 +351,18 @@ function App() {
           show({ kind: "overwrite", path, next: () => save(true) });
           return;
         }
-        saved = true;
         show(null);
-        if (extension === "mdc") setDirty(false);
+        if (extension === "mdc") {
+          if (activeSong.current !== song) {
+            toast.warning("已保存较早的内容，新的修改仍待保存");
+            return;
+          }
+          setSong((prev) =>
+            prev ? { ...prev, source: basename(path) } : prev,
+          );
+          setDirty(false);
+        }
+        saved = true;
         toast.success(
           (extension === "mdc" ? "工程已保存" : "已导出") +
             " · " +
@@ -374,8 +411,10 @@ function App() {
         toast.info("已停止自动保存，已有恢复文件会保留");
         return;
       }
-      const path = await destination(song.settings.title + "-recovery", "mdc");
-      if (path) await snapshot(path, false);
+      const path = await pick(() =>
+        destination(song.settings.title + "-recovery", "mdc"),
+      );
+      if (path && stillCurrent()) await snapshot(path, false);
     }
     if (id === "demo") protect(() => load(null));
     if (id === "guide" && song?.settings.unapplied) {
@@ -399,7 +438,7 @@ function App() {
     }
     if (id === "pack") show({ kind: "pack", files: [] });
     if (id === "verify") {
-      const path = await choose("选择要校验的谱包", ["mdm", "mdp"]);
+      const path = await pick(() => choose("选择要校验的谱包", ["mdm", "mdp"]));
       if (!path) return;
       run("完整解码并检查文件", async () => {
         const result = await rpc<{ title: string; albums?: unknown[] }>({
@@ -472,7 +511,7 @@ function App() {
   }, [locked, song, dirty, capacity]);
   return (
     <>
-      <div className="shell" inert={!!busy}>
+      <div className="shell" inert={!!busy || picking}>
         <header className="appbar">
           <div className="brand">
             <span className="logo">
@@ -598,12 +637,18 @@ function App() {
               恢复副本已开启
             </span>
           )}
-          <span className="state">
+          <span
+            className="state"
+            data-dirty={dirty || !!song?.settings.unapplied}
+            role="status"
+          >
             {song?.settings.unapplied
               ? (dirty ? "未保存" : "草稿已保存") + " · 制谱参数待应用"
               : dirty
                 ? "工程有未保存的修改"
-                : ""}
+                : song?.source?.toLowerCase().endsWith(".mdc")
+                  ? "工程已保存"
+                  : ""}
           </span>
           <button
             className="text"
@@ -617,6 +662,8 @@ function App() {
       </div>
       {popup && (
         <Dialogs
+          pickAlbums={() => pick(albums)}
+          blocked={picking || !!busy}
           {...{
             popup,
             close,

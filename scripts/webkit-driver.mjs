@@ -116,7 +116,7 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
         ctrlKey,
       );
     const count = async () => parseInt(await text(".count"), 10);
-    const chooseFile = async (selector, path) => {
+    const chooseFile = async (selector, path, beforeSubmit) => {
       await click(selector);
       const tool = (...args) =>
         execFileSync("xdotool", args, {
@@ -140,6 +140,25 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
         }
       }, "native file dialog");
       tool("windowfocus", "--sync", id);
+      if (beforeSubmit) await beforeSubmit();
+      if (path === null) {
+        tool("key", "Escape");
+        await until(() => {
+          try {
+            return !tool(
+              "search",
+              "--onlyvisible",
+              "--name",
+              "保存 MD|选择音视频|保存 OGG|选择要打包的谱面",
+            )
+              .split("\n")
+              .includes(id);
+          } catch {
+            return true;
+          }
+        }, "cancel native picker");
+        return;
+      }
       tool("key", "--clearmodifiers", "ctrl+l");
       tool("key", "--clearmodifiers", "ctrl+a");
       tool("type", "--delay", "4", path);

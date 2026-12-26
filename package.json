@@ -9,7 +9,7 @@
     "tauri": "tauri",
     "desktop": "tauri dev",
     "native:build": "tauri build --no-bundle",
-    "format:check": "prettier --check web/src web/index.html scripts/native-smoke.mjs scripts/native-release.mjs scripts/test-web.mjs scripts/bench-web.mjs scripts/webkit-driver.mjs scripts/test-startup.mjs scripts/test-drafts.mjs scripts/bench-load.mjs scripts/test-tools.mjs",
+    "format:check": "prettier --check web/src web/index.html scripts/native-smoke.mjs scripts/native-release.mjs scripts/test-web.mjs scripts/bench-web.mjs scripts/webkit-driver.mjs scripts/test-startup.mjs scripts/test-drafts.mjs scripts/bench-load.mjs scripts/test-tools.mjs scripts/test-files.mjs",
     "test:desktop": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/native-smoke.mjs",
     "release:native": "node scripts/native-release.mjs",
     "test:web": "node --experimental-strip-types --test scripts/test-web.mjs",
@@ -17,7 +17,8 @@
     "test:startup": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-startup.mjs",
     "test:drafts": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-drafts.mjs",
     "bench:load": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/bench-load.mjs",
-    "test:tools": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-tools.mjs"
+    "test:tools": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-tools.mjs",
+    "test:files": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-files.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",
