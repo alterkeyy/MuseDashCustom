@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { TrialAudio, type Audition } from "./TrialAudio";
+import { useCallback, useRef, useState, type RefObject } from "react";
 import {
   ArrowRight,
   Check,
@@ -44,6 +45,8 @@ export type Trial = {
   };
 };
 type Props = {
+  audition: Audition;
+  volume: number;
   song: Song;
   level: number;
   target: Target;
@@ -61,19 +64,21 @@ const playStyles: Record<string, { name: string; enabled?: string[] }> = {
 };
 
 function ShortChart({
+  cursor,
   notes,
   start,
   end,
   title,
   counts,
 }: {
+  cursor: RefObject<SVGPathElement | null>;
   notes: Note[];
   start: number;
   end: number;
   title: string;
   counts: Totals;
 }) {
-  const px = (t: number) => 8 + bound((t - start) / (end - start), 0, 1) * 582;
+  const px = (t: number) => sampleX((t - start) / (end - start));
   return (
     <div className="excerpt">
       <div>
@@ -144,12 +149,23 @@ function ShortChart({
             />
           );
         })}
+        <path
+          ref={cursor}
+          className="trial-cursor"
+          d="M0,0 V58"
+          stroke="#fff"
+          transform="translate(-10,0)"
+        />
       </svg>
     </div>
   );
 }
 
+const sampleX = (fraction: number) => 8 + bound(fraction, 0, 1) * 582;
+
 export function Variation({
+  audition,
+  volume,
   song,
   level,
   target,
@@ -164,6 +180,13 @@ export function Variation({
   const [style, setStyle] = useState(settings.style);
   const [focus, setFocus] = useState("current");
   const [trial, show] = useState<Trial>();
+  const oldCursor = useRef<SVGPathElement>(null);
+  const newCursor = useRef<SVGPathElement>(null);
+  const follow = useCallback((fraction: number) => {
+    const transform = "translate(" + sampleX(fraction) + ",0)";
+    oldCursor.current?.setAttribute("transform", transform);
+    newCursor.current?.setAttribute("transform", transform);
+  }, []);
   const locks = song.protected_ranges?.[level] ?? [];
   const local = target.kind === "region";
   async function generate() {
@@ -277,17 +300,33 @@ export function Variation({
             </div>
             <ShortChart
               {...sample}
+              cursor={oldCursor}
               notes={sample.before}
               counts={trial.before}
               title="原谱"
             />
             <ShortChart
               {...sample}
+              cursor={newCursor}
               notes={sample.after}
               counts={trial.after}
               title="试编"
             />
+            {trial.ticket !== null && (
+              <TrialAudio
+                key={trial.ticket}
+                follow={follow}
+                ticket={trial.ticket}
+                length={sample.end - sample.start}
+                volume={volume}
+                load={audition}
+              />
+            )}
             <p>
+              {trial.ticket !== null &&
+                (volume === 0
+                  ? "主音量已静音。"
+                  : "试听使用原曲和编辑时刻的击打提示。")}
               数量按{local ? "所选区间" : "当前整档"}统计，缩略图展示
               {trial.ticket ? "首次变化附近" : "开头"}最多 8 秒的编辑谱面。
               {sample.limited && "每排仅显示前 128 组。"}

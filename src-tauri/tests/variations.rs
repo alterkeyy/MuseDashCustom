@@ -181,3 +181,48 @@ fn cli_preview_is_read_only_and_matches_the_applied_project() -> Result<()> {
     assert_eq!(fs::read(src)?, bytes);
     Ok(())
 }
+
+#[test]
+fn comparison_audio_uses_one_review_window_and_does_not_consume_acceptance() -> Result<()> {
+    let stop = &AtomicBool::new(false);
+    let mut session = Session::default();
+    let view = send(&mut session, json!({"type":"open","path":null}))?;
+    let mut request = preview(&view["settings"]);
+    request["choice"]["target"] = json!({"kind":"region","a":8000,"b":20000});
+    let plan = send(&mut session, request)?;
+    let ticket = plan["ticket"].as_u64().unwrap();
+    let duration =
+        plan["sample"]["end"].as_f64().unwrap() - plan["sample"]["start"].as_f64().unwrap();
+    assert!((duration - 8.).abs() < 1e-6);
+    assert!(session.trial_audio(ticket + 1, false, stop).is_err());
+    assert!(session
+        .trial_audio(ticket, false, &AtomicBool::new(true))
+        .is_err());
+    let tmp = tempfile::tempdir()?;
+    let get = |alternate| -> Result<Vec<f32>> {
+        let data = session.trial_audio(ticket, alternate, stop)?;
+        assert!(data.starts_with(b"OggS"));
+        let path = tmp
+            .path()
+            .join(if alternate { "after.ogg" } else { "before.ogg" });
+        std::fs::write(&path, data)?;
+        let actual = studio::media::decode_duration(&path, stop)?;
+        assert!((actual - duration).abs() < 0.05, "{actual} vs {duration}");
+        studio::media::samples(&path, stop)
+    };
+    let old = get(false)?;
+    let new = get(true)?;
+    assert_eq!(old.len(), new.len());
+    assert!(
+        old.iter()
+            .zip(&new)
+            .filter(|(x, y)| (*x - *y).abs() > 0.01)
+            .count()
+            > 200
+    );
+    apply(&mut session, &plan["ticket"])?;
+    assert!(session.trial_audio(ticket, true, stop).is_err());
+    let old_again = edit(&mut session, json!({"op":"undo"}))?;
+    assert_eq!(old_again["charts"]["3"], view["charts"]["3"]);
+    Ok(())
+}

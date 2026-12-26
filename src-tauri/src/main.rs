@@ -80,6 +80,18 @@ async fn audio(state: State<'_, Shared>, preview: Option<Settings>) -> Result<Re
 }
 
 #[tauri::command]
+async fn trial_audio(
+    state: State<'_, Shared>,
+    ticket: u64,
+    alternate: bool,
+) -> Result<Response, String> {
+    dispatch(state.inner().clone(), move |s, stop| {
+        s.trial_audio(ticket, alternate, stop).map(Response::new)
+    })
+    .await
+}
+
+#[tauri::command]
 fn cancel(state: State<'_, Shared>) {
     if let Ok(current) = state.current.lock() {
         if let Some(stop) = current.as_ref() {
@@ -108,7 +120,12 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Shared::default())
         .invoke_handler(tauri::generate_handler![
-            studio, timing, audio, cancel, batch
+            studio,
+            timing,
+            audio,
+            trial_audio,
+            cancel,
+            batch
         ])
         .run(tauri::generate_context!())
         .expect("无法启动 MuseDashCustom");

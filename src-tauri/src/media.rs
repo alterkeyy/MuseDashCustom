@@ -382,6 +382,11 @@ pub enum Render<'a> {
     Full,
     Preview,
     Guide(&'a Path),
+    Audition {
+        cues: &'a Path,
+        start: f64,
+        length: f64,
+    },
 }
 pub fn render(
     dir: &Path,
@@ -393,17 +398,23 @@ pub fn render(
 ) -> Result<()> {
     let preview = matches!(mode, Render::Preview);
     let full = cfg.duration(duration)?;
-    let start = if !preview {
-        0.
-    } else if cfg.preview >= 0. {
-        cfg.preview
-    } else {
-        (full * 0.33).min(full - cfg.length).max(0.)
-    };
-    let length = if preview {
-        cfg.length.min(full - start)
-    } else {
-        full
+    let (start, length) = match mode {
+        Render::Audition { start, length, .. } => {
+            ensure!(
+                start >= 0. && (0.249..=8.001).contains(&length) && start + length <= full + 0.001,
+                "试编区间超出歌曲"
+            );
+            (start, length)
+        }
+        Render::Preview => {
+            let start = if cfg.preview >= 0. {
+                cfg.preview
+            } else {
+                (full * 0.33).min(full - cfg.length).max(0.)
+            };
+            (start, cfg.length.min(full - start))
+        }
+        _ => (0., full),
     };
     let mut filters = format!("volume={}dB", cfg.gain);
     if cfg.fade > 0. {
@@ -420,7 +431,7 @@ pub fn render(
         .arg(format!("{:.6}", cfg.start + start))
         .arg("-i")
         .arg(dir.join("music.ogg"));
-    if let Render::Guide(cues) = mode {
+    if let Render::Guide(cues) | Render::Audition { cues, .. } = mode {
         let stereo = "aformat=sample_rates=44100:channel_layouts=stereo";
         let mix=format!("[0:a:0]{filters},asetpts=PTS-STARTPTS,{stereo}[music];[1:a:0]{stereo}[ticks];[music][ticks]amix=inputs=2:duration=first:weights='0.72 0.4':normalize=0[out]");
         command

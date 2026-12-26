@@ -36,7 +36,58 @@ await withStudio(
     await click(preview);
     await until(() => present(apply + ":enabled"), "alternate preview");
     await screenshot("trial-level");
+    await js(`
+      window.trialPlayer=document.querySelector(".trial-audio audio");
+      window.revoked=[];
+      window.releaseURL=URL.revokeObjectURL;
+      URL.revokeObjectURL=(url)=>{window.revoked.push(url);window.releaseURL.call(URL,url)};
+    `);
+    async function listen(side) {
+      await click('[data-side="' + side + '"]');
+      await until(
+        () =>
+          js(
+            `
+        const active=document.querySelector('[data-side="'+arguments[0]+'"][aria-pressed=true]');
+        return !!active && !window.trialPlayer.paused && window.trialPlayer.currentTime>0.1 &&
+          Math.abs(window.trialPlayer.duration-8)<0.08;
+      `,
+            side,
+          ),
+        "listen to " + side,
+      );
+      return js("return window.trialPlayer.src");
+    }
+    const a = await listen("before");
+    assert.ok(
+      await js(`
+      const cues=[...document.querySelectorAll(".trial-cursor")].map(node=>node.getAttribute("transform"));
+      return cues.length===2 && cues[0]===cues[1] && !cues[0].startsWith("translate(-10");
+    `),
+      "the preview rows should share a live playhead",
+    );
+    const b = await listen("after");
+    assert.notEqual(a, b);
+    await screenshot("trial-sound");
+    assert.equal(
+      await listen("before"),
+      a,
+      "switch should reuse the original clip",
+    );
     await value('[aria-label="试编密度"]', 65);
+    await until(
+      () =>
+        js(
+          "return window.trialPlayer.paused && !window.trialPlayer.hasAttribute('src') && window.revoked.length===2",
+        ),
+      "release both clips",
+    );
+    await js(
+      "URL.revokeObjectURL=window.releaseURL; delete window.trialPlayer;delete window.releaseURL;delete window.revoked",
+    );
+    console.log(
+      "Decoded and switched both local excerpts, then released URLs OK",
+    );
     assert.ok(
       await present(apply + ":disabled"),
       "stale proposal can still apply",

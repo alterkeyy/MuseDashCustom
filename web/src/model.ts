@@ -136,6 +136,8 @@ export const basename = (path: string) => path.split(/[\\/]/).pop() ?? "";
 export const rpc = <T>(request: object) => invoke<T>("studio", { request });
 export const sound = (preview: Settings | null = null) =>
   invoke<ArrayBuffer>("audio", { preview });
+export const audition = (ticket: number, alternate: boolean) =>
+  invoke<ArrayBuffer>("trial_audio", { ticket, alternate });
 export const cancel = () => invoke("cancel");
 export const choose = (title: string, extensions?: string[]) =>
   open({

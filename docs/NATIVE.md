@@ -75,6 +75,8 @@ Linux x86-64 试用包解压后在目录中执行 `./start.sh`。Windows 版使�
 3. 确认后应用到选区或当前档。保护区、跨界持续段、其他难度和全局参数保持不变。按 Ctrl+Z 可一次撤销整次试编。预览、取消或无变化的方案不增加撤销记录。
 4. 另存 MDC 保留结果。试编相当于一次手工编辑，后续重制三档前可以保护这段。导出前检查会展示量化到 BMS 后的时间。
 
+有变化时可在缩略图下点击「原谱」或「试编」试听同一段音乐。首次播放每一版才在本机叠加双轨击打、长按收尾和连打提示。切换版本从片段起点播，点击当前版本可暂停或继续，也可拖动进度条。两张图共用播放头。更改方案、取消或应用会停止试听并释放两份缓存。对比使用编辑时刻和原曲音量，最终校对请使用「工具 → 导出校对音频」听取量化后的时间。
+
 ```sh
 ./mdc vary song.mdc --level 3 --range 0:08 0:20 --density 60 --style alternate --features none --dry-run --json
 ./mdc vary song.mdc --level 3 --range 0:08 0:20 --density 60 --style alternate --features none -o selected.mdc

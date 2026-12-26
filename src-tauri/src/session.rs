@@ -122,6 +122,7 @@ struct StagedChart {
     ticket: u64,
     level: u8,
     chart: Chart,
+    excerpt: (f64, f64),
 }
 
 #[derive(Default)]
@@ -228,6 +229,21 @@ impl Session {
         Ok(fs::read(doc.music())?)
     }
 
+    pub fn trial_audio(&self, ticket: u64, alternate: bool, stop: &AtomicBool) -> Result<Vec<u8>> {
+        let plan = self
+            .staged
+            .as_ref()
+            .filter(|s| s.ticket == ticket)
+            .context("试编已过期，请重新预览")?;
+        let doc = self.document.as_ref().context("请先打开歌曲")?;
+        let chart = if alternate {
+            &plan.chart
+        } else {
+            doc.project.charts.get(&plan.level).context("难度不存在")?
+        };
+        doc.audition(chart, plan.excerpt, stop)
+    }
+
     pub fn run(&mut self, request: Request, stop: &AtomicBool) -> Result<Value> {
         media::checkpoint(stop)?;
         if !matches!(&request, Request::AcceptChart { .. }) {
@@ -269,6 +285,7 @@ impl Session {
                         ticket,
                         level: choice.level,
                         chart: plan.chart,
+                        excerpt: plan.excerpt,
                     });
                     report["ticket"] = ticket.into();
                 }

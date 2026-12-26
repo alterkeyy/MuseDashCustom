@@ -103,3 +103,38 @@
     padding-block: 10px;
   }
 }
+.trial-audio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-block: 1px solid var(--line);
+  padding: 9px 0;
+  color: var(--muted);
+}
+.trial-audio button {
+  font-size: 13px;
+  min-height: 30px;
+  padding: 4px 10px;
+  color: var(--ink);
+}
+.trial-audio button svg {
+  width: 12px;
+  height: 12px;
+}
+.trial-audio button[aria-pressed="true"] {
+  color: var(--air);
+  border-color: #50988e;
+  background: #193a40;
+}
+.trial-audio input {
+  flex: 1;
+  margin-inline: 8px;
+}
+.trial-audio time {
+  font: 12px var(--mono);
+  min-width: 78px;
+  text-align: right;
+}
+.trial-audio audio[hidden] {
+  display: none;
+}

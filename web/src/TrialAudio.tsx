@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState } from "react";
+import { Headphones, Pause, Play } from "lucide-react";
+import { toast } from "sonner";
+import { bound } from "./model";
+import { observePlayback } from "./playback";
+
+export type Audition = (
+  ticket: number,
+  alternate: boolean,
+) => Promise<ArrayBuffer | undefined>;
+
+// At most two short excerpts belong to one review. Keep a single player so
+// switching takes or closing the dialog cannot leave a second clip playing.
+export function TrialAudio({
+  ticket,
+  follow,
+  volume,
+  length,
+  load,
+}: {
+  ticket: number;
+  follow: (fraction: number) => void;
+  volume: number;
+  length: number;
+  load: Audition;
+}) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const position = useRef<HTMLInputElement>(null);
+  const clock = useRef<HTMLTimeElement>(null);
+  const [side, select] = useState<boolean | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const cache = useRef(new Map<boolean, string>());
+
+  useEffect(() => {
+    const player = audio.current!;
+    const urls = cache.current;
+    player.volume = volume;
+    const stop = observePlayback(
+      player,
+      { a: null, b: null },
+      (time) => {
+        if (player.hasAttribute("src")) follow(time / length);
+        if (position.current) position.current.value = String(time);
+        if (clock.current)
+          clock.current.textContent =
+            time.toFixed(1) + " / " + length.toFixed(1) + "s";
+      },
+      setPlaying,
+      () => {},
+    );
+    return () => {
+      stop();
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+      for (const url of urls.values()) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, [ticket, length, volume, follow]);
+
+  async function toggle(alternate: boolean) {
+    const player = audio.current;
+    if (!player) return;
+    if (side === alternate && !player.paused) {
+      player.pause();
+      return;
+    }
+    if (side !== alternate) {
+      player.pause();
+      let url = cache.current.get(alternate);
+      if (!url) {
+        const bytes = await load(ticket, alternate);
+        if (!bytes || player !== audio.current) return;
+        url = URL.createObjectURL(new Blob([bytes], { type: "audio/ogg" }));
+        cache.current.set(alternate, url);
+      }
+      select(alternate);
+      player.src = url;
+      player.load();
+    }
+    try {
+      if (player.ended) player.currentTime = 0;
+      await player.play();
+    } catch (error) {
+      if (
+        audio.current !== player ||
+        (error instanceof DOMException && error.name === "AbortError")
+      )
+        return;
+      toast.error(
+        error instanceof DOMException && error.name === "NotAllowedError"
+          ? "片段已就绪，请再次点击播放"
+          : "无法试听，请检查系统 Vorbis 解码支持",
+      );
+    }
+  }
+  return (
+    <div
+      className="trial-audio"
+      role="group"
+      aria-label="原谱和试编击打对比试听"
+    >
+      <Headphones aria-hidden />
+      {([false, true] as const).map((alt) => {
+        const active = alt === side && playing;
+        const title = alt ? "试编" : "原谱";
+        return (
+          <button
+            key={title}
+            type="button"
+            aria-label={(active ? "暂停" : "试听") + title}
+            data-side={alt ? "after" : "before"}
+            aria-pressed={active}
+            onClick={() => toggle(alt)}
+          >
+            {active ? (
+              <Pause fill="currentColor" />
+            ) : (
+              <Play fill="currentColor" />
+            )}
+            {title}
+          </button>
+        );
+      })}
+      <input
+        ref={position}
+        type="range"
+        disabled={side === null}
+        aria-label="对比试听位置"
+        min={0}
+        max={length}
+        step={0.01}
+        defaultValue={0}
+        onChange={(e) => {
+          if (audio.current)
+            audio.current.currentTime = bound(
+              e.target.valueAsNumber,
+              0,
+              length,
+            );
+        }}
+      />
+      <time ref={clock} />
+      <audio ref={audio} hidden />
+    </div>
+  );
+}

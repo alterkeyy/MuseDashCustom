@@ -96,6 +96,7 @@ pub struct Plan {
     pub chart: Chart,
     pub report: Value,
     pub changed: bool,
+    pub(crate) excerpt: (f64, f64),
 }
 
 impl Choice {
@@ -162,6 +163,7 @@ impl Choice {
             chart,
             report,
             changed: diff.first.is_some(),
+            excerpt: (start, end),
         })
     }
 }

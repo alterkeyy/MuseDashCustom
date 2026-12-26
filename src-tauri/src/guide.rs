@@ -1,4 +1,5 @@
-//! Offline timing proof. Cue the serialized BMS schedule rather than unquantized edits.
+//! Exported guides use the serialized BMS clock. Trial excerpts follow the
+//! editable chart on the screen, before final crop and quantization.
 use crate::{
     archive, bms,
     document::{extension, Document},
@@ -10,12 +11,16 @@ use serde_json::{json, Value};
 use std::{f64::consts::TAU, fs::File, path::Path, sync::atomic::AtomicBool};
 const RATE: usize = 22050;
 type Cue<'a> = (usize, u8, &'a str);
-fn cues(notes: &[Note]) -> Result<Vec<Cue<'_>>> {
+fn cues(notes: &[Note], origin: f64) -> Result<Vec<Cue<'_>>> {
     let mut out = vec![];
     for (a, b) in groups(notes)? {
         let Note(start, lane, code) = &notes[a];
         let end = notes[b].0;
-        let mut push = |s: f64, l, c| out.push(((s * RATE as f64).round() as usize, l, c));
+        let mut push = |s: f64, l, c| {
+            if s >= origin {
+                out.push((((s - origin) * RATE as f64).round() as usize, l, c))
+            }
+        };
         push(*start, *lane, code.as_str());
         match code.as_str() {
             "0G" => {
@@ -59,7 +64,13 @@ fn click(buffer: &mut [f32], lane: u8, code: &str) {
     }
 }
 
-fn render_cues(path: &Path, notes: &[Note], length: f64, stop: &AtomicBool) -> Result<()> {
+fn render_cues(
+    path: &Path,
+    notes: &[Note],
+    origin: f64,
+    length: f64,
+    stop: &AtomicBool,
+) -> Result<()> {
     let mut wave = hound::WavWriter::create(
         path,
         hound::WavSpec {
@@ -69,7 +80,7 @@ fn render_cues(path: &Path, notes: &[Note], length: f64, stop: &AtomicBool) -> R
             sample_format: hound::SampleFormat::Int,
         },
     )?;
-    let mut ticks = cues(notes)?.into_iter().peekable();
+    let mut ticks = cues(notes, origin)?.into_iter().peekable();
     let count = (length * RATE as f64).round() as usize;
     // Keep one second of audio plus room for a cue extending beyond the block.
     let mut buffer = vec![0f32; RATE + RATE / 4];
@@ -89,6 +100,42 @@ fn render_cues(path: &Path, notes: &[Note], length: f64, stop: &AtomicBool) -> R
 }
 
 impl Document {
+    pub(crate) fn audition(
+        &self,
+        notes: &[Note],
+        (start, end): (f64, f64),
+        stop: &AtomicBool,
+    ) -> Result<Vec<u8>> {
+        let length = end - start;
+        ensure!(
+            start >= 0.0 && end <= self.duration + 0.001 && (0.249..=8.001).contains(&length),
+            "试编片段范围异常"
+        );
+        media::checkpoint(stop)?;
+        let dir = tempfile::tempdir_in(self.temp.path())?;
+        let cue = dir.path().join("ticks.wav");
+        let out = dir.path().join("audition.ogg");
+        render_cues(&cue, notes, start, length, stop)?;
+        media::render(
+            self.temp.path(),
+            &out,
+            &Settings::default(),
+            self.duration,
+            Render::Audition {
+                cues: &cue,
+                start,
+                length,
+            },
+            stop,
+        )?;
+        media::checkpoint(stop)?;
+        ensure!(
+            std::fs::metadata(&out)?.len() <= 4 * 1024 * 1024,
+            "试编片段过大"
+        );
+        Ok(std::fs::read(out)?)
+    }
+
     pub fn guide(
         &self,
         target: &Path,
@@ -117,7 +164,7 @@ impl Document {
             |file| {
                 let cue = dir.path().join("guide.wav");
                 let mixed = dir.path().join("mixed.ogg");
-                render_cues(&cue, &notes, length, stop)?;
+                render_cues(&cue, &notes, 0., length, stop)?;
                 media::render(
                     self.temp.path(),
                     &mixed,
@@ -143,6 +190,26 @@ impl Document {
 mod tests {
     use super::*;
     #[test]
+    fn minimum_trial_window_can_be_played_and_leaves_no_partial_files() -> Result<()> {
+        let stop = &AtomicBool::new(false);
+        let doc = Document::open(None, None, &Default::default(), stop)?;
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("short.ogg");
+        let count = || std::fs::read_dir(doc.temp.path()).unwrap().count();
+        let before = count();
+        std::fs::write(
+            &file,
+            doc.audition(&doc.project.charts[&3], (3., 3.25), stop)?,
+        )?;
+        assert!((media::decode_duration(&file, stop)? - 0.25).abs() < 0.05);
+        assert!(doc.audition(&[], (0., 9.), stop).is_err());
+        assert!(doc
+            .audition(&[], (0., 0.25), &AtomicBool::new(true))
+            .is_err());
+        assert_eq!(before, count());
+        Ok(())
+    }
+    #[test]
     fn cross_release_double_and_mash() -> Result<()> {
         let notes = vec![
             Note::new(0.95, 11, "0F"),
@@ -153,13 +220,22 @@ mod tests {
             Note::new(2.3, 11, "0G"),
             Note::new(2.6, 11, "0G"),
         ];
-        let events = cues(&notes)?;
+        let events = cues(&notes, 0.)?;
         assert_eq!(events.len(), 8);
         assert_eq!(events[2].2, "release");
         assert_eq!(events[3].0, events[4].0);
+        let later = cues(&notes, 1.25)?;
+        assert_eq!(later.len(), 6);
+        assert_eq!(
+            later[0],
+            ((0.25 * RATE as f64).round() as usize, 11, "release")
+        );
+        let middle = cues(&notes, 2.4)?;
+        assert_eq!(middle.len(), 2);
+        assert!(middle[0].0 > 0);
         let tmp = tempfile::tempdir()?;
         let path = tmp.path().join("guide.wav");
-        render_cues(&path, &notes, 3., &AtomicBool::new(false))?;
+        render_cues(&path, &notes, 0., 3., &AtomicBool::new(false))?;
         let pcm = hound::WavReader::open(path)?
             .into_samples::<i16>()
             .collect::<Result<Vec<_>, _>>()?;

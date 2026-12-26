@@ -1,3 +1,4 @@
+import type { Audition } from "./TrialAudio";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type ReactNode } from "react";
 import { ArrowRight, FileMusic, FolderOpen, X } from "lucide-react";
@@ -88,6 +89,7 @@ function Sheet({
   );
 }
 export function Dialogs({
+  playTrial,
   previewChart,
   acceptChart,
   popup,
@@ -108,6 +110,7 @@ export function Dialogs({
   tool,
 }: {
   popup: Popup;
+  playTrial: Audition;
   previewChart: (choice: Choice) => Promise<Trial | undefined>;
   acceptChart: (ticket: number, time: number) => void;
   pickAlbums: () => Promise<string[] | null>;
@@ -475,6 +478,8 @@ export function Dialogs({
           song={song!}
           level={level}
           target={popup.target}
+          audition={playTrial}
+          volume={volume}
           preview={previewChart}
           accept={acceptChart}
           close={close}

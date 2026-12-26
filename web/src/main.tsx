@@ -17,6 +17,7 @@ import {
 import { toast, Toaster } from "sonner";
 import {
   albums,
+  audition as trialSound,
   basename,
   bound,
   batch,
@@ -268,6 +269,17 @@ function App() {
       });
     });
     return report;
+  }
+  async function playTrial(ticket: number, alternate: boolean) {
+    let audio: ArrayBuffer | undefined;
+    await run(
+      "混合短片段与击打提示",
+      async () => {
+        audio = await trialSound(ticket, alternate);
+      },
+      120,
+    );
+    return audio;
   }
   async function acceptChart(ticket: number, at: number) {
     if (await commit({ type: "acceptChart", ticket })) {
@@ -737,6 +749,7 @@ function App() {
       </div>
       {popup && (
         <Dialogs
+          playTrial={playTrial}
           previewChart={previewChart}
           acceptChart={acceptChart}
           pickAlbums={() => pick(albums)}
