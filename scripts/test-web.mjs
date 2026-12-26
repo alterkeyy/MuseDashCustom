@@ -627,3 +627,25 @@ test("both palettes keep readable text on the surfaces used by the editor", () =
       verify(fg, bg);
   }
 });
+
+import { practiceIssue } from "../web/src/practice.ts";
+test("practice controls reject fractional repeats and out-of-range timing before preview", () => {
+  const spec = { speed: 100, repeats: 4, gapMs: 1000 };
+  for (const patch of [
+    {},
+    { speed: 50, repeats: 1, gapMs: 250 },
+    { speed: 125, repeats: 12, gapMs: 5000 },
+  ])
+    assert.equal(practiceIssue({ ...spec, ...patch }), "");
+  for (const patch of [
+    { speed: 49 },
+    { speed: 126 },
+    { speed: NaN },
+    { repeats: 1.5 },
+    { repeats: 13 },
+    { gapMs: 0 },
+    { gapMs: Infinity },
+  ]) {
+    assert.ok(practiceIssue({ ...spec, ...patch }));
+  }
+});

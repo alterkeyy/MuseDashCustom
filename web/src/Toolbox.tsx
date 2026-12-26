@@ -22,6 +22,7 @@ import {
   SlidersHorizontal,
   Stethoscope,
   Timer,
+  Repeat2,
   Upload,
   Volume2,
   type LucideIcon,
@@ -136,6 +137,15 @@ export function Toolbox({
         aliases: "局部 重编 试编 variation",
       });
     file.push(
+      {
+        id: "practice",
+        name: "导出练习谱",
+        detail: hasRegion
+          ? "把选区变速或重复，另存为单独 MDM"
+          : "先设置 A/B 点，支持变速和重复练习",
+        icon: Repeat2,
+        aliases: "lianxi 重复 慢练 变速 练习版 practice loop",
+      },
       {
         id: "align",
         name: "选区节拍校准",

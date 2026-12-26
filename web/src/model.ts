@@ -1,3 +1,4 @@
+import type { Practice } from "./practice";
 import { invoke } from "@tauri-apps/api/core";
 
 export type Note = [number, number, string, number];
@@ -151,6 +152,8 @@ export async function probeForImport(path: string): Promise<Probe> {
 }
 export const sound = (preview: Settings | null = null) =>
   invoke<ArrayBuffer>("audio", { preview });
+export const practiceSound = (settings: Settings, spec: Practice) =>
+  invoke<ArrayBuffer>("practice_audio", { settings, spec });
 export const audition = (ticket: number, alternate: boolean) =>
   invoke<ArrayBuffer>("trial_audio", { ticket, alternate });
 export const cancel = () => invoke("cancel");

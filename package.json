@@ -28,6 +28,7 @@
     "test:loudness": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-loudness.mjs",
     "test:variation": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-variation.mjs",
     "test:alignment": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-alignment.mjs",
+    "test:practice": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-practice.mjs",
     "test:recording": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-recording.mjs",
     "test:batch": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-batch.mjs",
     "test:batch-import": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-batch-import.mjs",

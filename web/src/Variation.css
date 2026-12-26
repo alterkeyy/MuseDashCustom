@@ -2,7 +2,8 @@
   [data-panel="trial"],
   [data-panel="record"],
   [data-panel="levels"],
-  [data-panel="align"]
+  [data-panel="align"],
+  [data-panel="practice"]
 ) {
   width: min(684px, 92vw);
   padding: 0;
@@ -14,7 +15,8 @@
     [data-panel="trial"],
     [data-panel="record"],
     [data-panel="levels"],
-    [data-panel="align"]
+    [data-panel="align"],
+    [data-panel="practice"]
   )
   header {
   padding: 16px 18px 4px 24px;
@@ -23,7 +25,8 @@
     [data-panel="trial"],
     [data-panel="record"],
     [data-panel="levels"],
-    [data-panel="align"]
+    [data-panel="align"],
+    [data-panel="practice"]
   )
   footer {
   border-top: 1px solid var(--line);
@@ -117,7 +120,8 @@
       [data-panel="trial"],
       [data-panel="record"],
       [data-panel="levels"],
-      [data-panel="align"]
+      [data-panel="align"],
+      [data-panel="practice"]
     )
     header {
     padding-top: 10px;
@@ -126,7 +130,8 @@
       [data-panel="trial"],
       [data-panel="record"],
       [data-panel="levels"],
-      [data-panel="align"]
+      [data-panel="align"],
+      [data-panel="practice"]
     )
     footer {
     padding-block: 10px;

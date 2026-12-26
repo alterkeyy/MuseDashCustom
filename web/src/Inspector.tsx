@@ -33,7 +33,7 @@ import {
 } from "./model";
 
 type Props = {
-  openRegion: (kind: "record" | "align") => void;
+  openRegion: (kind: "record" | "align" | "practice") => void;
   tryChart: (target: Target) => void;
   level: number;
   selectRegion: (a: number, b: number) => void;
@@ -593,6 +593,17 @@ export function Inspector({
               节拍校准
             </button>
           </div>
+          <button
+            type="button"
+            className="wide"
+            data-action="practice-region"
+            disabled={!rangeReady || cfg.unapplied}
+            onClick={() => openRegion("practice")}
+            title="重复当前难度的 A/B 片段，可调整速度和休息时间"
+          >
+            <Repeat2 />
+            导出练习谱
+          </button>
           <div className="section-tools">
             <button
               type="button"

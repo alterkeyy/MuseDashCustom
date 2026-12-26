@@ -1,3 +1,4 @@
+import type { PracticeReport } from "./practice";
 import type { AlignedTrial } from "./AlignPanel";
 import { Appearance, useAppearance } from "./Appearance";
 import type { MixReport } from "./loudness";
@@ -23,6 +24,7 @@ import { toast, Toaster } from "sonner";
 import {
   chooseMany,
   audition as trialSound,
+  practiceSound,
   basename,
   bound,
   choose,
@@ -264,7 +266,7 @@ function App() {
     player.pause();
     show({ kind: "trial", target });
   }
-  function openRegion(kind: "record" | "align") {
+  function openRegion(kind: "record" | "align" | "practice") {
     if (!song || active.current) return;
     const { a, b } = song.markers;
     if (a === null || b === null) {
@@ -275,6 +277,44 @@ function App() {
     if (song.settings.unapplied) {
       onTab("制谱");
       toast.warning("请先应用或还原制谱参数，再编辑选区");
+      return;
+    }
+    if (kind === "practice") {
+      player.pause();
+      const settings = song.settings;
+      show({
+        kind,
+        initial: { a, b, level, speed: 100, repeats: 3, gapMs: 1000 },
+        async inspect(spec) {
+          let report: PracticeReport | string | undefined;
+          await run(
+            "检查练习谱",
+            async () => {
+              report = await rpc<PracticeReport>({
+                type: "practice",
+                settings,
+                spec,
+              });
+            },
+            100,
+            (message) => {
+              report = message;
+            },
+          );
+          return report;
+        },
+        async listen(spec) {
+          let clip: ArrayBuffer | undefined;
+          await run("渲染带击打提示的练习片段", async () => {
+            clip = await practiceSound(settings, spec);
+          });
+          return clip;
+        },
+        write(spec, title) {
+          if (stillCurrent())
+            void output("mdm", title, { type: "practice", settings, spec });
+        },
+      });
       return;
     }
     if (
@@ -549,7 +589,8 @@ function App() {
     if (id === "preferences") return show({ kind: "preferences" });
     if (id === "open") return open();
     if (song) {
-      if (id === "record" || id === "align") return openRegion(id);
+      if (id === "record" || id === "align" || id === "practice")
+        return openRegion(id);
       if (id === "loudness") return measureLoudness();
       if (id === "trial") return tryChart({ kind: "level" });
       if (

@@ -19,8 +19,8 @@ export function TrialAudio({
   length,
   load,
 }: {
-  name: "录入" | "试编" | "建议" | "校准";
-  first?: string;
+  name: "录入" | "试编" | "建议" | "校准" | "练习片段";
+  first?: string | null;
   follow?: (fraction: number) => void;
   volume: number;
   length: number;
@@ -100,12 +100,14 @@ export function TrialAudio({
     <div
       className="trial-audio"
       role="group"
-      aria-label={first + "和" + name + "对比试听"}
+      aria-label={
+        first === null ? "试听" + name : first + "和" + name + "对比试听"
+      }
     >
       <Headphones aria-hidden />
-      {([false, true] as const).map((alt) => {
+      {(first === null ? [true] : [false, true]).map((alt) => {
         const active = alt === side && playing;
-        const title = alt ? name : first;
+        const title = alt || first === null ? name : first;
         return (
           <button
             key={title}
@@ -128,7 +130,7 @@ export function TrialAudio({
         ref={position}
         type="range"
         disabled={side === null}
-        aria-label="对比试听位置"
+        aria-label={first === null ? "练习试听位置" : "对比试听位置"}
         min={0}
         max={length}
         step={0.01}

@@ -1,3 +1,4 @@
+import type { PracticeActions } from "./practice";
 import type { PreviewAlignment } from "./AlignPanel";
 import { PreferencesPanel } from "./PreferencesPanel";
 import type { MixActions } from "./LoudnessPanel";
@@ -24,6 +25,9 @@ import {
 } from "./model";
 
 import type { BatchResult, QueueActions } from "./useBatch";
+const PracticePanel = lazy(() =>
+  import("./PracticePanel").then((m) => ({ default: m.PracticePanel })),
+);
 const AlignPanel = lazy(() =>
   import("./AlignPanel").then((m) => ({ default: m.AlignPanel })),
 );
@@ -44,6 +48,7 @@ const BatchResults = lazy(() =>
 );
 export type Popup =
   | { kind: "preferences" }
+  | ({ kind: "practice" } & PracticeActions)
   | { kind: "align"; a: number; b: number; preview: PreviewAlignment }
   | ({ kind: "levels" } & MixActions)
   | { kind: "batchSetup"; files: string[] }
@@ -445,6 +450,13 @@ export function Dialogs({
             volume={volume}
             go={(t) => go(t, level)}
           />
+        </Suspense>,
+      );
+    case "practice":
+      return sheet(
+        "导出练习谱",
+        <Suspense fallback={<p>读取选区…</p>}>
+          <PracticePanel {...popup} volume={volume} close={close} />
         </Suspense>,
       );
     case "align":

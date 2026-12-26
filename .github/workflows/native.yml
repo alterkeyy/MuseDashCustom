@@ -67,6 +67,7 @@ jobs:
           npm run test:loudness
           npm run test:variation
           npm run test:alignment
+          npm run test:practice
           npm run test:recording
           npm run test:batch
           npm run test:batch-import
