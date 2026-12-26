@@ -21,6 +21,10 @@ use std::{
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Request {
+    PreviewRecording {
+        take: crate::recording::Take,
+        settings: Box<Settings>,
+    },
     PreviewChart {
         choice: crate::variation::Choice,
         settings: Box<Settings>,
@@ -302,6 +306,13 @@ impl Session {
         }
         let active = self.document.as_mut().context("请先打开歌曲");
         match request {
+            Request::PreviewRecording { take, settings } => {
+                let doc = active?;
+                verify_recipe(doc, &settings, false)?;
+                let level = take.level;
+                let plan = take.preview(doc, &settings, stop)?;
+                self.stage(level, plan)
+            }
             Request::PreviewChart { choice, settings } => {
                 let doc = active?;
                 verify_recipe(doc, &settings, false)?;

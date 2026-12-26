@@ -123,14 +123,54 @@ pub fn combine(
     selection: Option<Window>,
     duration: f64,
 ) -> Result<Chart> {
+    if selection.is_none() && !project.protected_ranges.contains_key(&level) {
+        return Ok(proposed);
+    }
+    let result = merge(
+        project,
+        level,
+        proposed,
+        new_offset,
+        selection,
+        duration,
+        Mode::Replace,
+    )?;
+    ensure!(
+        selection.is_none() || result.accepted > 0,
+        "选区内没有合适的新音符，请扩大范围或调整保护区"
+    );
+    Ok(result.chart)
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    #[default]
+    Layer,
+    Replace,
+}
+
+pub(crate) struct Merged {
+    pub chart: Chart,
+    pub accepted: usize,
+}
+
+/// Count complete gestures after protecting spans and rejecting conflicts. In
+/// layer mode every original gesture stays in place, even inside the selection.
+pub(crate) fn merge(
+    project: &Project,
+    level: u8,
+    proposed: Chart,
+    new_offset: i32,
+    selection: Option<Window>,
+    duration: f64,
+    mode: Mode,
+) -> Result<Merged> {
     let guards = project
         .protected_ranges
         .get(&level)
         .map(Vec::as_slice)
         .unwrap_or_default();
-    if guards.is_empty() && selection.is_none() {
-        return Ok(proposed);
-    }
     let source = project.charts.get(&level).context("难度不存在")?;
     let offset = project.settings.offset;
     let delta = (new_offset - offset) as f64 / 1000.;
@@ -139,7 +179,10 @@ pub fn combine(
     let mut inside_until = f64::NEG_INFINITY;
     for (a, b) in groups(source)? {
         let (t, end) = (source[a].0, source[b].0);
-        if t >= inside_until && replaceable(t, end, offset, guards, selection) {
+        if mode == Mode::Replace
+            && t >= inside_until
+            && replaceable(t, end, offset, guards, selection)
+        {
             continue;
         }
         append(&mut kept, source, a, b, delta);
@@ -150,6 +193,7 @@ pub fn combine(
     }
     sort(&mut kept);
     let mut added = vec![];
+    let mut accepted = 0;
     for (a, b) in groups(&proposed)? {
         let (t, end) = (proposed[a].0, proposed[b].0);
         if !replaceable(t, end, new_offset, guards, selection) {
@@ -167,11 +211,8 @@ pub fn combine(
             continue;
         }
         append(&mut added, &proposed, a, b, 0.);
+        accepted += 1;
     }
-    ensure!(
-        selection.is_none() || !added.is_empty(),
-        "选区内没有合适的新音符，请扩大范围或调整保护区"
-    );
     kept.extend(added);
     sort(&mut kept);
     groups(&kept)?;
@@ -179,7 +220,10 @@ pub fn combine(
         kept.iter().all(|n| (-10.0..=duration + 10.).contains(&n.0)),
         "校准后保护区音符超出工程范围"
     );
-    Ok(kept)
+    Ok(Merged {
+        chart: kept,
+        accepted,
+    })
 }
 
 #[cfg(test)]
