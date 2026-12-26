@@ -386,9 +386,9 @@ impl Document {
             let chart = self.project.charts.get(&level).context("缺少谱面")?;
             let notes = crop(chart, cfg.start, cfg.start + full)?;
             let grid = self.grid(&cfg, level, cfg.start + full);
-            let data = bms::encode(&cfg, level, &grid, &notes)?;
-            let mut stats = profile(&notes)?;
-            stats["trimmed"] = (chart.len() - notes.len()).into();
+            let (data, quantized) = bms::encode_chart(&cfg, level, &grid, notes)?;
+            let mut stats = profile(&quantized)?;
+            stats["trimmed"] = (chart.len() - quantized.len()).into();
             stats["tempo_changes"] = grid.changes.len().into();
             report["charts"][level.to_string()] = stats;
             info[format!("difficulty{level}")] = cfg.stars[level as usize - 1].to_string().into();

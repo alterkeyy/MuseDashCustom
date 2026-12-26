@@ -70,6 +70,17 @@ pub fn clean(text: &str) -> String {
         .collect()
 }
 pub fn encode(cfg: &Settings, level: u8, grid: &Grid, notes: &[Note]) -> Result<String> {
+    encode_chart(cfg, level, grid, notes.to_vec()).map(|(sheet, _)| sheet)
+}
+
+/// Quantize the cropped copy once. The preview must use the very same
+/// single-precision clock as a reader of the serialized rows.
+pub(crate) fn encode_chart(
+    cfg: &Settings,
+    level: u8,
+    grid: &Grid,
+    mut notes: Chart,
+) -> Result<(String, Chart)> {
     ensure!(
         (1..=3).contains(&level) && !notes.is_empty(),
         "难度 {level} 没有可导出的音符"
@@ -80,22 +91,22 @@ pub fn encode(cfg: &Settings, level: u8, grid: &Grid, notes: &[Note]) -> Result<
         writeln!(text, "#{bar:03}03:{speed:02X}")?;
     }
     let mut rows = BTreeMap::new();
-    let mut quantized = Vec::new();
-    for n in notes {
+    let mut slots = Vec::with_capacity(notes.len());
+    for n in &mut notes {
         let slot = clock.nearest(n.0)?;
-        quantized.push(Note(slot as f64, n.1, n.2.clone()));
+        slots.push(slot);
+        n.0 = clock.time(slot);
     }
-    groups(&quantized)?;
-    for Note(t, l, c) in quantized {
-        let slot = t as usize;
+    groups(&notes)?;
+    for (slot, Note(_, l, c)) in slots.into_iter().zip(&notes) {
         let index = slot % SLOTS * 2;
-        let row = rows.entry((1 + slot / SLOTS, l)).or_insert([b'0'; 384]);
+        let row = rows.entry((1 + slot / SLOTS, *l)).or_insert([b'0'; 384]);
         row[index..index + 2].copy_from_slice(c.as_bytes());
     }
     for ((bar, lane), row) in rows {
         writeln!(text, "#{bar:03}{lane}:{}", std::str::from_utf8(&row)?)?;
     }
-    Ok(text)
+    Ok((text, notes))
 }
 
 pub fn decode(bytes: &[u8], cfg: &Settings, level: u8) -> Result<(Chart, Grid)> {
