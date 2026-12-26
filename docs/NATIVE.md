@@ -150,7 +150,13 @@ mdc practice Orbit.mdc --level 3 --range 0:05 0:09 --speed 75 --repeats 3 --gap-
 mdc check practice.mdm --deep
 ```
 
-`--dry-run` 只检查，不能同时指定输出路径。支持以 MDC 或 MDM 为输入。MDM 中只能选择已导出的难度。
+`--dry-run` 只检查，不能同时指定输出路径。支持以 MDC 或 MDM 为输入。曲包可先用 `mdc probe set.mdp` 列出成员，再传 `mdc practice set.mdp --member Orbit.mdm --level 3 --range 5 9 --dry-run`。文件名以实际成员为准。
+
+### 单档原谱与补编
+
+工作室打开 MDM 或曲包成员时，默认选中原包内最高难度。缺失的档位可在打开时自动补编，用圆点标记。切换到这些档位，曲名上方和练习窗口会显示「自动补编」。原包的难度列表不随勾选的导出难度改变。另存 MDC 后三档都成为可编辑内容，重新打开工程时不再标记补编来源。
+
+命令行 `guide` 与 `practice` 直接读取谱包中实际存在的难度，选到缺失档会列出可用编号。MDC 可选三档，与工程勾选的导出范围无关。
 
 ### 跟着音乐录一段
 
