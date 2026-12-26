@@ -371,6 +371,7 @@ test("import ranges stay editable when metadata is absent, rounded or disagrees 
   assert.equal(importPlan(mix, null).clip, null);
   assert.equal(importPlan(mix, NaN).clip, null);
   assert.deepEqual(importPlan(mix, 1215), {
+    begin: 15,
     clip: 1200,
     tooLong: false,
     tooShort: false,
@@ -648,4 +649,33 @@ test("practice controls reject fractional repeats and out-of-range timing before
   ]) {
     assert.ok(practiceIssue({ ...spec, ...patch }));
   }
+});
+
+test("delayed and partial soundtracks use file time for start and samples for length", () => {
+  const clip = {
+    start: 0,
+    length: 3,
+    track: 2,
+    manual_bpm: 0,
+    stem: "mix",
+    device: "auto",
+  };
+  const info = { start: 2.5, duration: 5, title: "short", artist: "" };
+  assert.deepEqual(importPlan(clip, 12, info), {
+    begin: 2.5,
+    clip: 3,
+    error: "",
+    tooLong: false,
+    tooShort: false,
+  });
+  assert.equal(
+    importPlan({ ...clip, start: 4, length: 0 }, 12, info).clip,
+    3.5,
+  );
+  assert.equal(importPlan({ ...clip, start: 6 }, 12, info).tooShort, true);
+  assert.equal(importPlan({ ...clip, start: 8 }, 12, info).clip, 0);
+  assert.equal(
+    importPlan({ ...clip, length: 0 }, 12, { ...info, duration: null }).clip,
+    9.5,
+  );
 });

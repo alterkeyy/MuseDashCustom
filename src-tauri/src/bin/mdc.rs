@@ -181,7 +181,7 @@ enum Action {
         #[arg(long, default_value = "#b9a7ff")]
         color: String,
     },
-    /// 列出媒体音轨或曲包成员
+    /// 读取媒体音轨、起点与预计时长，或列出曲包成员
     Probe { input: PathBuf },
 }
 
@@ -208,6 +208,7 @@ struct Options {
     dry_run: bool,
     #[arg(long,value_parser=["auto","cpu","cuda"],default_value="auto")]
     device: String,
+    /// 按文件时间定位，长度从所选音轨的实际音频开始计算
     #[arg(long,num_args=2,value_names=["起点","时长"],value_parser=seconds,conflicts_with_all=["extract_start","extract_length"])]
     extract: Option<Vec<f64>>,
     #[arg(long)]

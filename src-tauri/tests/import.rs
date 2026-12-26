@@ -124,6 +124,17 @@ fn delayed_video_track_uses_requested_audio_length_and_file_seek_time() -> Resul
         .status()?;
     assert!(status.success());
     let stop = &AtomicBool::new(false);
+    let scan = std::process::Command::new(env!("CARGO_BIN_EXE_mdc"))
+        .arg("probe")
+        .arg(&video)
+        .arg("--json")
+        .output()?;
+    assert!(scan.status.success());
+    let info = serde_json::from_slice::<serde_json::Value>(&scan.stdout)?;
+    assert_eq!(info["tracks"].as_array().unwrap().len(), 2);
+    assert_eq!(info["duration"], 12.);
+    assert_eq!(info["track_info"][1]["start"], 2.5);
+    assert_eq!(info["track_info"][1]["duration"], 5.);
     for (start, length, expected) in [(0., 3., 3.), (1., 3., 3.), (0., 0., 5.), (4., 0., 3.5)] {
         let temp = tempfile::tempdir()?;
         let options = Import {

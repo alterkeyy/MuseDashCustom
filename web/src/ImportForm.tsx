@@ -23,15 +23,22 @@ export function ImportForm({
   close: () => void;
 }) {
   const [options, set] = useState(initial);
+  const stream = info.track_info?.[options.track - 1];
   const {
+    begin,
     clip,
     tooShort,
     tooLong,
     error: invalid,
-  } = importPlan(options, info.duration);
+  } = importPlan(options, info.duration, stream);
   const unavailable =
     !!info.tracks?.length && options.track > info.tracks.length;
-  const error = unavailable ? "原音轨已不可用，请重新选择。" : invalid;
+  const missing = info.tracks?.length === 0;
+  const error = missing
+    ? "文件中没有音轨，请改选带声音的媒体。"
+    : unavailable
+      ? "原音轨已不可用，请重新选择。"
+      : invalid;
   const warning = useRef<HTMLDivElement>(null);
   const setFields = (patch: Partial<Options>) =>
     set((current) => ({ ...current, ...patch }));
@@ -39,8 +46,12 @@ export function ImportForm({
   const tracks = info.tracks ?? [];
   const meta = [
     tracks.length <= 1 ? info.title : "",
-    info.artist,
-    info.duration ? "约 " + clock(info.duration, false) : "",
+    stream?.artist ?? info.artist,
+    stream?.duration
+      ? "音轨约 " + clock(stream.duration, false)
+      : info.duration
+        ? "文件约 " + clock(info.duration, false)
+        : "",
     tracks.length ? tracks.length + " 条音轨" : "",
   ].filter(Boolean);
   const stem = options.stem !== "mix";
@@ -87,7 +98,7 @@ export function ImportForm({
               ))}
             </select>
           </label>
-        ) : (
+        ) : missing ? null : (
           <>
             <Numeric
               strict
@@ -97,17 +108,13 @@ export function ImportForm({
               max={65535}
               onChange={(track) => setFields({ track })}
             />
-            <p>
-              {info.tracks
-                ? "未发现音轨，请检查文件是否包含声音。"
-                : "无法读取音轨清单，可填写编号或在工具中检查 ffprobe。"}
-            </p>
+            <p>无法读取音轨清单，可填写编号或在工具中检查 ffprobe。</p>
           </>
         )}
         <div className="pair">
           <Numeric
             strict
-            name="从第几秒截取"
+            name="文件起点 · 秒"
             value={options.start}
             min={0}
             max={1e12 - 1}
@@ -124,7 +131,11 @@ export function ImportForm({
             onChange={(length) => setFields({ length })}
           />
         </div>
-        <div className="clip-hint" data-warn={tooShort || tooLong}>
+        <div
+          className="clip-hint"
+          aria-live="polite"
+          data-warn={tooShort || tooLong}
+        >
           {error ? null : tooLong ? (
             <>
               <span>所选片段可能超过 20 分钟</span>
@@ -140,7 +151,8 @@ export function ImportForm({
             <span>剩余音频可能不足 3 秒，请核对起点。</span>
           ) : clip !== null ? (
             <span>
-              预计导入 {clock(options.start)} – {clock(options.start + clip)}
+              {begin > options.start && "从音轨起点开始 · "}预计导入{" "}
+              {clock(begin)} – {clock(begin + clip)}
             </span>
           ) : (
             <span>原曲导入时长为 3 秒至 20 分钟</span>

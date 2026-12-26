@@ -61,6 +61,7 @@ jobs:
           npm run test:files
           npm run test:recovery
           npm run test:import
+          npm run test:video
           npm run test:layout
           npm run test:timeline
           npm run test:review

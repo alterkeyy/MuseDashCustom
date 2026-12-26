@@ -22,6 +22,7 @@
     "test:files": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-files.mjs",
     "test:recovery": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-recovery.mjs",
     "test:import": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-import.mjs",
+    "test:video": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-video.mjs",
     "test:layout": "xvfb-run -a -s \"-screen 0 2080x1160x24 -nolisten tcp\" node scripts/test-layout.mjs",
     "test:timeline": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-timeline.mjs",
     "test:review": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-review.mjs",

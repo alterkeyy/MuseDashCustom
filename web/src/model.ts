@@ -71,7 +71,14 @@ export const defaults: Options = {
   stem: "mix",
   device: "auto",
 };
+export type TrackInfo = {
+  title: string;
+  artist: string;
+  start: number;
+  duration: number | null;
+};
 export type Probe = {
+  track_info?: TrackInfo[];
   tracks?: string[];
   members?: string[];
   title?: string;

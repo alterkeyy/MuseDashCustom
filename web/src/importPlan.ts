@@ -1,8 +1,12 @@
-import type { Options } from "./model";
+import type { Options, TrackInfo } from "./model";
 
 // Only reject impossible user-provided options. A container's reported
 // duration can be approximate or missing; the decoder is authoritative.
-export function importPlan(options: Options, reported?: number | null) {
+export function importPlan(
+  options: Options,
+  reported?: number | null,
+  stream?: TrackInfo,
+) {
   const { start, length, manual_bpm: bpm, track, stem } = options;
   let error = "";
   if (!Number.isInteger(track) || track < 1 || track > 65535)
@@ -14,13 +18,16 @@ export function importPlan(options: Options, reported?: number | null) {
   else if (bpm !== 0 && !(bpm >= 40 && bpm <= 300))
     error = "手动速度应为 40 至 300 BPM，或填 0 自动分析。";
   else if (bpm !== 0 && stem !== "mix") error = "使用分轨时请关闭手动铺拍。";
+  const first = stream?.start ?? 0;
+  const begin = Math.max(start, first);
+  const end = stream?.duration ? first + stream.duration : reported;
   const left =
-    reported && Number.isFinite(reported) && reported > 0
-      ? Math.max(0, reported - start)
+    end && Number.isFinite(end) && end > 0
+      ? Math.max(0, end - begin)
       : undefined;
   const clip =
     left === undefined ? length || null : Math.min(length || left, left);
   const tooLong = clip !== null && clip > 1200.01;
   const tooShort = clip !== null && clip < 2.99;
-  return { error, clip, tooLong, tooShort };
+  return { error, begin, clip, tooLong, tooShort };
 }
