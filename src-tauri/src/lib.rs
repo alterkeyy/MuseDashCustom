@@ -4,6 +4,7 @@ pub mod arrange;
 pub mod batch;
 pub mod bms;
 pub mod capacity;
+pub mod diagnostics;
 pub mod document;
 pub mod dsp;
 pub mod editor;

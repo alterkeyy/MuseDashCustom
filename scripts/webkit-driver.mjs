@@ -6,16 +6,17 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-export async function withStudio(run) {
+export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
   assert.ok(
     process.env.XAUTHORITY?.includes("xvfb-run."),
     "Only run inside xvfb-run",
   );
   const folder = mkdtempSync(join(tmpdir(), "studio-ui-"));
-  const binary = resolve(
+  const original = resolve(
     process.argv[2] || "src-tauri/target/release/musedash-studio",
   );
-  const cli = join(resolve(binary, ".."), "mdc");
+  const binary = prepare ? prepare(original, folder) : original;
+  const cli = join(resolve(original, ".."), "mdc");
   const socket = createServer();
   await new Promise((done) => socket.listen(0, "127.0.0.1", done));
   const port = socket.address().port;
@@ -89,9 +90,10 @@ export async function withStudio(run) {
     await until(
       () =>
         js(
-          "return !!document.querySelector('.editor')&&!document.querySelector('.busy')",
+          "return !!document.querySelector(arguments[0])&&!document.querySelector('.busy')",
+          ready,
         ),
-      "open Orbit",
+      "wait for " + ready,
     );
     const click = async (selector) => {
       const elem = await send("/element", {

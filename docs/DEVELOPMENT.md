@@ -6,6 +6,8 @@
 
 Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用 FFmpeg 并校验 ZIP、OGG、MDC、MDM 和 MDP。更改事件编码还需执行 [固定源码解析回归](COMPATIBILITY.md)。Linux 桌面测试需要 Xvfb 与 WebKitWebDriver，运行 `npm run test:desktop`，切勿把自动输入脚本指向个人桌面。
 
+运行 `npm run test:startup` 会在独立临时目录复制已构建的 Linux 工作室，放入两个不可执行的测试文件，核对环境故障提示、检查结果隐私、移除测试遮挡后的重试以及示例重新打开。不会改动主机的 FFmpeg 安装。
+
 ## 0.4.1 回归环境
 
 ## 本地环境

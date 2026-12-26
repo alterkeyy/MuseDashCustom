@@ -30,6 +30,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// 离线检查 FFmpeg、ffprobe、临时目录与 Vorbis 编解码
+    Doctor,
     /// 将音视频、MDC 或 MDM 输出为 .mdm 或 .mdc
     Generate {
         input: PathBuf,
@@ -284,8 +286,15 @@ fn check_project(input: &Path, stop: &AtomicBool) -> Result<Value> {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let stop = &AtomicBool::new(false);
-    let mut failed = false;
+    let mut failure = None;
     let result = match cli.action {
+        Action::Doctor => {
+            let report = studio::diagnostics::diagnose(stop)?;
+            if !report.ok {
+                failure = Some("核心环境检查未通过，详见结果");
+            }
+            serde_json::to_value(report)?
+        }
         Action::Check { input, deep } => match extension(&input).as_str() {
             "mdp" => archive::check_pack(&input, deep, stop)?,
             "mdc" => check_project(&input, stop)?,
@@ -346,7 +355,9 @@ fn main() -> Result<()> {
             let report = studio::batch::process(&inputs, &output, stop, |_, input, target| {
                 options.generate(input, None, target, cli.overwrite, stop)
             })?;
-            failed = report["ok"] != true;
+            if report["ok"] != true {
+                failure = Some("部分曲目未生成，详见结果");
+            }
             report
         }
     };
@@ -358,7 +369,9 @@ fn main() -> Result<()> {
             serde_json::to_string_pretty(&result)?
         }
     );
-    ensure!(!failed, "部分曲目未生成，详见结果");
+    if let Some(reason) = failure {
+        anyhow::bail!(reason);
+    }
     Ok(())
 }
 

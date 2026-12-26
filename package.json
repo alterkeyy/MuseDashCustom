@@ -9,11 +9,12 @@
     "tauri": "tauri",
     "desktop": "tauri dev",
     "native:build": "tauri build --no-bundle",
-    "format:check": "prettier --check web/src web/index.html scripts/native-smoke.mjs scripts/native-release.mjs scripts/test-web.mjs scripts/bench-web.mjs scripts/webkit-driver.mjs",
+    "format:check": "prettier --check web/src web/index.html scripts/native-smoke.mjs scripts/native-release.mjs scripts/test-web.mjs scripts/bench-web.mjs scripts/webkit-driver.mjs scripts/test-startup.mjs",
     "test:desktop": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/native-smoke.mjs",
     "release:native": "node scripts/native-release.mjs",
     "test:web": "node --experimental-strip-types --test scripts/test-web.mjs",
-    "bench:desktop": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/bench-web.mjs"
+    "bench:desktop": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/bench-web.mjs",
+    "test:startup": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-startup.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",

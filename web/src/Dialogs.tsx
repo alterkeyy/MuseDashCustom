@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { ArrowRight, FileMusic, FolderOpen, X } from "lucide-react";
 import type { Capacity } from "./useTiming";
 import { Numeric } from "./Inspector";
+import { DiagnosticReport, type Diagnostics } from "./Diagnostics";
 import {
   albums,
   basename,
@@ -25,6 +26,7 @@ export type Popup =
   | { kind: "grid" }
   | { kind: "pack"; files: string[] }
   | { kind: "tools" }
+  | { kind: "doctor"; report: Diagnostics }
   | { kind: "batch"; result: BatchResult }
   | { kind: "preview"; url: string }
   | { kind: "discard"; next: () => void }
@@ -507,6 +509,14 @@ export function Dialogs({
         </>,
       );
     }
+    case "doctor":
+      return sheet(
+        "运行环境检查",
+        <DiagnosticReport
+          report={popup.report}
+          recheck={() => tool("doctor")}
+        />,
+      );
     case "tools":
       return sheet(
         "工作室工具",
@@ -532,6 +542,7 @@ export function Dialogs({
               ["batch", "批量制谱 · 原曲自动分析，同名文件保留"],
               ["pack", "创建多曲包 MDP"],
               ["verify", "深度校验 MDM / MDP 音频和谱面"],
+              ["doctor", "运行环境检查"],
             ].map(([id, label]) => (
               <button data-tool={id} key={id} onClick={() => tool(id)}>
                 {label}

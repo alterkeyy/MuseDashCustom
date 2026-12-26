@@ -49,7 +49,7 @@ pub fn checkpoint(stop: &AtomicBool) -> Result<()> {
     ensure!(!stop.load(Ordering::Relaxed), "任务已取消");
     Ok(())
 }
-fn program(name: &str) -> Command {
+pub(crate) fn program(name: &str) -> Command {
     let candidate = std::env::current_exe()
         .ok()
         .map(|p| p.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX)));
@@ -67,11 +67,15 @@ fn program(name: &str) -> Command {
     };
     cmd
 }
-fn run(cmd: &mut Command, secs: u64, stop: &AtomicBool) -> Result<Vec<u8>> {
+pub(crate) fn run(cmd: &mut Command, secs: u64, stop: &AtomicBool) -> Result<Vec<u8>> {
     checkpoint(stop)?;
     let mut output = tempfile::tempfile()?;
     let mut errors = tempfile::tempfile()?;
-    let name = cmd.get_program().to_string_lossy().into_owned();
+    let name = Path::new(cmd.get_program())
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
     let mut child = cmd
         .stdin(Stdio::null())
         .stdout(output.try_clone()?)
@@ -111,7 +115,7 @@ fn run(cmd: &mut Command, secs: u64, stop: &AtomicBool) -> Result<Vec<u8>> {
     output.read_to_end(&mut bytes)?;
     Ok(bytes)
 }
-fn ffmpeg() -> Command {
+pub(crate) fn ffmpeg() -> Command {
     let mut cmd = program("ffmpeg");
     cmd.args([
         "-nostdin",

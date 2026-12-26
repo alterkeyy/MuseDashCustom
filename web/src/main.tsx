@@ -33,6 +33,7 @@ import { Dialogs, type Popup } from "./Dialogs";
 import { type Capacity, useTiming, overflowed } from "./useTiming";
 import { Workspace } from "./Workspace";
 import { Inspector } from "./Inspector";
+import type { Diagnostics } from "./Diagnostics";
 import "./studio.css";
 
 function generation(s: Settings) {
@@ -98,7 +99,7 @@ function App() {
     } catch (e) {
       const message = String(e);
       if (!song) setFailure(message);
-      toast.error(message, { duration: 6500 });
+      else toast.error(message, { duration: 6500 });
       return false;
     } finally {
       if (timer !== null) window.clearTimeout(timer);
@@ -361,6 +362,13 @@ function App() {
   }
   async function tool(id: string) {
     close();
+    if (id === "doctor") {
+      await run("检查本地转码环境", async () => {
+        const report = await rpc<Diagnostics>({ type: "doctor" });
+        show({ kind: "doctor", report });
+      });
+      return;
+    }
     if (id === "import") open(true);
     if (id === "recover" && song) {
       if (recovery) {
@@ -524,11 +532,19 @@ function App() {
         ) : (
           <div className="empty">
             <AudioLines />
-            <h1>从本地歌曲开始</h1>
-            <p>{failure || "拖入音视频、MDC 工程或 CustomAlbums 谱包"}</p>
-            <button onClick={() => open()} className="primary">
-              打开文件
-            </button>
+            <h1>{failure ? "暂时无法打开歌曲" : "从本地歌曲开始"}</h1>
+            <p role={failure ? "alert" : undefined}>
+              {failure || "拖入音视频、MDC 工程或 CustomAlbums 谱包"}
+            </p>
+            <div className="actions">
+              <button data-tool="doctor" onClick={() => tool("doctor")}>
+                检查运行环境
+              </button>
+              {failure && <button onClick={() => load(null)}>重试示例</button>}
+              <button onClick={() => open()} className="primary">
+                打开文件
+              </button>
+            </div>
           </div>
         )}
         <footer className="status">

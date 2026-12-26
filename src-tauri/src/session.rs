@@ -21,6 +21,7 @@ use std::{
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Request {
+    Doctor,
     Open {
         path: Option<PathBuf>,
         member: Option<String>,
@@ -208,6 +209,7 @@ impl Session {
         }
         let active = self.document.as_mut().context("请先打开歌曲");
         match request {
+            Request::Doctor => Ok(serde_json::to_value(crate::diagnostics::diagnose(stop)?)?),
             Request::Open {
                 path,
                 member,
