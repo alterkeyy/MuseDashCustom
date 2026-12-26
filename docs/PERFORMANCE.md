@@ -45,6 +45,26 @@ Linux x86-64 上使用上面的同一组输入和 FFmpeg n9.1，依次测 v0.5.0
 
 普通 MDC 根据 [Ogg 页头](https://www.rfc-editor.org/rfc/rfc3533.html#section-6)和 [Vorbis 标识头及末页计数](https://xiph.org/vorbis/doc/Vorbis_I_spec.html)估计采样数。对照 FFmpeg 的实际输出逐点读取。差一个采样、缺失有效末页或不支持的编码会改用文件路径重新统计。取消或解码失败会直接返回，避免反复重试。回归用例覆盖超短数据、损坏页、反相、计数误差、取消和波形一致性。
 
+### 速度估算的计算范围
+
+78f62b0 对不规则节奏先检查候选周期和它的两倍，再计算获胜周期附近的倍频。每个延迟值只计算一次，累加顺序和同分选择与旧版一致。对约 17 分钟的合成强度序列预热一次，测 7 次。自相关单步的中位数由 181.779 毫秒降到 42.764 毫秒。这里只测回退算法，稳定拍点可能完全不走这条路径，不能由此推断整首导入提速幅度。
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --release --locked --no-default-features --lib compare_tempo_cost -- --ignored --nocapture
+cargo build --manifest-path src-tauri/Cargo.toml --release --locked --no-default-features --example measure_onsets
+```
+
+在新旧两个提交分别编译示例，保存为不同路径。下面的命令会逐首对照 BPM、全部起音时间、强度和轨道。传入的是开发用的合成 PCM，不读取个人歌曲。
+
+```sh
+python3 scripts/measure_onsets.py --native ./new --compare ./old
+python3 scripts/rhythm_lab.py --native ./new --compare ./old
+python3 scripts/rhythm_lab.py --native ./new --compare ./old --holdout
+python3 scripts/rhythm_lab.py --native ./new --compare ./old --randomized
+```
+
+42 组起音、96 组固定速度、104 组留出速度和 256 组随机速度的输出完全一致。后三组在目标速度 2% 内分别为 96、104、253 组。随机种子 42 的三首倍速错误是八分音符 87.90 → 176.0，以及反拍 80.63 → 161.3、73.41 → 147.0。默认识别策略尚未调整。
+
 ## 开发版 · 已打开工程的预检和编辑
 
 在 Linux x86-64、i5-10300H 与 Rust 1.92 release 构建上，使用同一个 180 秒 MDC（三档谱面、大师 511 个逻辑操作）。由 Orbit 循环生成，未设置手工变速表。每次先预热一次，连续预检 100 次，只计 Rust 处理请求和 JSON 序列化，不包含首次打开、音频解码、WebView 或显示延迟。
