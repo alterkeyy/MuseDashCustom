@@ -432,12 +432,24 @@ impl Document {
         let mut info = json!({"name":cfg.title,"author":bms::clean(&cfg.author),"levelDesigner":bms::clean(&cfg.designer),"name_romanized":bms::clean(&cfg.romanized),"scene":cfg.scene,"bpm":cfg.bpm.to_string(),"searchTags":cfg.keywords.split([',','，']).map(str::trim).filter(|x|!x.is_empty()).collect::<Vec<_>>()});
         let mut sheets = vec![];
         let mut report = json!({"title":cfg.title,"duration_seconds":full,"charts":{}});
+        let end = if cfg.end == 0. {
+            self.duration
+        } else {
+            cfg.end
+        };
         for &level in &cfg.levels {
             let chart = self.project.charts.get(&level).context("缺少谱面")?;
-            let notes = crop(chart, cfg.start, cfg.start + full)?;
-            let grid = self.grid(&cfg, level, cfg.start + full);
-            let (data, quantized) = bms::encode_chart(&cfg, level, &grid, notes)?;
+            let notes = crop(chart, cfg.start, end)?;
+            let grid = self.grid(&cfg, level, end);
+            let clock = bms::Clock::new(&grid)?;
+            if notes.last().is_some_and(|n| n.0 > clock.latest_time()) {
+                self.capacity(&cfg)?.ensure_fits()?;
+            }
+            let (data, quantized) = bms::encode_chart(&cfg, level, &grid, &clock, notes)?;
             let mut stats = profile(&quantized)?;
+            stats["last_bar"] = clock
+                .bar_at(quantized.last().context("没有可导出的音符")?.0)?
+                .into();
             stats["trimmed"] = (chart.len() - quantized.len()).into();
             stats["tempo_changes"] = grid.changes.len().into();
             report["charts"][level.to_string()] = stats;

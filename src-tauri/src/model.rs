@@ -339,15 +339,24 @@ pub fn groups(notes: &[Note]) -> Result<Vec<(usize, usize)>> {
     Ok(result)
 }
 
+/// A crop includes only complete gestures, even when a hold spans other hits.
+pub(crate) fn retained_groups(
+    notes: &[Note],
+    start: f64,
+    stop: f64,
+) -> Result<impl Iterator<Item = (usize, usize)> + '_> {
+    Ok(groups(notes)?
+        .into_iter()
+        .filter(move |&(a, b)| notes[a].0 >= start && notes[b].0 < stop))
+}
+
 pub fn crop(notes: &[Note], start: f64, stop: f64) -> Result<Chart> {
     let mut out = vec![];
-    for (a, b) in groups(notes)? {
-        if notes[a].0 >= start && notes[b].0 < stop {
-            for i in [a, b].into_iter().take(if a == b { 1 } else { 2 }) {
-                let mut note = notes[i].clone();
-                note.0 -= start;
-                out.push(note);
-            }
+    for (a, b) in retained_groups(notes, start, stop)? {
+        for i in [a, b].into_iter().take(if a == b { 1 } else { 2 }) {
+            let mut note = notes[i].clone();
+            note.0 -= start;
+            out.push(note);
         }
     }
     sort(&mut out);

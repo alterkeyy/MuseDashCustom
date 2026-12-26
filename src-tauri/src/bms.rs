@@ -8,7 +8,9 @@ pub struct Clock {
     bars: Vec<f32>,
     length: Vec<f32>,
 }
+pub const MAX_BARS: usize = 999;
 const SLOTS: usize = 192;
+const LIMIT: usize = MAX_BARS * SLOTS;
 fn step(seconds: f32) -> f32 {
     (seconds / 1e-6_f32).round_ties_even() * 1e-6_f32
 }
@@ -17,10 +19,10 @@ impl Clock {
         grid.validate()?;
         let mut bpm = grid.bpm as f32;
         let mut changes = grid.changes.iter().peekable();
-        let mut bars = Vec::with_capacity(1001);
-        let mut length = Vec::with_capacity(1001);
+        let mut bars = Vec::with_capacity(MAX_BARS + 2);
+        let mut length = Vec::with_capacity(MAX_BARS + 2);
         let mut total = 0f32;
-        for bar in 0..=1000 {
+        for bar in 0..=(MAX_BARS + 1) as u16 {
             if changes.peek().is_some_and(|pair| pair.0 == bar) {
                 bpm = changes.next().unwrap().1 as f32;
             }
@@ -37,13 +39,21 @@ impl Clock {
         let fraction = (whole + (slot % SLOTS) as f32 / SLOTS as f32) - whole;
         (self.bars[bar] + step(fraction * self.length[bar + 1])) as f64 - self.bars[0] as f64
     }
+    /// Exactly halfway between two slots the reader selects the earlier one.
+    /// This includes the boundary between bars 999 and 1000.
+    pub(crate) fn latest_time(&self) -> f64 {
+        (self.time(LIMIT - 1) + self.time(LIMIT)) * 0.5
+    }
+    pub(crate) fn bar_at(&self, t: f64) -> Result<usize> {
+        Ok(1 + self.nearest(t)? / SLOTS)
+    }
     fn nearest(&self, t: f64) -> Result<usize> {
         ensure!(
-            t >= 0. && t < self.time(999 * SLOTS),
+            t >= 0. && t < self.time(LIMIT),
             "音符超出 999 小节，请裁剪或降低 BPM"
         );
         let mut lo = 0;
-        let mut hi = 999 * SLOTS;
+        let mut hi = LIMIT;
         while hi - lo > 1 {
             let m = (hi + lo) / 2;
             if self.time(m) <= t {
@@ -57,7 +67,7 @@ impl Clock {
         } else {
             lo
         };
-        ensure!(slot < 999 * SLOTS, "音符超出 999 小节");
+        ensure!(slot < LIMIT, "音符超出 999 小节");
         Ok(slot)
     }
 }
@@ -70,7 +80,7 @@ pub fn clean(text: &str) -> String {
         .collect()
 }
 pub fn encode(cfg: &Settings, level: u8, grid: &Grid, notes: &[Note]) -> Result<String> {
-    encode_chart(cfg, level, grid, notes.to_vec()).map(|(sheet, _)| sheet)
+    encode_chart(cfg, level, grid, &Clock::new(grid)?, notes.to_vec()).map(|(sheet, _)| sheet)
 }
 
 /// Quantize the cropped copy once. The preview must use the very same
@@ -79,13 +89,13 @@ pub(crate) fn encode_chart(
     cfg: &Settings,
     level: u8,
     grid: &Grid,
+    clock: &Clock,
     mut notes: Chart,
 ) -> Result<(String, Chart)> {
     ensure!(
         (1..=3).contains(&level) && !notes.is_empty(),
         "难度 {level} 没有可导出的音符"
     );
-    let clock = Clock::new(grid)?;
     let mut text=format!("#PLAYER 1\n#GENRE {}\n#TITLE {}\n#ARTIST {}\n#LEVELDESIGN {}\n#BPM {}\n#PLAYLEVEL {}\n#00115:10\n",cfg.scene,clean(&cfg.title),clean(&cfg.author),clean(&cfg.designer),grid.bpm,cfg.stars[level as usize-1]);
     for (bar, speed) in &grid.changes {
         writeln!(text, "#{bar:03}03:{speed:02X}")?;
@@ -214,6 +224,32 @@ mod tests {
         }
         assert!(clock.nearest(clock.time(999 * SLOTS)).is_err());
     }
+    #[test]
+    fn capacity_is_the_nearest_slot_boundary_at_all_supported_tempos() {
+        for grid in [
+            Grid::fixed(120.),
+            Grid::fixed(180.),
+            Grid::fixed(240.),
+            Grid::fixed(300.),
+            Grid {
+                bpm: 191.4,
+                origin: 1.5,
+                changes: vec![(3, 122), (940, 250), (999, 241)],
+            },
+        ] {
+            let clock = Clock::new(&grid).unwrap();
+            let final_slot = 999 * SLOTS - 1;
+            let last = clock.time(final_slot);
+            let next = clock.time(final_slot + 1);
+            let midpoint = clock.latest_time();
+            assert!(last < midpoint && midpoint < next);
+            assert_eq!(clock.bar_at(last).unwrap(), 999);
+            assert_eq!(clock.nearest(midpoint).unwrap(), final_slot);
+            assert!(clock.nearest(midpoint + 1e-8).is_err());
+            assert!(clock.nearest(next).is_err());
+        }
+    }
+
     #[test]
     fn malformed_sheets_do_not_panic() {
         for row in ["", "😄", "00000", "##00013:", "＃00111:XX", "#-0111:ab"] {

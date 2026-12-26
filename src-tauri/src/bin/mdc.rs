@@ -262,6 +262,20 @@ impl Options {
     }
 }
 
+fn check_project(input: &Path, stop: &AtomicBool) -> Result<Value> {
+    let doc = Document::open(Some(input), None, &Default::default(), stop)?;
+    // A portable draft can be valid without a usable export range.
+    let mut result = json!({
+        "ok":true, "title":doc.project.settings.title,
+        "duration_seconds":doc.duration,"events":doc.project.events.len()
+    });
+    match doc.capacity(&doc.project.settings) {
+        Ok(capacity) => result["capacity"] = serde_json::to_value(capacity)?,
+        Err(e) => result["capacity_error"] = e.to_string().into(),
+    }
+    Ok(result)
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let stop = &AtomicBool::new(false);
@@ -269,10 +283,7 @@ fn main() -> Result<()> {
     let result = match cli.action {
         Action::Check { input, deep } => match extension(&input).as_str() {
             "mdp" => archive::check_pack(&input, deep, stop)?,
-            "mdc" => {
-                let doc = Document::open(Some(&input), None, &Default::default(), stop)?;
-                json!({"ok":true, "title":doc.project.settings.title,"duration_seconds":doc.duration,"events":doc.project.events.len()})
-            }
+            "mdc" => check_project(&input, stop)?,
             "mdm" => check_album(&input, deep, stop)?,
             _ => anyhow::bail!("请选择 MDC、MDM 或 MDP"),
         },
@@ -298,11 +309,10 @@ fn main() -> Result<()> {
             title,
             color,
         } => archive::pack(&inputs, &output, &title, &color, cli.overwrite, stop)?,
-        Action::Demo { output } => Document::open(None, None, &Default::default(), stop)?.write(
-            &output,
-            cli.overwrite,
-            stop,
-        )?,
+        Action::Demo { output } => {
+            let doc = Document::open(None, None, &Default::default(), stop)?;
+            doc.write(&output, cli.overwrite, stop)?
+        }
         Action::Generate {
             input,
             member,
