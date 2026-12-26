@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type ReactNode } from "react";
 import { ArrowRight, FileMusic, FolderOpen, X } from "lucide-react";
+import type { Capacity } from "./useTiming";
 import { Numeric } from "./Inspector";
 import {
   albums,
@@ -20,6 +21,7 @@ import {
 export type Popup =
   | { kind: "import"; path: string; info: Probe }
   | { kind: "check"; report: Report }
+  | { kind: "limits"; capacity: Capacity }
   | { kind: "grid" }
   | { kind: "pack"; files: string[] }
   | { kind: "tools" }
@@ -73,6 +75,7 @@ export function Dialogs({
   grid,
   go,
   volume,
+  trim,
   recovery,
   tool,
 }: {
@@ -87,6 +90,7 @@ export function Dialogs({
   grid: (value: Grid | null) => void;
   go: (time: number, level: number) => void;
   volume: number;
+  trim: (end: number, resetPreview: boolean) => void;
   recovery: string;
   tool: (id: string) => void;
 }) {
@@ -374,6 +378,64 @@ export function Dialogs({
           </footer>
         </>,
       );
+    case "limits": {
+      const { max_bars, levels: usage, suggested_end: end } = popup.capacity;
+      const settings = song!.settings;
+      const reset =
+        end !== null &&
+        settings.preview >= 0 &&
+        settings.preview >= end - settings.start - 0.1;
+      return sheet(
+        "导出区间超过 " + max_bars + " 小节",
+        <>
+          <p>
+            以下难度的音符超出谱面上限。点击时间定位到原曲中第一个越界音符。
+          </p>
+          <div className="limit-list">
+            {Object.entries(usage).map(([id, row]) =>
+              row.first_overflow === null ? null : (
+                <div key={id}>
+                  <strong>{levels[+id - 1]}</strong>
+                  <button
+                    className="text"
+                    onClick={() => go(row.first_overflow!, +id)}
+                  >
+                    {clock(row.first_overflow)} <ArrowRight />
+                  </button>
+                </div>
+              ),
+            )}
+          </div>
+          {end !== null ? (
+            <>
+              <p>
+                建议将导出终点设为 <strong>{clock(end)}</strong>（
+                {end.toFixed(3)}{" "}
+                秒）。原曲和手工音符都会保留，跨过终点的长按、连打整组不导出。
+              </p>
+              {reset && (
+                <p className="trim-hint">
+                  试听起点已超出新区间，采用建议时将恢复自动选段。
+                </p>
+              )}
+            </>
+          ) : (
+            <p>
+              未找到各档都有可用音符的安全终点。请在音频页调整起点，或降低 BPM
+              并重新制谱。
+            </p>
+          )}
+          <footer>
+            <button onClick={close}>继续编辑</button>
+            {end !== null && (
+              <button className="primary" onClick={() => trim(end, reset)}>
+                采用建议终点
+              </button>
+            )}
+          </footer>
+        </>,
+      );
+    }
     case "check": {
       const report = popup.report;
       return sheet(
@@ -393,7 +455,8 @@ export function Dialogs({
                 </span>
               </h2>
               <p>
-                裁掉 {stats.trimmed} 个事件 · {stats.tempo_changes} 次变速
+                第 {stats.last_bar} 小节结束 · 裁掉 {stats.trimmed} 个事件 ·{" "}
+                {stats.tempo_changes} 次变速
               </p>
               <button
                 className="text"

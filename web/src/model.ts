@@ -76,6 +76,7 @@ export type Report = {
     number,
     {
       objects: number;
+      last_bar: number;
       trimmed: number;
       tempo_changes: number;
       types: Record<string, number>;

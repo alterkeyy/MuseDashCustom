@@ -2,6 +2,7 @@
 //! nor timeline repaints round-trip through the engine.
 use crate::{
     archive,
+    capacity::{Capacity, Overflow},
     document::{check_album, extension, Document},
     editor::{gestures, Edit, History},
     media,
@@ -9,7 +10,7 @@ use crate::{
 };
 use anyhow::{ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{fs, path::PathBuf, sync::atomic::AtomicBool};
 
@@ -57,9 +58,7 @@ pub enum Request {
         level: u8,
         overwrite: bool,
     },
-    Estimate {
-        settings: Box<Settings>,
-    },
+
     Inspect {
         settings: Box<Settings>,
     },
@@ -71,6 +70,12 @@ pub enum Request {
         #[serde(default)]
         recovery: bool,
     },
+}
+
+#[derive(Serialize)]
+pub struct Timing {
+    pub capacity: Capacity,
+    pub grid: Option<Grid>,
 }
 
 #[derive(Default)]
@@ -97,6 +102,21 @@ fn snapshot(doc: &Document, history: &History, refresh: bool) -> Result<Value> {
 }
 
 impl Session {
+    /// Read-only, draft-aware query. A failed query must never dirty the document.
+    pub fn timing(&self, settings: &Settings, level: u8) -> Result<Timing> {
+        ensure!((1..=3).contains(&level), "无效难度");
+        let doc = self.document.as_ref().context("请先打开歌曲")?;
+        let capacity = doc.capacity(settings)?;
+        let end = if settings.end == 0. {
+            doc.duration
+        } else {
+            settings.end
+        };
+        let grid =
+            (settings.variable && settings.pulse == 0).then(|| doc.grid(settings, level, end));
+        Ok(Timing { capacity, grid })
+    }
+
     pub fn audio(&self, preview: Option<Settings>, stop: &AtomicBool) -> Result<Vec<u8>> {
         let doc = self.document.as_ref().context("请先打开歌曲")?;
         if let Some(cfg) = preview {
@@ -195,24 +215,19 @@ impl Session {
                 level,
                 overwrite,
             } => active?.guide(&path, &settings, level, overwrite, stop),
-            Request::Estimate { settings } => {
-                let doc = active?;
-                settings.check()?;
-                let end = if settings.end == 0. {
-                    doc.duration
-                } else {
-                    settings.end.min(doc.duration)
-                };
-                Ok(serde_json::to_value(doc.estimate(&settings, end))?)
-            }
             Request::Inspect { settings } => {
                 ensure!(
                     !settings.unapplied,
                     "制谱设置有变动，请先重新生成或还原设置"
                 );
                 let doc = active?;
-                let (_, _, report) = doc.compile(&settings)?;
-                Ok(report)
+                match doc.compile(&settings) {
+                    Ok((_, _, report)) => Ok(report),
+                    Err(error) => match error.downcast::<Overflow>() {
+                        Ok(overflow) => Ok(json!({"overflow":overflow.capacity})),
+                        Err(error) => Err(error),
+                    },
+                }
             }
             Request::Write {
                 path,
@@ -262,6 +277,36 @@ impl Session {
 mod tests {
     use super::*;
     #[test]
+    fn inspection_reports_overflow_without_a_prior_background_query() -> Result<()> {
+        let stop = &AtomicBool::new(false);
+        let mut session = Session::default();
+        session.run(
+            Request::Open {
+                path: None,
+                member: None,
+                options: Default::default(),
+            },
+            stop,
+        )?;
+        let doc = session.document.as_mut().unwrap();
+        doc.duration = 1020.;
+        let settings = Box::new(Settings {
+            bpm: 240.,
+            ..doc.project.settings.clone()
+        });
+        doc.project
+            .charts
+            .get_mut(&3)
+            .unwrap()
+            .push(Note::new(999., 11, "01"));
+        let report = session.run(Request::Inspect { settings }, stop)?;
+        assert_eq!(report["overflow"]["suggested_end"], 998.997);
+        assert_eq!(report["overflow"]["levels"]["3"]["first_overflow"], 999.);
+        assert_eq!(session.document.as_ref().unwrap().project.settings.end, 0.);
+        Ok(())
+    }
+
+    #[test]
     fn failed_open_or_change_preserves_current_document_and_history() -> Result<()> {
         let mut session = Session::default();
         let stop = &AtomicBool::new(false);
@@ -279,6 +324,21 @@ mod tests {
         fs::write(&recovery, b"external")?;
         assert!(req(&mut session, save).is_err());
         assert_eq!(fs::read(&recovery)?, b"external");
+        let mut draft: Settings = serde_json::from_value(opened["settings"].clone())?;
+        draft.variable = true;
+        draft.start = 1.;
+        draft.levels = vec![2];
+        let timing = session.timing(&draft, 2)?;
+        assert_eq!(timing.grid.unwrap().origin, 1.);
+        assert_eq!(timing.capacity.levels.len(), 1);
+        assert!(timing.capacity.levels[&2].last_bar.unwrap() > 1);
+        assert!(!timing.capacity.overflowed());
+        assert!(session.timing(&draft, 4).is_err());
+        assert_eq!(session.history.available(), [false, false]);
+        assert_eq!(
+            session.document.as_ref().unwrap().project.settings.start,
+            0.
+        );
         let original = &opened["charts"]["3"];
         let count = original.as_array().unwrap().len();
         let edited = req(

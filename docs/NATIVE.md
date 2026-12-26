@@ -98,3 +98,9 @@ cargo build --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-win
 ```
 
 Linux 上带齐两套工具后，执行 `npm run release:native -- dist/新目录 --windows-gnu`，还需 zip 与 unzip。交付脚本从 Cargo 的本次构建元数据获取匹配的 WebView2Loader.dll，两个包共用本地 Linux 引擎生成并校验的 Orbit。Windows 原生构建与交叉构建仍需在目标机器复核。
+
+## 开发分支新增的容量提示
+
+工作区显示当前所选导出难度的末音小节。出现「超出 999 小节」时，可点击提示定位越界音符，或检查建议的裁剪终点。接受后只会调整导出设置。原曲、工程音符和手工变速表都会保留。若原试听起点已不在新区间，工作室会在确认前提示恢复自动选段。音频页的结束秒数设为 0 可恢复到原曲末尾。
+
+命令行可用 `mdc check song.mdc --json` 查看 `capacity.levels` 下的 `last_bar`、`first_overflow` 和 `limit_end`。位置均以原曲开头为零。若有可用的 `capacity.suggested_end`，可自行将其传给 `mdc generate song.mdc --end 秒数 -o song.mdm`。MDC 可保存待编辑的草稿，结构检查成功不代表全部难度都可导出。

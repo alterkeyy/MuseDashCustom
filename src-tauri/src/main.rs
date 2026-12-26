@@ -6,7 +6,7 @@ use std::sync::{
 };
 use studio::{
     model::Settings,
-    session::{Request, Session},
+    session::{Request, Session, Timing},
 };
 use tauri::{ipc::Response, State};
 
@@ -53,6 +53,24 @@ async fn studio(state: State<'_, Shared>, request: Request) -> Result<serde_json
     dispatch(state.inner().clone(), move |s, stop| s.run(request, stop)).await
 }
 
+// Background measurements must not claim the foreground job slot. Foreground
+// edits wait for the short read lock instead of being rejected as "busy".
+#[tauri::command]
+async fn timing(state: State<'_, Shared>, settings: Settings, level: u8) -> Result<Timing, String> {
+    let engine = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let session = engine
+            .session
+            .lock()
+            .map_err(|_| "会话异常，请重启工作室")?;
+        session
+            .timing(&settings, level)
+            .map_err(|e| format!("{e:#}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn audio(state: State<'_, Shared>, preview: Option<Settings>) -> Result<Response, String> {
     dispatch(state.inner().clone(), move |s, stop| {
@@ -89,7 +107,9 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Shared::default())
-        .invoke_handler(tauri::generate_handler![studio, audio, cancel, batch])
+        .invoke_handler(tauri::generate_handler![
+            studio, timing, audio, cancel, batch
+        ])
         .run(tauri::generate_context!())
         .expect("无法启动 MuseDashCustom");
 }

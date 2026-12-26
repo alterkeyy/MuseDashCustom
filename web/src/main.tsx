@@ -16,7 +16,6 @@ import { toast, Toaster } from "sonner";
 import {
   basename,
   batch,
-  currentGrid,
   cancel,
   choose,
   destination,
@@ -31,6 +30,7 @@ import {
   type Song,
 } from "./model";
 import { Dialogs, type Popup } from "./Dialogs";
+import { type Capacity, useTiming, overflowed } from "./useTiming";
 import { Workspace } from "./Workspace";
 import { Inspector } from "./Inspector";
 import "./studio.css";
@@ -97,30 +97,19 @@ function App() {
       label("");
     }
   }
-  useEffect(() => {
-    if (
-      !song ||
-      popup ||
-      !song.settings.variable ||
-      song.settings.pulse ||
-      currentGrid(song, level)
-    )
-      return;
-    const timer = setTimeout(() => {
-      run("计算分段变速网格", async () => {
-        const estimated = await rpc<Grid>({
-          type: "estimate",
-          settings: song.settings,
-        });
-        setSong((prev) =>
-          prev
-            ? { ...prev, estimated: { ...estimated, end: song.settings.end } }
-            : prev,
-        );
-      });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [song, level, popup]);
+  const { view, capacity } = useTiming(song, level, !!busy);
+  function limits() {
+    if (capacity && overflowed(capacity)) show({ kind: "limits", capacity });
+  }
+  function trim(end: number, resetPreview: boolean) {
+    if (!song) return;
+    player.pause();
+    patch(resetPreview ? { end, preview: -1 } : { end });
+    close();
+    toast.success("已更新导出终点，原曲和谱面保留", {
+      description: "在音频页将结束秒数设为 0 可恢复至曲末。",
+    });
+  }
   async function snapshot(path: string, overwrite: boolean) {
     if (!song) return;
     const done = await run("更新恢复副本", async () => {
@@ -283,12 +272,18 @@ function App() {
       toast.warning("制谱设置尚未应用，请在「制谱」页重新生成或还原");
       return;
     }
+    if (overflowed(capacity)) {
+      limits();
+      return;
+    }
     run("检查谱面", async () => {
-      const report = await rpc<Report>({
+      const report = await rpc<Report | { overflow: Capacity }>({
         type: "inspect",
         settings: song.settings,
       });
-      show({ kind: "check", report });
+      if ("overflow" in report)
+        show({ kind: "limits", capacity: report.overflow });
+      else show({ kind: "check", report });
     });
   }
   async function output(
@@ -433,7 +428,7 @@ function App() {
     };
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [locked, song, dirty]);
+  }, [locked, song, dirty, capacity]);
   return (
     <>
       <div className="shell" inert={!!busy}>
@@ -463,10 +458,19 @@ function App() {
             </button>
           </div>
         </header>
-        {song ? (
+        {song && view ? (
           <div className="workbench">
             <Workspace
-              {...{ song, player, level, setLevel, edit, locked }}
+              {...{
+                song: view,
+                player,
+                level,
+                setLevel,
+                edit,
+                locked,
+                capacity,
+                limits,
+              }}
               cover={() => cover("file")}
             />
             <Inspector
@@ -475,7 +479,7 @@ function App() {
                 player.pause();
                 edit({ op: "shift", offset });
               }}
-              {...{ song, patch, cover, seek, section, clipboard }}
+              {...{ song: view, patch, cover, seek, section, clipboard }}
               time={() => player.currentTime}
               preview={audition}
               markers={(markers) => update({ markers })}
@@ -525,7 +529,17 @@ function App() {
       </div>
       {popup && (
         <Dialogs
-          {...{ popup, close, song, level, load, write, grid, tool }}
+          {...{
+            popup,
+            close,
+            song: view,
+            level,
+            load,
+            write,
+            grid,
+            tool,
+            trim,
+          }}
           collect={(files) => show({ kind: "pack", files })}
           key={popup.kind}
           pack={(files, title, color) =>

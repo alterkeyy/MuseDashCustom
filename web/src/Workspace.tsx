@@ -15,8 +15,10 @@ import {
   Volume2,
   ZoomIn,
   ZoomOut,
+  TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
+import { type Capacity, overflowed } from "./useTiming";
 import { Timeline } from "./Timeline";
 import { bound, clock, labels, levels, type Song, type Note } from "./model";
 
@@ -28,6 +30,8 @@ type Props = {
   edit: (data: object) => Promise<boolean>;
   cover: () => void;
   locked: boolean;
+  capacity?: Capacity;
+  limits: () => void;
 };
 export function Workspace({
   song,
@@ -37,6 +41,8 @@ export function Workspace({
   edit,
   cover,
   locked,
+  capacity,
+  limits,
 }: Props) {
   const [time, setTime] = useState(player.currentTime),
     [playing, setPlaying] = useState(false);
@@ -280,6 +286,24 @@ export function Workspace({
             ))}
           </div>
           <span className="count">{chart.length} 组音符</span>
+          {capacity &&
+            (overflowed(capacity) ? (
+              <button
+                className="capacity-alert"
+                aria-label="检查越界音符"
+                onClick={limits}
+              >
+                <TriangleAlert />
+                超出 {capacity.max_bars} 小节
+              </button>
+            ) : capacity.levels[level]?.last_bar != null ? (
+              <span
+                className="bar-count"
+                title="所选导出区间内最后一个音符的小节"
+              >
+                {capacity.levels[level].last_bar} / {capacity.max_bars} 小节
+              </span>
+            ) : null)}
           <div className="group zoom">
             <button
               className="icon"
