@@ -154,6 +154,7 @@ fn read_album(z: &mut ZipArchive<File>) -> Result<Project> {
     ensure!(!charts.is_empty(), "没有有效难度");
     Ok(Project {
         version: 1,
+        protected_ranges: Default::default(),
         applied_generation: None,
         settings: cfg,
         charts,
@@ -286,6 +287,7 @@ impl Document {
             };
             Project {
                 version: 1,
+                protected_ranges: Default::default(),
                 applied_generation: None,
                 settings: cfg,
                 charts: BTreeMap::new(),
@@ -390,27 +392,48 @@ impl Document {
         Ok(())
     }
 
-    pub fn regenerate(&mut self, cfg: &Settings, stop: &AtomicBool) -> Result<()> {
+    pub(crate) fn planned_chart(
+        &self,
+        cfg: &Settings,
+        level: u8,
+        selection: Option<crate::protection::Window>,
+    ) -> Result<Chart> {
+        let proposed = arrange::compose(
+            &self.project.events,
+            self.spans.as_deref().unwrap_or_default(),
+            self.duration,
+            cfg,
+            level,
+        )?;
+        crate::protection::combine(
+            &self.project,
+            level,
+            proposed,
+            cfg.offset,
+            selection,
+            self.duration,
+        )
+    }
+
+    pub(crate) fn replace_charts(
+        &mut self,
+        cfg: &Settings,
+        stop: &AtomicBool,
+    ) -> Result<(BTreeMap<u8, Chart>, Settings)> {
         self.prepare_holds(cfg, stop)?;
         let mut charts = BTreeMap::new();
         for level in 1..=3 {
-            charts.insert(
-                level,
-                arrange::compose(
-                    &self.project.events,
-                    self.spans.as_deref().unwrap_or_default(),
-                    self.duration,
-                    cfg,
-                    level,
-                )?,
-            );
+            media::checkpoint(stop)?;
+            charts.insert(level, self.planned_chart(cfg, level, None)?);
         }
         media::checkpoint(stop)?;
-        self.project.settings = cfg.clone();
+        let old = std::mem::replace(&mut self.project.settings, cfg.clone());
         self.project.settings.unapplied = false;
         self.project.applied_generation = None;
-        self.project.charts = charts;
-        Ok(())
+        Ok((std::mem::replace(&mut self.project.charts, charts), old))
+    }
+    pub fn regenerate(&mut self, cfg: &Settings, stop: &AtomicBool) -> Result<()> {
+        self.replace_charts(cfg, stop).map(|_| ())
     }
     pub fn grid(&self, cfg: &Settings, level: u8, stop: f64) -> Grid {
         if !cfg.variable || cfg.pulse != 0 {

@@ -137,6 +137,7 @@ export function renderWave(canvas: HTMLCanvasElement, wave: number[]) {
 }
 
 type Scene = {
+  protections: [number, number][];
   song: Song;
   notes: Note[];
   holds: number[];
@@ -224,6 +225,12 @@ export function createPainter(
       line(ctx, bound(t * px, 0, width - 1), 0, 1, height, lavender);
     const { a, b } = region;
     const { bookmarks } = song.markers;
+    for (const [from, to] of scene.protections) {
+      const start = bound((from / 1000) * px, 0, width);
+      const stop = bound((to / 1000) * px, 0, width);
+      if (stop > start)
+        line(ctx, start, height - 4, Math.max(2, stop - start), 4, "#f6c773");
+    }
     if (a !== null && b !== null)
       line(ctx, (a / 1000) * px, 0, ((b - a) / 1000) * px, 3, regionColor);
     for (const [ms] of bookmarks)
@@ -274,6 +281,19 @@ export function createPainter(
           regionColor + "10",
         );
         line(ctx, left, ruler, right - left, 3, regionColor + "ab");
+      }
+    }
+    for (const [from, to] of scene.protections) {
+      const left = bound(x(from / 1000), 0, width);
+      const right = bound(x(to / 1000), 0, width);
+      if (right <= left) continue;
+      line(ctx, left, ruler, right - left, height - ruler, "#ffc96515");
+      line(ctx, left, height - 4, right - left, 4, "#f6c773");
+      if (right - left > 63 && height > 175) {
+        ctx.font = "12px sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#f6c773";
+        ctx.fillText("已保护", left + 6, height - 10);
       }
     }
     const tick = rulerStep(scale);

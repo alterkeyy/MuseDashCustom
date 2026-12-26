@@ -302,6 +302,8 @@ pub struct Project {
     pub markers: Markers,
     #[serde(default)]
     pub grids: BTreeMap<u8, Grid>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub protected_ranges: crate::protection::Protected,
 }
 impl Project {
     pub fn restore_generation(&mut self) -> Result<()> {
@@ -333,6 +335,7 @@ impl Project {
     }
     pub fn check(&self, duration: f64) -> Result<()> {
         self.settings.check()?;
+        crate::protection::validate(&self.protected_ranges, duration)?;
         if let Some(baseline) = &self.applied_generation {
             ensure!(self.settings.unapplied, "工程没有待应用的制谱设置");
             self.settings.with_generation(baseline).check()?;

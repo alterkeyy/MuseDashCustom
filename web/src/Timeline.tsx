@@ -139,6 +139,7 @@ export function Timeline({
       layer.current,
       {
         song,
+        protections: song.protected_ranges?.[level] ?? [],
         notes,
         holds,
         map,
@@ -166,6 +167,7 @@ export function Timeline({
     player,
     paintRef,
     song,
+    level,
     notes,
     holds,
     map,
@@ -263,7 +265,6 @@ export function Timeline({
         toast.warning("请在时间尺上选取至少 0.25 秒，原标记已保留");
         return;
       }
-      seek(a / 1000);
       selectRegion(a, b);
       return;
     }

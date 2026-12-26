@@ -35,7 +35,9 @@ export type Settings = {
   stars: number[];
   levels: number[];
 };
+export type ProtectedRanges = Record<number, [number, number][]>;
 export type Snapshot = {
+  protected_ranges?: ProtectedRanges;
   offset: number;
   charts: Record<number, Note[]>;
   grids: Record<number, Grid>;

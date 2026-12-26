@@ -9,6 +9,7 @@ use std::{
 use studio::{
     archive,
     document::{check_album, extension, Document},
+    editor::{Edit, History},
     media,
 };
 
@@ -32,6 +33,19 @@ struct Cli {
 enum Action {
     /// 离线检查 FFmpeg、ffprobe、临时目录与 Vorbis 编解码
     Doctor,
+    /// 在 MDC 内添加或解除单个难度的自动编排保护区
+    Protect {
+        input: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+        #[arg(long,value_parser=clap::value_parser!(u8).range(1..=3))]
+        level: u8,
+        #[arg(long,num_args=2,value_names=["开始","结束"],value_parser=seconds,
+            conflicts_with="remove",required_unless_present="remove")]
+        range: Option<Vec<f64>>,
+        #[arg(long,value_parser=clap::value_parser!(u16).range(1..),help="从 1 开始的本难度保护区序号")]
+        remove: Option<u16>,
+    },
     /// 将音视频、MDC 或 MDM 输出为 .mdm 或 .mdc
     Generate {
         input: PathBuf,
@@ -321,6 +335,7 @@ fn check_project(input: &Path, stop: &AtomicBool) -> Result<Value> {
         "can_restore":doc.project.applied_generation.is_some(),
         "density":doc.project.settings.density,
         "level_density":doc.project.settings.level_density,
+        "protected_ranges":doc.project.visible_protections(),
         "duration_seconds":doc.duration,"events":doc.project.events.len()
     });
     match doc.capacity(&doc.project.settings) {
@@ -341,6 +356,37 @@ fn main() -> Result<()> {
                 failure = Some("核心环境检查未通过，详见结果");
             }
             serde_json::to_value(report)?
+        }
+        Action::Protect {
+            input,
+            output,
+            level,
+            range,
+            remove,
+        } => {
+            ensure!(
+                extension(&input) == "mdc" && extension(&output) == "mdc",
+                "保护区需读写 MDC 工程"
+            );
+            let mode = archive::Publish::plan(&output, cli.overwrite)?;
+            let mut doc = Document::open(Some(&input), None, &Default::default(), stop)?;
+            let edit = if let Some(index) = remove {
+                Edit::Unprotect {
+                    level,
+                    index: usize::from(index - 1),
+                }
+            } else {
+                let points = range.context("请指定 --range 开始 结束")?;
+                Edit::Protect {
+                    level,
+                    a: (points[0] * 1000.).round_ties_even() as u32,
+                    b: (points[1] * 1000.).round_ties_even() as u32,
+                }
+            };
+            History::default().apply(&mut doc, edit, stop)?;
+            let mut report = doc.write(&output, mode, stop)?;
+            report["protected_ranges"] = serde_json::to_value(doc.project.visible_protections())?;
+            report
         }
         Action::Check { input, deep } => match extension(&input).as_str() {
             "mdp" => archive::check_pack(&input, deep, stop)?,

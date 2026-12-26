@@ -1,4 +1,5 @@
 //! Each undo step retains a gesture, one changed chart, a grid, a shift or a rebuild.
+use crate::protection::Window;
 use crate::{document::Document, model::*};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -47,6 +48,7 @@ struct PointChange {
 
 #[derive(Debug, PartialEq)]
 pub enum Impact {
+    Protections,
     Note {
         level: u8,
         remove: Option<usize>,
@@ -140,6 +142,15 @@ fn modify(
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum Edit {
+    Protect {
+        level: u8,
+        a: u32,
+        b: u32,
+    },
+    Unprotect {
+        level: u8,
+        index: usize,
+    },
     KeepChart,
     Note {
         level: u8,
@@ -171,6 +182,7 @@ pub enum Edit {
 }
 
 enum Change {
+    Protections(u8, Vec<Window>),
     Draft(bool),
     Point(u8, PointChange),
     Chart(u8, Chart),
@@ -181,6 +193,7 @@ enum Change {
 impl Change {
     fn impact(&self) -> Impact {
         match self {
+            Self::Protections(..) => Impact::Protections,
             Self::Draft(_) => Impact::Draft,
             Self::Point(level, point) => Impact::Note {
                 level: *level,
@@ -195,6 +208,7 @@ impl Change {
     }
     fn size(&self) -> usize {
         match self {
+            Self::Protections(_, ranges) => ranges.len(),
             Self::Point(..) => 2,
             Self::Chart(_, c) => c.len(),
             Self::Rebuild(c, _) => c.values().map(Vec::len).sum(),
@@ -203,6 +217,13 @@ impl Change {
     }
     fn swap(&mut self, p: &mut Project, duration: f64) -> Result<()> {
         match self {
+            Self::Protections(level, protected) => {
+                let previous = p.protected_ranges.remove(level).unwrap_or_default();
+                if !protected.is_empty() {
+                    p.protected_ranges.insert(*level, std::mem::take(protected));
+                }
+                *protected = previous;
+            }
             Self::Draft(unapplied) => std::mem::swap(unapplied, &mut p.settings.unapplied),
             Self::Shift(offset) => {
                 let current = p.settings.offset;
@@ -263,6 +284,24 @@ impl History {
     pub fn apply(&mut self, doc: &mut Document, edit: Edit, stop: &AtomicBool) -> Result<Impact> {
         let p = &mut doc.project;
         let change = match edit {
+            Edit::Protect { level, a, b } => {
+                let ranges = p.with_protection(level, a, b, doc.duration)?;
+                let mut c = Change::Protections(level, ranges);
+                c.swap(p, doc.duration)?;
+                c
+            }
+            Edit::Unprotect { level, index } => {
+                let mut ranges = p
+                    .protected_ranges
+                    .get(&level)
+                    .context("当前难度没有保护区")?
+                    .clone();
+                ensure!(index < ranges.len(), "请重新选择保护区");
+                ranges.remove(index);
+                let mut c = Change::Protections(level, ranges);
+                c.swap(p, doc.duration)?;
+                c
+            }
             Edit::Undo => {
                 let c = self.past.back_mut().context("没有可撤销的编辑")?;
                 c.swap(p, doc.duration)?;
@@ -336,9 +375,8 @@ impl History {
                 c
             }
             Edit::Regenerate { settings } => {
-                let c = Change::Rebuild(p.charts.clone(), Box::new(p.settings.clone()));
-                doc.regenerate(&settings, stop)?;
-                c
+                let (charts, original) = doc.replace_charts(&settings, stop)?;
+                Change::Rebuild(charts, Box::new(original))
             }
         };
         self.future.clear();
@@ -373,6 +411,7 @@ mod tests {
         let mut saved = History::default();
         let mut project = Project {
             version: 1,
+            protected_ranges: Default::default(),
             applied_generation: None,
             settings: Settings::default(),
             charts: BTreeMap::from([(3, chart.clone())]),

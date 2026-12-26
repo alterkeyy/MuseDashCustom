@@ -1,7 +1,9 @@
 import type { Note, Snapshot } from "./model";
 
 export type EditResult = Pick<Snapshot, "history" | "offset"> &
-  Partial<Pick<Snapshot, "settings" | "charts" | "grids">> & {
+  Partial<
+    Pick<Snapshot, "settings" | "charts" | "grids" | "protected_ranges">
+  > & {
     note?: {
       level: number;
       remove: number | null;

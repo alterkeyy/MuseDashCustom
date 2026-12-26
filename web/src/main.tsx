@@ -266,11 +266,23 @@ function App() {
       120,
     );
   }
+  function selectRegion(a: number, b: number) {
+    if (!song || active.current) return;
+    player.pause();
+    seek(a / 1000);
+    setLooping(true);
+    update({ markers: { ...song.markers, a, b } });
+    onTab("定位");
+  }
   function section(op: string) {
     if (!song) return;
     const { a, b } = song.markers;
     player.pause();
-    if (op === "copy") {
+    if (op === "protect") {
+      void edit({ op, level, a, b }).then((ok) => {
+        if (ok) toast.success("已保护当前难度的所选区间");
+      });
+    } else if (op === "copy") {
       run("复制区间", async () => {
         await rpc({ type: "copy", level, a, b });
         setClipboard(true);
@@ -582,17 +594,18 @@ function App() {
                 capacity,
                 limits,
               }}
-              selectRegion={(a, b) => {
-                setLooping(true);
-                update({ markers: { ...song.markers, a, b } });
-                onTab("定位");
-              }}
+              selectRegion={selectRegion}
               openMedia={() => open()}
               looping={looping}
               toggleLoop={toggleLoop}
               cover={() => cover("file")}
             />
             <Inspector
+              level={level}
+              selectRegion={selectRegion}
+              unprotect={(index) => {
+                void edit({ op: "unprotect", level, index });
+              }}
               tab={tab}
               onTab={onTab}
               key={revision}

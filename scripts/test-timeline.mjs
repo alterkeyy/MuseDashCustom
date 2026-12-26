@@ -122,5 +122,65 @@ await withStudio(
     console.log(
       "Keyboard waveform, hold preview, Esc and reverse A/B selection OK",
     );
+    const guard = '[data-action="protect"]';
+    const ranges = ".protection-list";
+    await click(guard);
+    await until(() => present(ranges), "protect range");
+    assert.match(await text(ranges), /00:03\.000.*00:05\.500/);
+    assert.ok(await present(guard + ":disabled"));
+    await click('[aria-label="撤销"]');
+    await until(async () => !(await present(ranges)), "undo protection");
+    await click('[aria-label="重做"]');
+    await until(() => present(ranges), "redo protection");
+    await click(".editor-head .seg button:first-child");
+    await until(async () => !(await present(ranges)), "no easy lock");
+    await click(".editor-head .seg button:last-child");
+    await until(() => present(ranges), "restore master lock");
+    await click(".range-tools .text");
+    await until(() => present(".loop-toggle:disabled"), "clear A/B only");
+    await click(ranges + " .text");
+    await until(
+      async () => (await text(range)) === caption,
+      "recall protected boundaries",
+    );
+    await js(
+      "document.querySelector('.protections').scrollIntoView({block:'center'})",
+    );
+    await screenshot("protected");
+    const viewport = await js(`
+      const root=document.scrollingElement;
+      return [root.scrollTop,root.scrollHeight-innerHeight,document.querySelector(".appbar").getBoundingClientRect().top,
+        Array.from(document.querySelectorAll("#root > section")).map(node=>node.getBoundingClientRect().height)];
+    `);
+    console.log("Viewport after inspecting a protected range", viewport);
+    assert.deepEqual(
+      viewport.slice(0, 3),
+      [0, 0, 0],
+      "inspector scroll moved the whole window",
+    );
+    await click(".tabbar button:nth-child(3)");
+    await until(
+      () => present(".protection-note"),
+      "arrange protection summary",
+    );
+    await click(".checks input");
+    await click("[role=tabpanel] .primary");
+    await until(
+      async () => !(await present(".busy")) && !(await present(".tabbar .dot")),
+      "rebuild without new holds",
+    );
+    await click(".commandbar .primary");
+    await until(
+      () => present('.report[data-level="3"]'),
+      "inspect preserved holds",
+    );
+    assert.match(await text('.report[data-level="3"]'), /长按 1/);
+    await click('[aria-label="关闭"]');
+    await click(".tabbar button:nth-child(4)");
+    await click(".protection-list .icon");
+    await until(async () => !(await present(ranges)), "unlock master");
+    console.log(
+      "Level-specific protection, boundary recall and hold preservation OK",
+    );
   },
 );

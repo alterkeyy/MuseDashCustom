@@ -6,6 +6,16 @@ import { withStudio } from "./webkit-driver.mjs";
 function layout() {
   const get = (selector) => document.querySelector(selector);
   const issues = [];
+  if (
+    document.scrollingElement.scrollHeight > innerHeight ||
+    window.scrollY !== 0
+  )
+    issues.push([
+      "root moved",
+      window.scrollY,
+      document.scrollingElement.scrollHeight,
+      innerHeight,
+    ]);
   for (const selector of [
     ".appbar",
     ".commandbar",

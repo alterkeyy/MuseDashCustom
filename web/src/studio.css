@@ -664,13 +664,13 @@ canvas {
 [role="tabpanel"][hidden] {
   display: none;
 }
-section {
+:where(.inspector, .key-sections) section {
   display: grid;
   gap: 14px;
   padding: 19px 0;
   border-bottom: 1px solid var(--line);
 }
-section:last-child {
+:where(.inspector, .key-sections) section:last-child {
   border: none;
 }
 .pair {
@@ -1343,4 +1343,45 @@ label.density-slider {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.section-tools {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.section-tools button {
+  padding-inline: 6px;
+  font-size: 13px;
+}
+.section-tools [data-action="protect"]:not(:disabled),
+.protections h2 svg,
+.protection-note {
+  color: #f6c773;
+}
+.protection-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+}
+.protection-list {
+  max-height: 190px;
+  overflow: auto;
+}
+.protection-list > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-left: 2px solid #f6c773;
+  padding-left: 6px;
+  margin: 3px 0;
+}
+.protection-list .text {
+  flex: 1;
+  justify-content: flex-start;
+  font: 12px var(--mono);
+}
+.protection-list .icon {
+  flex: none;
 }

@@ -1,8 +1,10 @@
 import { DensityControls } from "./DensityControls";
+import { Protections } from "./Protections";
 import { Bookmarks } from "./Bookmarks";
 import * as Tabs from "@radix-ui/react-tabs";
 import {
   ImagePlus,
+  LockKeyhole,
   Music2,
   Play,
   RotateCcw,
@@ -23,6 +25,9 @@ import {
 } from "./model";
 
 type Props = {
+  level: number;
+  selectRegion: (a: number, b: number) => void;
+  unprotect: (index: number) => void;
   tab: string;
   onTab: (tab: string) => void;
   song: Song;
@@ -141,6 +146,9 @@ function Offset({
 }
 const modes = ["歌曲", "音频", "制谱", "定位"];
 export function Inspector({
+  level,
+  selectRegion,
+  unprotect,
   tab,
   onTab,
   song,
@@ -166,6 +174,13 @@ export function Inspector({
   const taps = useRef<number[]>([]);
   const [tapped, tapLabel] = useState(0);
   const rangeReady = m.a !== null && m.b !== null;
+  const spans = song.protected_ranges?.[level] ?? [];
+  const covered =
+    rangeReady && spans.some(([from, to]) => from <= m.a! && to >= m.b!);
+  const protections = Object.values(song.protected_ranges ?? {}).reduce(
+    (sum, ranges) => sum + ranges.length,
+    0,
+  );
   async function tap() {
     const now = performance.now() / 1000;
     if (now - (taps.current.at(-1) ?? 0) > 1.55) taps.current = [];
@@ -491,7 +506,13 @@ export function Inspector({
             ))}
           </div>
           <p>
-            长按由持续音触发，组合玩法还取决于难度和节奏间距。重新生成会替换三档谱面，可撤销。
+            长按由持续音触发，组合玩法取决于难度和间距。重新生成替换三档谱面，可撤销。
+            {protections > 0 && (
+              <span className="protection-note">
+                <LockKeyhole />
+                将保留 {protections} 个保护区内的手改内容
+              </span>
+            )}
           </p>
           <button className="primary wide" onClick={regen}>
             <Sparkles />
@@ -552,6 +573,16 @@ export function Inspector({
                 "循环，保留区间。"
               : "分别设置 A、B 点，至少间隔 0.25 秒。两点设好后播放会自动循环。"}
           </p>
+          <div className="section-tools">
+            <button
+              disabled={!rangeReady || covered}
+              data-action="protect"
+              onClick={() => section("protect")}
+            >
+              <LockKeyhole />
+              {covered ? "已保护" : "保护选区"}
+            </button>
+          </div>
           <div className="pair">
             <button disabled={!rangeReady} onClick={() => section("copy")}>
               复制区间
@@ -568,6 +599,13 @@ export function Inspector({
           </div>
           <p>可切换难度再粘贴。区间不能截断长按或连打，冲突时保留已有音符。</p>
         </section>
+        <Protections
+          level={level}
+          spans={spans}
+          duration={song.duration}
+          open={selectRegion}
+          remove={unprotect}
+        />
         <Bookmarks
           entries={m.bookmarks}
           currentMs={currentMs}

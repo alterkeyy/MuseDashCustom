@@ -127,7 +127,14 @@ fn png(bytes: &[u8]) -> Value {
 /// and then inserts the validated gesture at its final sorted index.
 fn snapshot(doc: &Document, history: &History, impact: Impact) -> Result<Value> {
     let mut result = json!({"history":history.available(),"offset":doc.project.settings.offset});
+    if matches!(
+        impact,
+        Impact::Protections | Impact::Rebuilt | Impact::AllCharts
+    ) {
+        result["protected_ranges"] = serde_json::to_value(doc.project.visible_protections())?;
+    }
     match impact {
+        Impact::Protections => {}
         Impact::Note {
             level,
             remove,
