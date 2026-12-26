@@ -42,6 +42,7 @@ export function Toolbox({
   level,
   hasSong,
   previous,
+  recent,
   hasRegion,
   recovery,
   run,
@@ -49,6 +50,7 @@ export function Toolbox({
   level: number;
   hasSong: boolean;
   previous: BatchResult | null;
+  recent: number;
   hasRegion: boolean;
   recovery: string;
   run: (id: string) => void;
@@ -85,6 +87,14 @@ export function Toolbox({
       aliases: "检查 验证 校验 jiaoyan check",
     },
   ];
+  if (recent)
+    actions.push({
+      id: "recent",
+      name: "最近谱包",
+      detail: "本次运行的 " + recent + " 条导出与校验记录",
+      icon: FileCheck2,
+      aliases: "最近导出 谱包记录 打开 校验 文件路径 sha256 history recent",
+    });
   if (previous)
     actions.unshift({
       id: "previous",

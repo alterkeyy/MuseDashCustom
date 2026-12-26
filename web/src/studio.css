@@ -1537,3 +1537,19 @@ label.density-slider {
   width: 15px;
   height: 15px;
 }
+
+.status button.recent {
+  display: flex;
+  flex: none;
+  padding: 3px 7px;
+  color: var(--air);
+  gap: 6px;
+}
+.status button.recent + button {
+  margin-left: 0;
+}
+@media (max-width: 860px) {
+  .status button.recent span {
+    display: none;
+  }
+}

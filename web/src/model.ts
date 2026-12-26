@@ -161,6 +161,11 @@ export async function probeForImport(path: string): Promise<Probe> {
 }
 export const sound = (preview: Settings | null = null) =>
   invoke<ArrayBuffer>("audio", { preview });
+export const albumSound = (
+  path: string,
+  member: string | undefined,
+  expected: string,
+) => invoke<ArrayBuffer>("album_audio", { path, member, expected });
 export const inputSound = (path: string, { track, start, length }: Options) =>
   invoke<ArrayBuffer>("input_audio", { path, track, start, length });
 export const practiceSound = (settings: Settings, spec: Practice) =>

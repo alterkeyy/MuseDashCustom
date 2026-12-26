@@ -218,12 +218,14 @@ export function BatchSetup({
 }
 
 export function BatchResults({
+  verify,
   inputAudio,
   result,
   queue,
   pack,
 }: {
   result: BatchResult;
+  verify: (path: string) => void;
   inputAudio: InputAudio;
   queue: QueueActions;
   pack: (files: string[]) => void;
@@ -345,6 +347,17 @@ export function BatchResults({
                     className="text"
                   >
                     调整导入
+                  </button>
+                )}
+                {done && (
+                  <button
+                    className="text"
+                    type="button"
+                    data-verify={row.index}
+                    aria-label={"校验 " + basename(row.path)}
+                    onClick={() => verify(row.path)}
+                  >
+                    校验
                   </button>
                 )}
                 {!done && (

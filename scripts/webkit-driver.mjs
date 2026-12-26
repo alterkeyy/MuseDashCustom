@@ -162,7 +162,7 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
       );
     };
     const openChoosers =
-      "选择音视频|选择要打包的谱面|批量选择媒体或工程|选择批量输出目录";
+      "选择音视频|选择要校验的谱包|选择要打包的谱面|批量选择媒体或工程|选择批量输出目录";
     const pickerTitles = "保存 MD|保存 OGG|" + openChoosers;
     const chooseFile = async (selector, path, beforeSubmit) => {
       // The first tool menu is imported asynchronously. Do not click until
@@ -229,6 +229,8 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
           "button.open",
           ".modal .wide",
           '[data-tool="import"]',
+          '[data-tool="verify"]',
+          '[data-action="verify-another"]',
           '[data-action="batch-add"]',
           '[data-action="folder"]',
         ].includes(selector)

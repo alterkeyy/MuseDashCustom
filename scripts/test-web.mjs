@@ -683,3 +683,85 @@ test("delayed and partial soundtracks use file time for start and samples for le
     9.5,
   );
 });
+
+import { summarize, remember } from "../web/src/archiveReport.ts";
+
+test("only current archive checks display verified state and retain compact per-song totals", () => {
+  const chart = {
+    objects: 31,
+    types: { "0F": 3, "0E": 2 },
+    peak_groups: 7,
+    buckets: [0, 2, 10],
+  };
+  const song = {
+    title: "Orbit",
+    bpm: 120,
+    scene: "scene_01",
+    charts: { 3: chart },
+  };
+  const path = "songs/Orbit.mdm";
+  const one = summarize(path, song, 1);
+  assert.equal(one.state, "saved");
+  assert.deepEqual(one.tracks[0].levels, [
+    { level: 3, groups: 31, holds: 3, doubles: 2, mash: 0, peak: 7 },
+  ]);
+  assert.ok(!JSON.stringify(one).includes("buckets"));
+  const pass = summarize(
+    path,
+    {
+      ...song,
+      sha256: "a".repeat(64),
+      file_bytes: 1024,
+      preview_seconds: 4,
+      demo_sha256: "demo",
+    },
+    2,
+  );
+  const entries = remember([one], pass);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].state, "verified");
+  assert.equal(entries[0].tracks[0].demo, "demo");
+  assert.ok(
+    remember(entries, { ...pass, checksum: "b".repeat(64) })[0].changed,
+  );
+  assert.ok(!remember(entries, pass)[0].changed);
+  assert.equal(remember(entries, one)[0].checksum, undefined);
+  const pack = summarize(
+    "set.mdp",
+    { title: "Set", albums: [song, song], members: ["A.mdm", "B.mdm"] },
+    3,
+  );
+  assert.deepEqual(
+    pack.tracks.map((row) => row.member),
+    ["A.mdm", "B.mdm"],
+  );
+  const practice = summarize(
+    "pass.mdm",
+    {
+      per_repeat: 10,
+      groups: 30,
+      level: 2,
+      bpm: 90,
+      title: "Trial",
+      duration_seconds: 21,
+    },
+    4,
+  );
+  assert.deepEqual(practice.tracks[0].levels, [{ level: 2, groups: 30 }]);
+  let recent = [];
+  for (let i = 0; i < 12; i++)
+    recent = remember(recent, { ...one, path: i + "/Orbit.mdm" });
+  assert.equal(recent.length, 8);
+  assert.equal(recent[0].path, "11/Orbit.mdm");
+  assert.equal(recent[7].path, "4/Orbit.mdm");
+  const failed = remember(recent, {
+    path: recent[0].path,
+    at: 5,
+    state: "error",
+    title: "bad",
+    tracks: [],
+    error: "gone",
+  });
+  assert.equal(failed[0].checksum, undefined);
+  assert.equal(failed[0].tracks.length, 0);
+});

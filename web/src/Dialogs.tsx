@@ -1,3 +1,4 @@
+import type { ArchiveActions } from "./useArchiveReports";
 import type { InputAudio } from "./ImportForm";
 import type { PracticeActions } from "./practice";
 import type { PreviewAlignment } from "./AlignPanel";
@@ -26,6 +27,9 @@ import {
 } from "./model";
 
 import type { BatchResult, QueueActions } from "./useBatch";
+const ArchivePanel = lazy(() =>
+  import("./ArchivePanel").then((m) => ({ default: m.ArchivePanel })),
+);
 const PracticePanel = lazy(() =>
   import("./PracticePanel").then((m) => ({ default: m.PracticePanel })),
 );
@@ -49,6 +53,7 @@ const BatchResults = lazy(() =>
 );
 export type Popup =
   | { kind: "preferences" }
+  | { kind: "receipts" }
   | ({ kind: "practice" } & PracticeActions)
   | { kind: "align"; a: number; b: number; preview: PreviewAlignment }
   | ({ kind: "levels" } & MixActions)
@@ -123,6 +128,8 @@ export function Dialogs({
   queue,
   playTrial,
   inputAudio,
+  reports,
+  openArchive,
   previewChart,
   previewRecording,
   acceptChart,
@@ -147,6 +154,8 @@ export function Dialogs({
   queue: QueueActions;
   playTrial: Audition;
   inputAudio: InputAudio;
+  reports: ArchiveActions;
+  openArchive: (path: string, member?: string) => void;
   previewRecording: (take: Take) => Promise<RecordedTrial | undefined>;
   previewChart: (choice: Choice) => Promise<Trial | undefined>;
   acceptChart: (ticket: number, time: number) => void;
@@ -181,6 +190,18 @@ export function Dialogs({
     </Sheet>
   );
   switch (popup.kind) {
+    case "receipts":
+      return sheet(
+        "最近谱包",
+        <Suspense fallback={<p>读取校验记录…</p>}>
+          <ArchivePanel
+            key={reports.entries[0]?.at}
+            actions={reports}
+            volume={volume}
+            open={openArchive}
+          />
+        </Suspense>,
+      );
     case "preferences":
       return sheet("偏好设置", <PreferencesPanel close={close} />);
     case "discard":
@@ -542,6 +563,7 @@ export function Dialogs({
         "批量制谱 · 结果与重试",
         <Suspense fallback={<p>读取结果…</p>}>
           <BatchResults
+            verify={reports.verify}
             inputAudio={inputAudio}
             key={popup.result.id}
             result={popup.result}
@@ -565,6 +587,7 @@ export function Dialogs({
           level={level}
           hasSong={!!song}
           previous={queue.last}
+          recent={reports.entries.length}
           hasRegion={
             !!song && song.markers.a !== null && song.markers.b !== null
           }

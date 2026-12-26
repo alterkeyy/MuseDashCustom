@@ -1,3 +1,5 @@
+import type { ArchiveResult } from "./archiveReport";
+import { useArchiveReports } from "./useArchiveReports";
 import type { PracticeReport } from "./practice";
 import type { AlignedTrial } from "./AlignPanel";
 import { Appearance, useAppearance } from "./Appearance";
@@ -16,6 +18,7 @@ import {
   Download,
   FolderOpen,
   HardDrive,
+  FileCheck2,
   Settings2,
   Save,
   Wrench,
@@ -136,6 +139,12 @@ function App() {
     }
   }
   const { queue, progress } = useBatch(run, pick, show);
+  const { reports, saved: rememberArchive } = useArchiveReports(
+    run,
+    pick,
+    player,
+    show,
+  );
   const { view, capacity } = useTiming(song, level, !!busy);
   function limits() {
     if (capacity && overflowed(capacity)) show({ kind: "limits", capacity });
@@ -557,12 +566,14 @@ function App() {
       if (extension !== "mdp" && !stillCurrent()) return;
       let saved = false;
       await run("写入并回读 " + extension.toUpperCase(), async () => {
-        const result = await rpc<{ confirm_overwrite?: boolean }>({
+        const result = await rpc<
+          ArchiveResult | { confirm_overwrite?: boolean }
+        >({
           ...request,
           path,
           overwrite,
         });
-        if (result.confirm_overwrite) {
+        if ("confirm_overwrite" in result && result.confirm_overwrite) {
           show({ kind: "overwrite", path, next: () => save(true) });
           return;
         }
@@ -576,6 +587,9 @@ function App() {
             prev ? { ...prev, source: basename(path) } : prev,
           );
           setDirty(false);
+        }
+        if ((extension === "mdm" || extension === "mdp") && "title" in result) {
+          rememberArchive(path, result);
         }
         saved = true;
         toast.success(
@@ -656,23 +670,8 @@ function App() {
     if (id === "previous" && queue.last)
       show({ kind: "batch", result: queue.last });
     if (id === "pack") show({ kind: "pack", files: [] });
-    if (id === "verify") {
-      const path = await pick(() => choose("verify"));
-      if (!path) return;
-      run("完整解码并检查文件", async () => {
-        const result = await rpc<{ title: string; albums?: unknown[] }>({
-          type: "check",
-          path,
-        });
-        toast.success(
-          "通过谱面与音频校验 · " +
-            result.title +
-            " · " +
-            (result.albums?.length ?? 1) +
-            " 首",
-        );
-      });
-    }
+    if (id === "verify") return reports.verify();
+    if (id === "recent" && reports.entries.length) show({ kind: "receipts" });
   }
   async function grid(value: Grid | null) {
     if (await edit({ op: "grid", level, grid: value })) close();
@@ -937,6 +936,18 @@ function App() {
                   ? "工程已保存"
                   : ""}
           </span>
+          {reports.entries.length > 0 && (
+            <button
+              className="text recent"
+              type="button"
+              aria-label="最近谱包"
+              title="查看最近导出和深度校验记录"
+              onClick={() => show({ kind: "receipts" })}
+            >
+              <FileCheck2 />
+              <span>最近谱包</span>
+            </button>
+          )}
           <button
             className="text"
             aria-label="查看快捷键"
@@ -950,6 +961,11 @@ function App() {
       {popup && (
         <DialogHost
           queue={queue}
+          reports={reports}
+          openArchive={(path, member) => {
+            close();
+            protect(() => load(path, member));
+          }}
           playTrial={playTrial}
           inputAudio={{ volume: player.volume, listen: playInput }}
           previewChart={previewChart}

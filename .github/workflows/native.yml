@@ -96,6 +96,7 @@ jobs:
           npm run test:layout
           npm run test:timeline
           npm run test:review
+          npm run test:receipts
           npm run test:loudness
           npm run test:variation
           npm run test:alignment

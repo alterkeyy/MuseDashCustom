@@ -20,7 +20,8 @@ export function TrialAudio({
   length,
   load,
 }: {
-  name: "录入" | "试编" | "建议" | "校准" | "练习片段" | "所选音轨";
+  name:
+    "录入" | "试编" | "建议" | "校准" | "练习片段" | "所选音轨" | "选曲片段";
   disabled?: boolean;
   first?: string | null;
   follow?: (fraction: number) => void;

@@ -131,6 +131,12 @@ await withStudio(
     assert.equal(second.bpm, 125);
     assert.ok(Math.abs(second.duration_seconds - 6) < 0.06);
     await screenshot("match-results");
+    await click('[data-verify="0"]');
+    await until(
+      () => present('.archive-lead[data-state="verified"]'),
+      "deep check one result",
+    );
+    assert.match(await text(".archive-title"), /Orbit Two/);
     await click('[aria-label="关闭"]');
     assert.equal(await text("h1"), "Orbit");
     assert.ok(!(await present(".commandbar .dot")));
