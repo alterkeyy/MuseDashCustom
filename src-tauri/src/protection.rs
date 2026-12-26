@@ -88,7 +88,7 @@ impl Project {
 
 // Endpoints match the phrase editor: a note starting exactly at B is
 // outside, but a held gesture may release exactly at B.
-fn replaceable(
+pub(crate) fn replaceable(
     start: f64,
     end: f64,
     offset: i32,

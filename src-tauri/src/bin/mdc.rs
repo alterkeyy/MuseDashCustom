@@ -11,7 +11,7 @@ use studio::{
     document::{check_album, extension, Document},
     editor::{Edit, History},
     media,
-    variation::{Choice, Target},
+    variation::{Choice, Plan, Target},
 };
 
 #[derive(Parser)]
@@ -51,6 +51,34 @@ enum Action {
         style: Option<String>,
         #[arg(long, value_delimiter=',',num_args=1..=7)]
         features: Option<Vec<String>>,
+    },
+    /// 按节拍校准选区，保留音符数量、组合、保护区和其他难度
+    Align {
+        input: PathBuf,
+        #[arg(short, long, required_unless_present = "dry_run")]
+        output: Option<PathBuf>,
+        #[arg(
+            long,
+            conflicts_with = "output",
+            help = "只看调整统计与对比片段，不写文件"
+        )]
+        dry_run: bool,
+        #[arg(long,value_parser=clap::value_parser!(u8).range(1..=3))]
+        level: u8,
+        #[arg(long,num_args=2,value_names=["开始","结束"],value_parser=seconds,required=true)]
+        range: Vec<f64>,
+        #[arg(
+            long,
+            default_value_t = 4,
+            help = "每拍细分数，允许 1、2、3、4、8，填 0 仅平移"
+        )]
+        snap: u8,
+        #[arg(long,default_value_t=80,value_parser=clap::value_parser!(u8).range(0..=100),help="吸附力度百分比")]
+        strength: u8,
+        #[arg(long,default_value_t=45,value_parser=clap::value_parser!(u16).range(1..=250),help="只吸附距网格不超过指定毫秒数的音符")]
+        tolerance_ms: u16,
+        #[arg(long,allow_negative_numbers=true,default_value_t=0,value_parser=clap::value_parser!(i16).range(-250..=250),help="吸附前平移，负值提前")]
+        shift_ms: i16,
     },
     /// 在 MDC 内添加或解除单个难度的自动编排保护区
     Protect {
@@ -413,6 +441,34 @@ fn check_project(input: &Path, stop: &AtomicBool) -> Result<Value> {
     Ok(result)
 }
 
+fn review_edit(
+    input: &Path,
+    output: Option<PathBuf>,
+    overwrite: bool,
+    level: u8,
+    stop: &AtomicBool,
+    prepare: impl FnOnce(&mut Document) -> Result<Plan>,
+) -> Result<Value> {
+    ensure!(extension(input) == "mdc", "本操作请打开 MDC 工程");
+    let destination = output
+        .map(|path| -> Result<_> {
+            ensure!(extension(&path) == "mdc", "调整结果请保存为 MDC");
+            let mode = archive::Publish::plan(&path, overwrite)?;
+            Ok((path, mode))
+        })
+        .transpose()?;
+    let mut doc = Document::open(Some(input), None, &Default::default(), stop)?;
+    let plan = prepare(&mut doc)?;
+    let mut result = plan.report;
+    result["changed"] = plan.changed.into();
+    result["saved"] = destination.is_some().into();
+    if let Some((path, mode)) = destination {
+        doc.project.charts.insert(level, plan.chart);
+        doc.write(&path, mode, stop)?;
+    }
+    Ok(result)
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let stop = &AtomicBool::new(false);
@@ -435,14 +491,6 @@ fn main() -> Result<()> {
             features,
             ..
         } => {
-            ensure!(extension(&input) == "mdc", "试编请打开 MDC 工程");
-            let destination = output
-                .map(|path| -> Result<_> {
-                    ensure!(extension(&path) == "mdc", "试编结果请保存为 MDC");
-                    let mode = archive::Publish::plan(&path, cli.overwrite)?;
-                    Ok((path, mode))
-                })
-                .transpose()?;
             let target = if let Some(points) = range {
                 let (a, b) = region_points(&points)?;
                 Target::Region { a, b }
@@ -456,16 +504,34 @@ fn main() -> Result<()> {
                 style,
                 features: features.map(selected_features),
             };
-            let mut doc = Document::open(Some(&input), None, &Default::default(), stop)?;
-            let plan = choice.preview(&mut doc, stop)?;
-            let mut result = plan.report;
-            result["changed"] = plan.changed.into();
-            result["saved"] = destination.is_some().into();
-            if let Some((path, mode)) = destination {
-                doc.project.charts.insert(level, plan.chart);
-                doc.write(&path, mode, stop)?;
-            }
-            result
+            review_edit(&input, output, cli.overwrite, level, stop, |doc| {
+                choice.preview(doc, stop)
+            })?
+        }
+        Action::Align {
+            input,
+            output,
+            level,
+            range,
+            snap,
+            strength,
+            tolerance_ms,
+            shift_ms,
+            ..
+        } => {
+            let (a, b) = region_points(&range)?;
+            let edit = studio::alignment::Alignment {
+                level,
+                a,
+                b,
+                snap,
+                strength,
+                tolerance_ms,
+                shift_ms,
+            };
+            review_edit(&input, output, cli.overwrite, level, stop, |doc| {
+                edit.preview(doc, &doc.project.settings, stop)
+            })?
         }
         Action::Protect {
             input,

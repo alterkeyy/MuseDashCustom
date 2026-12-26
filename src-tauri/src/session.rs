@@ -21,6 +21,10 @@ use std::{
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Request {
+    PreviewAlignment {
+        edit: crate::alignment::Alignment,
+        settings: Box<Settings>,
+    },
     PreviewRecording {
         take: crate::recording::Take,
         settings: Box<Settings>,
@@ -310,6 +314,12 @@ impl Session {
         }
         let active = self.document.as_mut().context("请先打开歌曲");
         match request {
+            Request::PreviewAlignment { edit, settings } => {
+                let doc = active?;
+                verify_recipe(doc, &settings, false)?;
+                let plan = edit.preview(doc, &settings, stop)?;
+                self.stage(edit.level, plan)
+            }
             Request::PreviewRecording { take, settings } => {
                 let doc = active?;
                 verify_recipe(doc, &settings, false)?;

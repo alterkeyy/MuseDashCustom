@@ -1,4 +1,5 @@
 //! Native chart engine shared by the desktop and CLI.
+pub mod alignment;
 pub mod archive;
 pub mod arrange;
 pub mod batch;
