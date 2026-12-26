@@ -1,14 +1,12 @@
+import { Bookmarks } from "./Bookmarks";
 import * as Tabs from "@radix-ui/react-tabs";
 import {
-  Bookmark,
-  Check,
   ImagePlus,
   Music2,
   Play,
   RotateCcw,
   Repeat2,
   Sparkles,
-  Trash2,
   Wind,
 } from "lucide-react";
 import { useState, useRef } from "react";
@@ -163,7 +161,6 @@ export function Inspector({
 }: Props) {
   const cfg = song.settings,
     m = song.markers;
-  const [label, setLabel] = useState("");
   const [target, setTarget] = useState(0);
   const taps = useRef<number[]>([]);
   const [tapped, tapLabel] = useState(0);
@@ -214,29 +211,14 @@ export function Inspector({
       }}
     />
   );
+  const currentMs = () => Math.floor(bound(time(), 0, song.duration) * 1000);
   function mark(which: "a" | "b") {
-    const next = { ...m, [which]: Math.floor(time() * 1000) };
+    const next = { ...m, [which]: currentMs() };
     if (next.a !== null && next.b !== null && next.b - next.a < 250) {
       toast.error("B 点需晚于 A 点至少 0.25 秒");
       return;
     }
     markers(next);
-  }
-  function bookmark() {
-    const stamps = new Map(m.bookmarks);
-    stamps.set(
-      Math.floor(time() * 1000),
-      label.trim() || "标记 " + (stamps.size + 1),
-    );
-    if (stamps.size > 256) {
-      toast.error("最多添加 256 个书签");
-      return;
-    }
-    markers({
-      ...m,
-      bookmarks: [...stamps.entries()].sort(([a], [b]) => a - b),
-    });
-    setLabel("");
   }
   return (
     <Tabs.Root value={tab} onValueChange={onTab} className="inspector">
@@ -590,47 +572,12 @@ export function Inspector({
           </div>
           <p>可切换难度再粘贴。区间不能截断长按或连打，冲突时保留已有音符。</p>
         </section>
-        <section>
-          <h2>
-            <Bookmark />
-            时间书签
-          </h2>
-          <div className="actions">
-            <input
-              aria-label="书签名"
-              placeholder="如副歌、间奏"
-              value={label}
-              maxLength={48}
-              onChange={(e) => setLabel(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) bookmark();
-              }}
-            />
-            <button onClick={bookmark}>
-              <Check />
-              添加
-            </button>
-          </div>
-          {m.bookmarks.map(([ms, name]) => (
-            <div className="mark" key={ms}>
-              <button className="text" onClick={() => seek(ms / 1000)}>
-                {clock(ms / 1000)} · {name}
-              </button>
-              <button
-                className="icon"
-                aria-label="删除书签"
-                onClick={() =>
-                  markers({
-                    ...m,
-                    bookmarks: m.bookmarks.filter(([t]) => t !== ms),
-                  })
-                }
-              >
-                <Trash2 />
-              </button>
-            </div>
-          ))}
-        </section>
+        <Bookmarks
+          entries={m.bookmarks}
+          currentMs={currentMs}
+          seek={seek}
+          save={(bookmarks) => markers({ ...m, bookmarks })}
+        />
       </Tabs.Content>
     </Tabs.Root>
   );

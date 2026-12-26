@@ -1221,3 +1221,33 @@ button.icon.mute[aria-pressed="true"] svg {
     padding-inline: 5px;
   }
 }
+.mark {
+  scroll-margin-block: 8px;
+  gap: 4px;
+}
+.mark button.bookmark-jump {
+  display: grid;
+  justify-items: start;
+  justify-content: start;
+  gap: 2px;
+  flex: 1;
+  color: var(--ink);
+}
+.mark time {
+  color: var(--accent);
+  font: 12px var(--mono);
+}
+.mark .icon {
+  color: var(--muted);
+}
+.restore-bookmark {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  align-items: center;
+}
+.restore-bookmark button.text {
+  color: var(--air);
+}

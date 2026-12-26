@@ -65,7 +65,7 @@ function layout() {
 }
 
 await withStudio(
-  async ({ js, send, until, click, press, screenshot, present }) => {
+  async ({ js, send, until, click, press, screenshot, present, text }) => {
     const dpr = await js("return devicePixelRatio");
     const windows = [
       [780, 560],
@@ -134,8 +134,36 @@ await withStudio(
     await until(() => present(".mark"), "add a long bookmark");
     await check("long-bookmark");
     await screenshot("bookmark");
+    const original = await text(".mark");
+    await click(entry + " + button");
+    assert.equal(
+      await text(".mark"),
+      original,
+      "blank duplicate overwrote the name",
+    );
+    await click('[aria-label="重命名书签"]');
+    const rename = '[aria-label="书签新名称"]';
+    await until(() => present(rename), "edit bookmark");
+    await js(
+      `
+      const field=document.querySelector(arguments[0]);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(field,"副歌入口");
+      field.dispatchEvent(new Event("input",{bubbles:true}));
+    `,
+      rename,
+    );
+    await click('[aria-label="确认改名"]');
+    await until(
+      async () => (await text(".mark")).includes("副歌入口"),
+      "rename",
+    );
     await click('[aria-label="删除书签"]');
     await until(async () => !(await present(".mark")), "remove bookmark");
+    await click('[aria-label="撤销删除书签"]');
+    await until(
+      async () => (await text(".mark")).includes("副歌入口"),
+      "restore renamed bookmark",
+    );
     const errors = checks.filter((c) => c.issues.length);
     if (errors.length) console.log(JSON.stringify(errors));
     assert.equal(errors.length, 0, "layout failures");
