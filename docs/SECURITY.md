@@ -28,6 +28,8 @@ Linux 的 [GTK 原生选择器](https://docs.gtk.org/gtk3/ctor.FileChooserNative
 
 开发分支使用 [process-wrap 11.0](https://docs.rs/process-wrap/11.0.0/process_wrap/) 隔离每次调用。Unix 使用独立进程组，Windows 使用 [Job Object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)。取消、超时和异常返回都要先停止任务里的媒体进程，再等管道读取器退出。不会按进程名搜索或结束用户启动的同名程序。回归包含真实 FFmpeg 和多一层启动器的 FFmpeg，须同时通过，不可通过扩大取消时限跳过问题。
 
+Windows 对同步运行的 ffmpeg 和 ffprobe 额外核对启动进程自身的退出状态。若它退出后整个作业仍未结束，给辅助进程留 300 毫秒收尾，再用启动进程的状态返回。进程句柄一直归原作业所有，返回和取消时都由同一清理逻辑收回作业。Demucs 和其他启动器仍等待完整进程组。升级 process-wrap 时需检查 `JobObject::try_wait` 与 `ChildWrapper::try_inner_child_mut` 的约定，以及 Windows 专项回归。
+
 加入此依赖后使用下文同一数据库重新扫描 480 个锁文件条目，匹配结果仍为零，保留原三项警告。
 
 ### 开发版覆盖保护

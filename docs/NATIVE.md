@@ -8,7 +8,7 @@ Linux x86-64 试用包解压后在目录中执行 `./start.sh`。Windows 版使�
 
 - 准备带 libvorbis 编码器的 ffmpeg 和 ffprobe。命令行执行 `ffmpeg -version` 和 `ffprobe -version` 检查安装。桌面和 CLI 使用同一套本地工具。
 - Linux 桌面需要 GTK 3、WebKitGTK 4.1、GStreamer 以及 Ogg、Vorbis 插件。Arch 可安装 `webkit2gtk-4.1 gtk3 gst-plugins-base gst-plugins-good ffmpeg`。不同发行版的 glibc 版本可能不兼容，必要时从源码构建。
-- Windows 桌面使用 WebView2 Runtime，加载器 DLL 不含运行时。Windows x64 交叉编译版只在隔离的 Wine 环境验证过命令行读取示例单曲与曲包。若视频或音频有多条音轨，从工具菜单进行高级导入。测试素材不需要联网。
+- Windows 桌面使用 WebView2 Runtime，加载器 DLL 不含运行时。Windows x64 交叉编译版已在隔离的 Wine 环境使用 Windows 版 FFmpeg 验证命令行导入、制谱和回读。WebView2 窗口及实际出声仍待 Windows 主机确认。若视频或音频有多条音轨，从工具菜单进行高级导入。测试素材不需要联网。
 - 每次启动在临时目录生成 Orbit 示例。可直接编辑、保存、导出。程序不会修改游戏或 Steam 安装目录。CustomAlbums 的安装和游戏配置由用户管理。
 
 开发便携包里附有两份单曲。先试 `Orbit.mdm` 的三档编排，再打开 `Orbit-practice.mdm` 练习大师档的三轮变速片段。需要修改时使用完整工程 `Orbit.mdc`。校对音频 `Orbit-guide-3.ogg` 额外带击打提示，不用放进游戏目录。手册里的截图随包存放在 images 目录，可离线查看。

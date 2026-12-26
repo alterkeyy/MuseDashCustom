@@ -1,5 +1,15 @@
 # 本地验证记录
 
+## 0.6.0-alpha.2 · 跨平台命令行
+
+2026-12-26，在 Linux 隔离 Wine 11.23 前缀中运行交叉编译的 x64 GNU 版。使用 [FFmpeg 下载页列出的 Gyan 构建](https://ffmpeg.org/download.html#build-windows) 的 9.1 Essentials 包。下载的 7z 与[发布方校验值](https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.7z.sha256)一致。测试用的 ffmpeg.exe 和 ffprobe.exe 仅放在独立测试目录，不随便携包分发。
+
+1. 424ba70 版本先运行媒体工具后，完成中文路径 WAV 转换、响度调整、延迟音轨 MOV 截取和 75% 三轮练习谱。Linux 和 Windows 独立生成的练习谱有相同的 info.json、曲绘和 map3.bms。主音轨解码样本数相同，音频数据有差异。跨平台传递请复制同一个成品来对照 SHA-256。
+2. 单独冷启动时，曾出现 FFmpeg 已返回成功，程序仍在等待关联进程的情况。独立复现中 FFmpeg 在 1.34 秒后退出，作业到 9 秒仍未返回。只把环境检查延长至 30 秒仍然失败。4469ac0 恢复 10 秒版本检查，按同步工具的退出状态收尾。相同前缀冷启动的检查总耗时 6.35 秒，后续读取 MDC、渲染校对音频、合成双曲包、深检并预览峰值选区均成功。
+3. 上述 Windows 版生成的 MDP 包含时长 32 秒与 20.25 秒的两首单曲。Linux 版对同一文件的摘要及两首歌的校验报告与 Windows 一致。固定上游 C# 对此包解析的最大时刻差为 0.0049 毫秒。Wine 中的 Windows Rust 库测试 60 项通过，单独的性能测量未计入。
+
+测试均使用自产合成素材，不包含真实游戏、Windows WebView2 界面、音频设备或手感结论。首次运行可先用 `mdc doctor --json` 检查环境。安装前后可用 `mdc check Orbit.mdm --deep --json` 对照文件摘要、时长和每档数量。
+
 ## 0.5.0 Tauri 试用版
 
 当前状态见 [进度记录](../PROGRESS.md) 和 [待验收项](../TODO.md)。Linux 使用 Xvfb、WebKitWebDriver 和隔离的临时输出目录。Windows 使用 MinGW-w64 交叉构建，Wine 仅测命令行读取归档。运行时需另外准备 WebView2 或 WebKitGTK，以及 FFmpeg 和 ffprobe。
