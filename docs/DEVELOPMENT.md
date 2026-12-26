@@ -22,6 +22,8 @@ Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用
 
 用 `npm run test:batch` 在私有目录测试三项批次、停止、重试、同名保护及打包。GTK 驱动只在 Xvfb 会话中运行，测试窗口的 HOME 和 XDG 各目录指向独立临时目录。Rust `Queue` 持有上次任务及参数，重试必须引用最新批次编号，不能指定已完成的行。
 
+用 `npm run test:drop` 验证 GTK 的真实 URI 拖放事件。该 Linux 测试额外依赖系统 `/usr/bin/python3`、PyGObject 和 GTK 3 类型库。拖放源只提供这次测试新生成的临时文件。单份打开、多份单曲打包、混合媒体入队以及拖入过程中弹出工具菜单分别验收。
+
 额外的 50 项离线矩阵耗时较长，单独执行 `cargo test --manifest-path src-tauri/Cargo.toml --release --locked --no-default-features --test queue -- --ignored --nocapture`。用生成的工程、重复名称、损坏工程和无音轨文件验证暂停与恢复。修复输入后检查所有单曲和组合曲包，逐字节比较先完成的文件及其文件系统版本信息。
 
 对比试听请求只接受当前预览序号与版本选择。Rust 根据本机会话保留的起止时间混合至多八秒的原曲和提示音。测试检查最短 250 毫秒区间、跨界释放、过期请求、取消、混音后解码内容差别、窗口切换与两条临时 URL 的回收。实窗使用虚拟音频输出。

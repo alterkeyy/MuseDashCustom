@@ -33,6 +33,7 @@ import {
 import { mergeEdit, type EditResult } from "./edits";
 import { Dialogs, type Popup } from "./Dialogs";
 import { type Capacity, useTiming, overflowed } from "./useTiming";
+import { DropOverlay, routeDrop, type DropAction } from "./DropOverlay";
 import { Busy } from "./Busy";
 import { useBatch } from "./useBatch";
 import { Workspace } from "./Workspace";
@@ -50,7 +51,7 @@ function App() {
   const [dirty, setDirty] = useState(false),
     [busy, label] = useState("");
   const [popup, show] = useState<Popup | null>(null),
-    [dragging, drag] = useState(false);
+    [dragging, drag] = useState<DropAction | null>(null);
   const [player] = useState(() => new Audio());
   const [tab, onTab] = useState("歌曲");
   const [revision, setRevision] = useState(0);
@@ -542,16 +543,15 @@ function App() {
       });
     });
     const drop = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      // Always retire the overlay, including when a modal or autosave
+      // opened between drag-enter and drop.
+      if (payload.type === "leave" || payload.type === "drop") drag(null);
       if (active.current || current.current.locked) return;
-      if (payload.type === "enter") drag(true);
-      if (payload.type === "leave") drag(false);
+      if (payload.type === "enter") drag(routeDrop(payload.paths));
       if (payload.type === "drop") {
-        drag(false);
-        const paths = payload.paths;
-        if (paths.length > 1 && paths.every((p) => /\.mdm$/i.test(p)))
-          show({ kind: "pack", files: paths });
-        else if (paths.length === 1) current.current.openFile(paths[0]);
-        else if (paths.length > 1) show({ kind: "batchSetup", files: paths });
+        const action = routeDrop(payload.paths);
+        if (action?.kind === "open") current.current.openFile(action.path);
+        else if (action) show(action);
       }
     });
     void load(null);
@@ -777,7 +777,7 @@ function App() {
         />
       )}
       {busy && <Busy name={busy} progress={progress} />}
-      {dragging && <div className="drop">松开以打开文件或建立批量队列</div>}
+      {dragging && !locked && <DropOverlay action={dragging} dirty={dirty} />}
       <Toaster theme="dark" position="bottom-center" closeButton richColors />
     </>
   );
