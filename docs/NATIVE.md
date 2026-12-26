@@ -1,4 +1,6 @@
-# MuseDashCustom Studio 0.5.0
+# MuseDashCustom Studio 0.6.0-alpha.1
+
+本页对应开发分支。GitHub 的 v0.5.0 试用包不含下文标为开发版的功能。
 
 ## 运行
 
