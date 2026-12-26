@@ -15,6 +15,16 @@ import psutil
 SCENARIOS = {
     "open-180": ["check", "180.mdc"],
     "open-1020": ["check", "oversize.mdc"],
+    "practice-1020": [
+        "practice",
+        "master.mdm",
+        "--level",
+        "3",
+        "--range",
+        "223.05",
+        "231.05",
+        "--dry-run",
+    ],
     "preflight": ["generate", "180.mdc", "--variable", "--dry-run"],
     "rebuild": ["generate", "180.mdc", "--density", "85", "--dry-run"],
     "import-180": ["generate", "180.wav", "--dry-run"],
@@ -62,7 +72,12 @@ def measure(binary: Path, source: Path, case: str, timeout: float):
                 raise subprocess.CalledProcessError(proc.returncode, args)
             output.seek(0)
             report = json.load(output)
-            ok = report.get("ok") if command == "check" else report.get("charts")
+            if command == "practice":
+                ok = report.get("groups") == 240 and report.get("per_repeat") == 80
+            elif command == "check":
+                ok = report.get("ok")
+            else:
+                ok = report.get("charts")
             if (
                 not ok
                 or case == "full"

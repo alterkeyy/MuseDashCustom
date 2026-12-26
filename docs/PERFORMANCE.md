@@ -300,3 +300,21 @@ python scripts/editor_sessions.py --iterations 32 使用 Qt 离屏窗口，在�
 python scripts/catalog_check.py --all --require-tempo 生成 8 种编曲与 12 档速度的交叉组合，每首 384 拍。单进程逐曲执行输入编码、导入、工程保存和重开、导出、主音轨与试听解码、再次导出和事件行比较。每例清理音乐，仅输出 JSON Lines。可用 --only 92 定位单例，或用 --beats 64 快速冒烟。此脚本只验证合成样本。
 
 首轮从 fa187f8 隔离源码运行，共 18,168.342 秒音频。96 首文件全部往返成功，最大音频时长差 0.05 ms，文件描述符采样均为 4。按 ±2% 计 95 首速度通过。第 92 例 184 BPM 的切分节奏被识别为 92。由于自相关初值与真实周期有细微差异，在整曲上直接比较相位会积累误差。改为在 24 秒窗口对强拍分布投票后，这一例真实 FLAC 的重新导入得到 184.0 BPM。192、384、768 拍长度均增加回归测试。
+
+### 已有单档谱的练习预检
+
+对照 65590ba 和 21e5fde 的 Linux release CLI。使用同一台机器、同一份 1,020 秒的合成音频和只含大师档一万组音符的 MDM。每个二进制预热一次，测量五次取中位数。预检截取 223.05 至 231.05 秒的三轮练习。每次都得到每轮 80 组、总计 240 组，不写出声轨。
+
+| 指标 | 65590ba | 21e5fde |
+| --- | ---: | ---: |
+| 耗时（秒） | 3.4116 | 2.0111 |
+| Rust 主进程峰值（MiB） | 54.45 | 8.23 |
+| 进程树峰值（MiB） | 62.56 | 62.29 |
+| 具名 PCM 临时文件峰值（MiB） | 42.90 | 0 |
+
+`practice` 与 `guide` 在读取已有单曲或合集成员时直接使用该档 BMS。仍需解码核对时长，但省去了整曲节拍、其他难度补编和完整音频数组。进程树峰值包括 FFmpeg，本次几乎不变。编辑器打开 MDM 仍需为后续编辑分析原曲。用新版脚本先准备输入，再为两个版本分别执行第二条命令。
+
+```bash
+python3 scripts/native_fixtures.py --binary src-tauri/target/release/mdc --output dist/practice-input
+python3 scripts/bench_native.py --binary src-tauri/target/release/mdc --fixtures dist/practice-input --cases practice-1020 --rounds 5
+```

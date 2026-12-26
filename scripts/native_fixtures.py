@@ -69,6 +69,19 @@ def generate(binary: Path, dest: Path):
             )
         dense_project(dest / "oversize.mdc", dest / "large.mdc")
     subprocess.run(
+        [
+            binary,
+            "generate",
+            dest / "large.mdc",
+            "--difficulty",
+            "3",
+            "-o",
+            dest / "master.mdm",
+        ],
+        check=True,
+        timeout=300,
+    )
+    subprocess.run(
         [binary, "check", dest / "large.mdc", "--json"], check=True, timeout=300
     )
 
