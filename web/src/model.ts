@@ -160,6 +160,8 @@ export async function probeForImport(path: string): Promise<Probe> {
     return {};
   }
 }
+export const launchFiles = () =>
+  invoke<{ blank: boolean; files: string[] }>("launch_files");
 export const sound = (preview: Settings | null = null) =>
   invoke<ArrayBuffer>("audio", { preview });
 export const albumSound = (

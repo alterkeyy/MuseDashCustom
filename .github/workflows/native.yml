@@ -86,6 +86,7 @@ jobs:
         run: |
           npm run test:desktop
           npm run test:startup
+          npm run test:launch
           npm run test:drafts
           npm run test:tools
           npm run test:preferences

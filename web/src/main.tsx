@@ -33,6 +33,7 @@ import {
   bound,
   choose,
   destination,
+  launchFiles,
   rpc,
   sound,
   type Grid,
@@ -694,19 +695,30 @@ function App() {
         void win.destroy();
       });
     });
+    const receive = (action: DropAction | null) => {
+      if (action?.kind === "open") current.current.openFile(action.path);
+      else if (action) show(action);
+    };
     const drop = getCurrentWebview().onDragDropEvent(({ payload }) => {
       // Always retire the overlay, including when a modal or autosave
       // opened between drag-enter and drop.
       if (payload.type === "leave" || payload.type === "drop") drag(null);
       if (active.current || current.current.locked) return;
       if (payload.type === "enter") drag(routeDrop(payload.paths));
-      if (payload.type === "drop") {
-        const action = routeDrop(payload.paths);
-        if (action?.kind === "open") current.current.openFile(action.path);
-        else if (action) show(action);
-      }
+      if (payload.type === "drop") receive(routeDrop(payload.paths));
     });
-    void load(null);
+    // Use the same routing and unsaved-document guard as file drops. Only
+    // the first page load consumes an explicit application launch request.
+    async function start() {
+      let initial: Awaited<ReturnType<typeof launchFiles>> | undefined;
+      await run("准备工作室", async () => {
+        initial = await launchFiles();
+      });
+      if (!initial || initial.blank) return;
+      if (initial.files.length) receive(routeDrop(initial.files));
+      else await load(null);
+    }
+    void start();
     return () => {
       closeEvent.then((fn) => fn());
       drop.then((fn) => fn());
@@ -867,7 +879,9 @@ function App() {
               <button data-tool="doctor" onClick={() => tool("doctor")}>
                 检查运行环境
               </button>
-              {failure && <button onClick={() => load(null)}>重试示例</button>}
+              <button onClick={() => load(null)}>
+                {failure ? "重试示例" : "打开示例"}
+              </button>
               <button onClick={() => open()} className="primary">
                 打开文件
               </button>
@@ -879,7 +893,9 @@ function App() {
             <HardDrive />
             本地工作室
           </span>
-          <span className="filename">{song?.source ?? "Orbit · 示例工程"}</span>
+          <span className="filename">
+            {song ? (song.source ?? "Orbit · 示例工程") : "未打开曲目"}
+          </span>
           {backup.copy && (
             <button
               className="text recover"

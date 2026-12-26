@@ -96,3 +96,37 @@ test("portable guide ships only reviewed relative screenshots and hashes their e
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test(
+  "Linux launcher preserves the caller's working directory and exact argument list",
+  { skip: process.platform !== "linux" },
+  async () => {
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const root = mkdtempSync(join(tmpdir(), "studio-launch-"));
+    try {
+      const product = join(root, "带 空格");
+      mkdirSync(product);
+      writeFileSync(join(product, "start.sh"), readFileSync("start.sh"), {
+        mode: 0o755,
+      });
+      writeFileSync(
+        join(product, "musedash-studio"),
+        '#!/bin/sh\nprintf \'%s\\n\' "$PWD" "$@"\n',
+        { mode: 0o755 },
+      );
+      const args = ["--", "曲目 1.mdc", "--name.mdm", "a $b & c.mov"];
+      const { stdout: output } = await promisify(execFile)(
+        join(product, "start.sh"),
+        args,
+        {
+          cwd: root,
+          encoding: "utf8",
+        },
+      );
+      assert.deepEqual(output.trimEnd().split("\n"), [root, ...args]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

@@ -15,6 +15,7 @@
     "test:web": "node --experimental-strip-types --test scripts/test-web.mjs",
     "bench:desktop": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/bench-web.mjs",
     "test:startup": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-startup.mjs",
+    "test:launch": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-launch.mjs",
     "test:drafts": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-drafts.mjs",
     "bench:load": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/bench-load.mjs",
     "test:tools": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-tools.mjs",

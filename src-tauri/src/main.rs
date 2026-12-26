@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod picker;
+mod startup;
 
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -14,6 +15,7 @@ use tauri::{ipc::Response, State};
 
 #[derive(Default)]
 struct Engine {
+    launched: AtomicBool,
     session: Mutex<Session>,
     current: Mutex<Option<Arc<AtomicBool>>>,
     finish_current: AtomicBool,
@@ -49,6 +51,16 @@ async fn dispatch<T: Send + 'static>(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn launch_files(state: State<'_, Shared>) -> Result<startup::Launch, String> {
+    if state.launched.swap(true, Ordering::Relaxed) {
+        return Ok(startup::Launch::default());
+    }
+    tauri::async_runtime::spawn_blocking(|| startup::parse(std::env::args_os().skip(1)))
+        .await
+        .map_err(|_| "读取启动参数失败".to_string())?
 }
 
 #[tauri::command]
@@ -168,6 +180,7 @@ fn main() {
         .manage(Shared::default())
         .invoke_handler(tauri::generate_handler![
             picker::choose_local,
+            launch_files,
             studio,
             timing,
             audio,

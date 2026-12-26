@@ -6,7 +6,10 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
+export async function withStudio(
+  run,
+  { prepare, ready = ".editor", launch } = {},
+) {
   assert.ok(
     process.env.XAUTHORITY?.includes("xvfb-run."),
     "Only run inside xvfb-run",
@@ -81,9 +84,10 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
         ),
       "driver",
     );
+    const args = launch ? launch(folder, cli) : [];
     const response = await send("/session", {
       capabilities: {
-        alwaysMatch: { "webkitgtk:browserOptions": { binary, args: [] } },
+        alwaysMatch: { "webkitgtk:browserOptions": { binary, args } },
       },
     });
     session = "/session/" + response.sessionId;
