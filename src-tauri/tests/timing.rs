@@ -167,3 +167,75 @@ fn capacity_respects_crop_pairs_and_the_earliest_affected_difficulty() -> Result
     );
     Ok(())
 }
+
+#[test]
+fn cli_tempo_map_obeys_trim_export_levels_and_manual_edit_history() -> Result<()> {
+    use std::process::Command;
+    let dir = tempfile::tempdir()?;
+    let stop = &AtomicBool::new(false);
+    let mut doc = Document::open(None, None, &Default::default(), stop)?;
+    doc.project.grids.insert(
+        1,
+        Grid {
+            bpm: 120.,
+            origin: 0.,
+            changes: vec![(3, 110)],
+        },
+    );
+    let input = dir.path().join("original.mdc");
+    let output = dir.path().join("adjusted.mdc");
+    doc.write(&input, false, stop)?;
+    let cli = |changes: &str, flags: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_mdc"))
+            .arg("generate")
+            .arg(&input)
+            .args([
+                "--difficulty",
+                "3",
+                "--start",
+                "1.5",
+                "--end",
+                "19.5",
+                "--tempo-map",
+                changes,
+            ])
+            .arg("-o")
+            .arg(&output)
+            .args(flags)
+            .arg("--json")
+            .output()
+    };
+    for changes in ["4=152,3=144", "9=152,9=140", "10=128", "2=140,99=120"] {
+        assert!(!cli(changes, &[])?.status.success(), "{changes}");
+        assert!(!output.exists());
+    }
+    assert!(!cli("4=152", &["--pulse", "1"])?.status.success());
+    let plan = cli("4=152,7=128", &["--dry-run"])?;
+    assert!(
+        plan.status.success(),
+        "{}",
+        String::from_utf8_lossy(&plan.stderr)
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&plan.stdout)?["charts"]["3"]["tempo_changes"],
+        2
+    );
+    assert!(!output.exists());
+    let saved = cli("4=152,7=128", &[])?;
+    assert!(
+        saved.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saved.stderr)
+    );
+    let restored = Document::open(Some(&output), None, &Default::default(), stop)?;
+    assert_eq!(restored.project.charts, doc.project.charts);
+    assert_eq!(restored.project.grids[&1].changes, vec![(3, 110)]);
+    assert!(!restored.project.grids.contains_key(&2));
+    assert_eq!(restored.project.grids[&3].origin, 1.5);
+    assert!(restored.project.settings.variable);
+    let album = dir.path().join("converted.mdm");
+    restored.write(&album, false, stop)?;
+    let read = Document::for_playback(&album, None, 3, stop)?;
+    assert_eq!(read.project.grids[&3].changes, vec![(4, 152), (7, 128)]);
+    Ok(())
+}

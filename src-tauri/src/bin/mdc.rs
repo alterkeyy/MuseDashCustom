@@ -15,6 +15,7 @@ use studio::{
     document::{extension, practice::Practice, Document},
     editor::{Edit, History},
     media,
+    model::Grid,
     variation::{Choice, Plan, Target},
 };
 
@@ -251,6 +252,9 @@ struct Options {
     levels: Option<Vec<u8>>,
     #[arg(long)]
     variable: bool,
+    /// 给指定导出档位设置变速表，例如 9=152,17=128。小节从裁剪起点计数
+    #[arg(long,value_delimiter=',',value_parser=tempo_step,value_name="小节=BPM,...")]
+    tempo_map: Option<Vec<(u16, u16)>>,
     #[arg(long)]
     start: Option<f64>,
     #[arg(long)]
@@ -270,6 +274,17 @@ struct Options {
     preview: Option<f64>,
     #[arg(long)]
     length: Option<f64>,
+}
+
+fn tempo_step(value: &str) -> Result<(u16, u16), String> {
+    let invalid = "变速项请用 小节=BPM，小节 2 至 999，速度 40 至 255";
+    let (at, tempo) = value.split_once('=').ok_or(invalid)?;
+    let bar = at.trim().parse::<u16>().map_err(|_| invalid)?;
+    let bpm = tempo.trim().parse::<u16>().map_err(|_| invalid)?;
+    if !(2..=999).contains(&bar) || !(40..=255).contains(&bpm) {
+        return Err(invalid.into());
+    }
+    Ok((bar, bpm))
 }
 
 fn seconds(value: &str) -> Result<f64, String> {
@@ -422,7 +437,27 @@ impl Options {
             };
         }
         cfg.features = selected_features(cfg.features);
-        cfg.variable |= self.variable;
+        cfg.variable |= self.variable || self.tempo_map.is_some();
+        if let Some(changes) = &self.tempo_map {
+            ensure!(cfg.pulse == 0, "人工铺拍不支持变速表，请先关闭固定铺拍");
+            ensure!(!cfg.unapplied || regenerate, "请先处理未应用的制谱参数");
+            ensure!(!cfg.levels.is_empty(), "请指定至少一个难度");
+            cfg.duration(doc.duration)?;
+            let map = Grid {
+                bpm: cfg.bpm,
+                origin: cfg.start,
+                changes: changes.clone(),
+            };
+            map.validate().context("变速小节须严格递增，不可重复")?;
+            let end = if cfg.end > 0. { cfg.end } else { doc.duration };
+            for &level in &cfg.levels {
+                doc.project.grids.insert(level, map.clone());
+                ensure!(
+                    doc.grid(&cfg, level, end).changes.len() == changes.len(),
+                    "变速小节已到达或超过导出终点"
+                );
+            }
+        }
         if self.features.is_some() {
             cfg.special = false;
         }
@@ -747,6 +782,15 @@ fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tempo_map_uses_whole_bars_and_the_supported_channel_range() {
+        assert_eq!(tempo_step(" 9 = 152 ").unwrap(), (9, 152));
+        for bad in [
+            "", "1=90", "1000=120", "20=39", "7=256", "4.5=120", "4:90", "2=80=80",
+        ] {
+            assert!(tempo_step(bad).is_err(), "{bad}");
+        }
+    }
     #[test]
     fn legacy_options_and_clock() {
         use clap::CommandFactory;
