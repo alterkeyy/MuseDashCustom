@@ -23,7 +23,9 @@ fn command(src: &Path, left: bool) -> Command {
 
 fn channel(src: &Path, left: bool, stop: &AtomicBool) -> Result<tempfile::NamedTempFile> {
     let file = tempfile::Builder::new().suffix(".pcm").tempfile()?;
-    run(command(src, left).arg(file.path()), 600, stop)?;
+    let mut cmd = command(src, left);
+    cmd.arg(file.path());
+    run(cmd, 600, stop)?;
     Ok(file)
 }
 
@@ -110,7 +112,9 @@ fn stream_overview(
     count: usize,
     stop: &AtomicBool,
 ) -> Result<Option<Signal>> {
-    pipe(command(src, left).arg("pipe:1"), 600, stop, |stream| {
+    let mut cmd = command(src, left);
+    cmd.arg("pipe:1");
+    pipe(cmd, 600, stop, |stream| {
         let mut input = io::BufReader::with_capacity(65536, stream);
         let signal = match points(&mut input, count, false, stop) {
             Ok(signal) => signal,

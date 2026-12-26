@@ -78,19 +78,11 @@ pub(crate) fn program(name: &str) -> Command {
     let candidate = std::env::current_exe()
         .ok()
         .map(|p| p.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX)));
-    let cmd = Command::new(
+    Command::new(
         candidate
             .filter(|p| p.is_file())
             .unwrap_or_else(|| PathBuf::from(name)),
-    );
-    #[cfg(windows)]
-    let cmd = {
-        use std::os::windows::process::CommandExt;
-        let mut cmd = cmd;
-        cmd.creation_flags(0x08000000);
-        cmd
-    };
-    cmd
+    )
 }
 pub(crate) fn ffmpeg() -> Command {
     let mut cmd = program("ffmpeg");
@@ -141,32 +133,29 @@ pub fn convert(src: &Path, dir: &Path, opt: &Import, stop: &AtomicBool) -> Resul
         .arg(if opt.length > 0. { opt.length } else { 1201. }.to_string())
         .args(["-ac", "2", "-ar", "44100", "-c:a", "libvorbis", "-q:a", "5"])
         .arg(dir.join("music.ogg"));
-    run(&mut cmd, 600, stop)?;
+    run(cmd, 600, stop)?;
     Ok(tags)
 }
 pub fn extract_cover(src: &Path, index: u64, dir: &Path, stop: &AtomicBool) -> Result<Vec<u8>> {
     ensure!(probe(src, stop)?.cover == Some(index), "未找到内嵌封面");
     let target = dir.join("attached.bin");
-    run(
-        ffmpeg()
-            .arg("-i")
-            .arg(src.canonicalize()?)
-            .arg("-map")
-            .arg(format!("0:{index}"))
-            .args([
-                "-frames:v",
-                "1",
-                "-c:v",
-                "copy",
-                "-fs",
-                "33554432",
-                "-f",
-                "image2pipe",
-            ])
-            .arg(&target),
-        30,
-        stop,
-    )?;
+    let mut cmd = ffmpeg();
+    cmd.arg("-i")
+        .arg(src.canonicalize()?)
+        .arg("-map")
+        .arg(format!("0:{index}"))
+        .args([
+            "-frames:v",
+            "1",
+            "-c:v",
+            "copy",
+            "-fs",
+            "33554432",
+            "-f",
+            "image2pipe",
+        ])
+        .arg(&target);
+    run(cmd, 30, stop)?;
     picture(&target)
 }
 
@@ -181,7 +170,7 @@ pub fn stem(dir: &Path, opt: &Import, stop: &AtomicBool) -> Result<Vec<f32>> {
         cmd.args(["-d", &opt.device]);
     }
     cmd.arg(dir.join("music.ogg"));
-    run(&mut cmd, 3600, stop)?;
+    run(cmd, 3600, stop)?;
     samples(
         &out.path()
             .join("htdemucs/music")
@@ -255,46 +244,38 @@ pub fn render(
     } else {
         command.args(["-map", "0:a:0", "-af", &filters]);
     }
-    run(
-        command
-            .arg("-t")
-            .arg(format!("{length:.6}"))
-            .args([
-                "-map_metadata",
-                "-1",
-                "-c:a",
-                "libvorbis",
-                "-q:a",
-                if preview { "4" } else { "5" },
-            ])
-            .arg(out),
-        600,
-        stop,
-    )?;
+    command
+        .arg("-t")
+        .arg(format!("{length:.6}"))
+        .args([
+            "-map_metadata",
+            "-1",
+            "-c:a",
+            "libvorbis",
+            "-q:a",
+            if preview { "4" } else { "5" },
+        ])
+        .arg(out);
+    run(command, 600, stop)?;
 
     Ok(())
 }
 
 pub fn decode_duration(path: &Path, stop: &AtomicBool) -> Result<f64> {
-    let output = run(
-        ffmpeg()
-            .args(["-xerror", "-f", "ogg", "-i"])
-            .arg(path)
-            .args([
-                "-map",
-                "0:a:0",
-                "-t",
-                "1201",
-                "-progress",
-                "pipe:1",
-                "-nostats",
-                "-f",
-                "null",
-                "-",
-            ]),
-        600,
-        stop,
-    )?;
+    let mut cmd = ffmpeg();
+    cmd.args(["-xerror", "-f", "ogg", "-i"]).arg(path).args([
+        "-map",
+        "0:a:0",
+        "-t",
+        "1201",
+        "-progress",
+        "pipe:1",
+        "-nostats",
+        "-f",
+        "null",
+        "-",
+    ]);
+    let output = run(cmd, 600, stop)?;
     let us = String::from_utf8(output)?
         .lines()
         .filter_map(|l| l.strip_prefix("out_time_us=")?.parse::<u64>().ok())

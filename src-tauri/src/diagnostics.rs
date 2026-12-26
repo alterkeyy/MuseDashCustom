@@ -44,7 +44,9 @@ fn version_token(name: &str, output: &[u8]) -> Option<String> {
 }
 
 fn check_executable(name: &'static str, required: bool, stop: &AtomicBool) -> Result<Check> {
-    let result = run(program(name).arg("-version"), 10, stop);
+    let mut cmd = program(name);
+    cmd.arg("-version");
+    let result = run(cmd, 10, stop);
     checkpoint(stop)?;
     let ok = result.is_ok();
     let detail = match result {
@@ -65,25 +67,18 @@ fn encode_test(dir: &Path, stop: &AtomicBool) -> Result<()> {
     let pcm = dir.join("sample.pcm");
     fs::write(&pcm, vec![0u8; 44100])?;
     let ogg = dir.join("sample.ogg");
-    run(
-        ffmpeg()
-            .args(["-f", "s16le", "-ar", "44100", "-ac", "2", "-i"])
-            .arg(&pcm)
-            .args(["-c:a", "libvorbis", "-f", "ogg"])
-            .arg(&ogg),
-        15,
-        stop,
-    )?;
-    let decoded = run(
-        ffmpeg()
-            .args(["-xerror", "-f", "ogg", "-i"])
-            .arg(&ogg)
-            .args([
-                "-t", "1", "-map", "0:a:0", "-ar", "44100", "-ac", "2", "-f", "s16le", "pipe:1",
-            ]),
-        15,
-        stop,
-    )?;
+    let mut encode = ffmpeg();
+    encode
+        .args(["-f", "s16le", "-ar", "44100", "-ac", "2", "-i"])
+        .arg(&pcm)
+        .args(["-c:a", "libvorbis", "-f", "ogg"])
+        .arg(&ogg);
+    run(encode, 15, stop)?;
+    let mut decode = ffmpeg();
+    decode.args(["-xerror", "-f", "ogg", "-i"]).arg(&ogg).args([
+        "-t", "1", "-map", "0:a:0", "-ar", "44100", "-ac", "2", "-f", "s16le", "pipe:1",
+    ]);
+    let decoded = run(decode, 15, stop)?;
     ensure!(
         (40000..=48000).contains(&decoded.len()),
         "Vorbis 解码长度异常"

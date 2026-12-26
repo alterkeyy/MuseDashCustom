@@ -1,23 +1,24 @@
 //! Keep ownership of a media child until it exits or has actually been reaped.
 use super::checkpoint;
 use anyhow::{bail, ensure, Context, Result};
+use process_wrap::std::{ChildWrapper, CommandWrap};
 use std::{
     fs::File,
     io::{Read, Seek},
     path::Path,
-    process::{Child, ChildStdout, Command, Stdio},
+    process::{ChildStdout, Command, Stdio},
     sync::atomic::AtomicBool,
     time::{Duration, Instant},
 };
 
 struct Job {
-    child: Child,
+    child: Box<dyn ChildWrapper>,
     errors: File,
     name: String,
 }
 
 impl Job {
-    fn spawn(cmd: &mut Command, out: Stdio, stop: &AtomicBool) -> Result<Self> {
+    fn spawn(mut cmd: Command, out: Stdio, stop: &AtomicBool) -> Result<Self> {
         checkpoint(stop)?;
         let errors = tempfile::tempfile()?;
         let name = Path::new(cmd.get_program())
@@ -25,10 +26,23 @@ impl Job {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        let child = cmd
-            .stdin(Stdio::null())
+        cmd.stdin(Stdio::null())
             .stdout(out)
-            .stderr(errors.try_clone()?)
+            .stderr(errors.try_clone()?);
+        let mut tree = CommandWrap::from(cmd);
+        // A PATH entry may point at a launcher. Isolate this invocation
+        // before it starts, including any workers inheriting our pipes.
+        #[cfg(unix)]
+        tree.wrap(process_wrap::std::ProcessGroup::leader());
+        #[cfg(windows)]
+        {
+            use process_wrap::std::{CreationFlags, JobObject, KillOnDrop};
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            tree.wrap(CreationFlags(CREATE_NO_WINDOW))
+                .wrap(JobObject)
+                .wrap(KillOnDrop);
+        }
+        let child = tree
             .spawn()
             .with_context(|| format!("无法启动 {name}，请检查 PATH"))?;
         Ok(Self {
@@ -70,7 +84,7 @@ impl Drop for Job {
     }
 }
 
-pub(crate) fn run(cmd: &mut Command, secs: u64, stop: &AtomicBool) -> Result<Vec<u8>> {
+pub(crate) fn run(cmd: Command, secs: u64, stop: &AtomicBool) -> Result<Vec<u8>> {
     checkpoint(stop)?;
     let mut output = tempfile::tempfile()?;
     Job::spawn(cmd, output.try_clone()?.into(), stop)?.wait(secs, stop)?;
@@ -85,13 +99,13 @@ pub(crate) fn run(cmd: &mut Command, secs: u64, stop: &AtomicBool) -> Result<Vec
 /// Only for the direct FFmpeg decoder. Drain stdout independently while the
 /// caller monitors cancellation. Job::wait drops/kills the writer before join.
 pub(super) fn pipe<T: Send>(
-    cmd: &mut Command,
+    cmd: Command,
     secs: u64,
     stop: &AtomicBool,
     read: impl FnOnce(ChildStdout) -> Result<T> + Send,
 ) -> Result<T> {
     let mut job = Job::spawn(cmd, Stdio::piped(), stop)?;
-    let output = job.child.stdout.take().context("无法读取音频输出")?;
+    let output = job.child.stdout().take().context("无法读取音频输出")?;
     std::thread::scope(|threads| {
         let reader = std::thread::Builder::new()
             .name("pcm-reader".into())
@@ -121,22 +135,75 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(180));
                 stop.store(true, Ordering::Relaxed);
             });
-            pipe(
-                super::super::ffmpeg()
-                    .args(["-re", "-f", "s16le", "-ar", "44100", "-ac", "1", "-i"])
-                    .arg(&raw)
-                    .args(["-f", "s16le", "pipe:1"]),
-                5,
-                &stop,
-                |mut out| {
-                    std::io::copy(&mut out, &mut std::io::sink())?;
-                    Ok(())
-                },
-            )
+            let mut cmd = super::super::ffmpeg();
+            cmd.args(["-re", "-f", "s16le", "-ar", "44100", "-ac", "1", "-i"])
+                .arg(&raw)
+                .args(["-f", "s16le", "pipe:1"]);
+            pipe(cmd, 5, &stop, |mut out| {
+                std::io::copy(&mut out, &mut std::io::sink())?;
+                Ok(())
+            })
             .unwrap_err()
         });
         assert!(error.to_string().contains("取消"));
         assert!(start.elapsed() < Duration::from_secs(4));
+        Ok(())
+    }
+    // A launcher (for example a package manager shim) may start another
+    // process which inherits stdout. Stopping only the launcher leaves the
+    // PCM reader blocked until the full media source finishes.
+    #[test]
+    fn cancellation_stops_the_decoder_behind_a_launcher() -> Result<()> {
+        const CHILD: &str = "MDC_TEST_PCM_LAUNCHER";
+        if std::env::var_os(CHILD).is_some() {
+            let status = super::super::ffmpeg()
+                .args([
+                    "-re",
+                    "-f",
+                    "s16le",
+                    "-ar",
+                    "44100",
+                    "-ac",
+                    "1",
+                    "-i",
+                    "fixture.pcm",
+                    "-f",
+                    "s16le",
+                    "pipe:1",
+                ])
+                .status()?;
+            ensure!(status.success(), "test decoder failed");
+            return Ok(());
+        }
+        let dir = tempfile::tempdir()?;
+        File::create(dir.path().join("fixture.pcm"))?.set_len(44100 * 2 * 8)?;
+        let mut launcher = Command::new(std::env::current_exe()?);
+        launcher.current_dir(dir.path()).env(CHILD, "1").args([
+            "--exact",
+            "media::process::tests::cancellation_stops_the_decoder_behind_a_launcher",
+            "--nocapture",
+        ]);
+        let stop = AtomicBool::new(false);
+        let mut cancelled = None;
+        let result = pipe(launcher, 20, &stop, |mut stream| {
+            // Far more than the libtest header. Begin timing only once the
+            // actual decoder is demonstrably alive, independent of cold startup.
+            let mut packet = [0; 4096];
+            stream.read_exact(&mut packet)?;
+            cancelled = Some(Instant::now());
+            stop.store(true, Ordering::Relaxed);
+            std::io::copy(&mut stream, &mut std::io::sink())?;
+            Ok(())
+        });
+        let elapsed = cancelled.context("wrapper never delivered PCM")?.elapsed();
+        ensure!(
+            result.unwrap_err().to_string().contains("取消"),
+            "missing cancellation"
+        );
+        ensure!(
+            elapsed < Duration::from_secs(4),
+            "reader remained blocked for {elapsed:?}"
+        );
         Ok(())
     }
 }

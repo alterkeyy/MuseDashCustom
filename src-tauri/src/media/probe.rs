@@ -25,22 +25,19 @@ pub(super) fn probe_track(src: &Path, track: u16, stop: &AtomicBool) -> Result<T
         "format=duration:format_tags=title,artist:stream_tags=title,artist,language:",
         "stream=index,codec_type,codec_name,channels,sample_rate:stream_disposition=attached_pic"
     );
-    let bytes = run(
-        program("ffprobe")
-            .args([
-                "-v",
-                "error",
-                "-protocol_whitelist",
-                "file,pipe",
-                "-show_entries",
-                entries,
-                "-of",
-                "json",
-            ])
-            .arg(src),
-        12,
-        stop,
-    )?;
+    let mut cmd = program("ffprobe");
+    cmd.args([
+        "-v",
+        "error",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-show_entries",
+        entries,
+        "-of",
+        "json",
+    ])
+    .arg(src);
+    let bytes = run(cmd, 12, stop)?;
     Ok(parse(&serde_json::from_slice(&bytes)?, track))
 }
 
