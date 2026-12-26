@@ -12,7 +12,7 @@
 
 移除了 WebView 的通用对话框插件和相应权限。仅主窗口可发出文件选择请求。Rust 限定选择用途和保存格式，不接收自定义默认目录。建议文件名去掉路径分隔符、控制符、Windows 保留设备名和过长部分。选定后仍需经过原来的输入检查与覆盖确认。
 
-Linux 的 [GTK 原生选择器](https://docs.gtk.org/gtk3/ctor.FileChooserNative.new.html)由创建方持有。窗口结束后先关闭，再释放最后的 Rust 引用。Windows 继续调用 [rfd 原生文件选择器](https://docs.rs/rfd/0.17.2/rfd/struct.FileDialog.html)。切换存储位置和保存期间的防覆盖逻辑相同。
+Linux 的 [GTK 原生选择器](https://docs.gtk.org/gtk3/ctor.FileChooserNative.new.html)由创建方持有。窗口结束后先关闭，再释放最后的 Rust 引用。Windows 继续调用 [rfd 原生文件选择器](https://docs.rs/rfd/0.18.0/rfd/struct.FileDialog.html)。切换存储位置和保存期间的防覆盖逻辑相同。
 
 ### 媒体工具的生命周期
 
@@ -25,6 +25,12 @@ Linux 的 [GTK 原生选择器](https://docs.gtk.org/gtk3/ctor.FileChooserNative
 桌面首次提出覆盖时，Rust 保留此时的目标路径和版本信息。用户确认只对该目标有效并在一次尝试后失效。CLI 即使指定 `--overwrite`，也会在读取和转换这一首歌前记录目标是否存在。新出现的同名文件不会被替换。临时文件在目标目录中完成写入、同步和回读，再次核对后才发布。
 
 版本信息包括大小、修改时间和文件系统能提供的创建时间。Unix 上还会比较设备号、文件编号和状态变动时间。保护范围是常见的外部编辑和替换场景。它不能保证跨进程互斥，最后一次检查和系统替换调用之间仍有时间窗口。请保留重要作品的独立备份。
+
+### 桌面依赖更新
+
+工作室现使用 Tauri 2.13.1、前端 API 2.13.0、gtk 0.19.0 和 glib 0.22.11。Tauri 与 GTK 依赖一并升级，未强行替换旧依赖树中的单个版本。保留 Rust 1.92，锁定兼容的 cargo-platform 0.3.3。
+
+以同一份 [RustSec 数据库](https://github.com/RustSec/advisory-db/tree/bc59f0e1a3b483937cc168f612e1fee83e0216ec)运行本地公告对照，升级时锁文件的 423 项未匹配到漏洞或警告。原有 glib 警告不再出现，chrono 和 proc-macro-error 已从锁文件移除。此次没有联网复查被撤回的 crate。包含开发依赖的 npm 审计未报告漏洞。以下记录保留升级前的对照，旧版 Python 的独立问题见文末。
 
 ### 2026 年 12 月 26 日开发版归档审计
 
