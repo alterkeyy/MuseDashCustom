@@ -1,4 +1,6 @@
 //! Desktop batch retries must never rerun a success or replace a prior file.
+#[path = "fixtures/multitrack.rs"]
+mod multitrack;
 use anyhow::Result;
 use serde_json::{json, Value};
 use std::{
@@ -328,5 +330,100 @@ fn one_shot_desktop_keeps_its_report_and_never_overwrites() -> Result<()> {
     let bytes = fs::read(dir.join("one.mdm"))?;
     assert_eq!(run()?["failed"], 1);
     assert_eq!(fs::read(dir.join("one.mdm"))?, bytes);
+    Ok(())
+}
+
+#[test]
+fn retry_options_apply_to_one_input_and_loudness_summaries_survive_a_pause() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let stop = AtomicBool::new(false);
+    let dest = root.path().join("mix");
+    fs::create_dir(&dest)?;
+    let first = root.path().join("base.mdc");
+    let mut song = Document::open(None, None, &Default::default(), &stop)?;
+    song.project.settings.start = 1.;
+    song.project.settings.end = 6.5;
+    song.project.settings.gain = 8.;
+    song.write(&first, false, &stop)?;
+    let original = fs::read(&first)?;
+    let multi = multitrack::create(root.path())?;
+    let mut queue = Queue::default();
+    let start = json!({"type":"start","directory":dest,"files":[first,multi],"numbered":false,"targetLufs":-20.0,
+    "preset":song.project.settings});
+    let view = normal(&mut queue, start.clone())?;
+    assert_eq!(view["completed"], 1);
+    assert_eq!(view["failed"], 1);
+    assert_eq!(view["target_lufs"], -20.);
+    let done = &view["results"][0];
+    assert!(done["gain"]["gain_db"].as_f64().unwrap() < 0.);
+    assert!(done["gain"]["estimated_peak_dbtp"].as_f64().unwrap() <= -1.5);
+    assert!(done.get("report").is_none());
+    let output = data(&done["path"])?;
+    let id = &view["id"];
+    let mut invalid = start;
+    invalid["targetLufs"] = json!(-33.);
+    assert!(normal(&mut queue, invalid).is_err());
+    for bad in [
+        json!({"index":0,"options":{"track":2}}),
+        json!({"options":{"track":2}}),
+        json!({"index":1,"options":{"stem":"drums"}}),
+        json!({"index":1,"options":{"track":0}}),
+        json!({"index":1,"options":{"length":1}}),
+    ] {
+        let mut retry = bad;
+        retry["type"] = "retry".into();
+        retry["id"] = id.clone();
+        assert!(normal(&mut queue, retry).is_err());
+    }
+    let again = normal(
+        &mut queue,
+        json!({"type":"retry","id":id,"index":1,
+   "options":{"track":1,"manual_bpm":125.,"start":2.,"length":6.}}),
+    )?;
+    assert_eq!(again["failed"], 1);
+    assert_eq!(again["results"][1]["options"]["manual_bpm"], 125.);
+    assert_eq!(again["results"][0], *done);
+    let resume = serde_json::from_value(json!({"type":"retry","id":again["id"],"index":1,
+   "options":{"track":2,"manual_bpm":125.,"start":2.,"length":6.}}))?;
+    let paused = queue.execute(resume, &stop, &AtomicBool::new(false), |_| {
+        stop.store(true, Ordering::Relaxed)
+    })?;
+    assert_eq!(paused["skipped"], 1);
+    assert_eq!(paused["results"][1]["options"]["track"], 2);
+    assert_eq!(paused["results"][0], *done);
+    stop.store(false, Ordering::Relaxed);
+    let all = normal(&mut queue, json!({"type":"retry","id":paused["id"]}))?;
+    assert_eq!(all["completed"], 2, "{all}");
+    assert_eq!(all["results"][0], *done);
+    assert_eq!(data(&done["path"])?, output);
+    assert_eq!(fs::read(&first)?, original);
+    let row = &all["results"][1];
+    assert_eq!(row["gain"]["target_lufs"], -20.);
+    let check =
+        studio::document::check_album(Path::new(row["path"].as_str().unwrap()), true, &stop)?;
+    assert_eq!(check["title"], "Orbit Two");
+    assert_eq!(check["bpm"], 125.);
+    assert!((check["duration_seconds"].as_f64().unwrap() - 6.).abs() < 0.05);
+    Ok(())
+}
+
+#[test]
+fn a_portable_project_cannot_be_reinterpreted_as_a_media_retry() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("broken.mdc");
+    fs::write(&path, b"invalid")?;
+    let mut q = Queue::default();
+    let view = normal(
+        &mut q,
+        json!({"type":"start","files":[path],"numbered":false,"directory":folder.path()}),
+    )?;
+    assert_eq!(view["failed"], 1);
+    assert!(view.get("target_lufs").is_none());
+    assert!(normal(
+        &mut q,
+        json!({"type":"retry","id":view["id"],"index":0,"options":{"track":1}})
+    )
+    .is_err());
+    assert!(normal(&mut q, json!({"type":"forget","id":view["id"]})).is_ok());
     Ok(())
 }

@@ -45,7 +45,7 @@ impl Default for Import {
     }
 }
 impl Import {
-    fn check(&self) -> Result<()> {
+    pub(crate) fn check(&self) -> Result<()> {
         ensure!(self.track > 0, "音轨编号从 1 开始");
         ensure!(
             (0.0..1e12).contains(&self.start)

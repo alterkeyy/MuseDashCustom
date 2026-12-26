@@ -23,12 +23,15 @@ pub enum Action {
         directory: PathBuf,
         numbered: bool,
         preset: Option<Box<Settings>>,
+        #[serde(rename = "targetLufs")]
+        target_lufs: Option<f64>,
     },
     Retry {
         id: u64,
         index: Option<usize>,
         directory: Option<PathBuf>,
         numbered: Option<bool>,
+        options: Option<media::Import>,
     },
     Forget {
         id: u64,
@@ -59,16 +62,22 @@ impl From<bool> for Collision {
     }
 }
 
+#[derive(Default)]
+struct Completion {
+    // Full reports are moved out once by CLI/legacy callers. Gain summaries
+    // must survive every retry, but never retain the analysis envelope.
+    details: Option<Value>,
+    gain: Option<media::loudness::Adjustment>,
+}
+
 enum Status {
     Pending,
     Failed(String),
-    Completed {
-        path: PathBuf,
-        report: Option<Value>,
-    },
+    Completed { path: PathBuf, report: Completion },
 }
 struct Job {
     input: PathBuf,
+    options: Option<media::Import>,
     status: Status,
 }
 
@@ -79,6 +88,7 @@ pub struct Queue {
     directory: PathBuf,
     mode: Collision,
     preset: Option<Settings>,
+    target_lufs: Option<f64>,
 }
 
 fn name_key(path: &Path) -> String {
@@ -153,25 +163,39 @@ fn preset(source: Settings) -> Result<Settings> {
 }
 
 fn convert(
-    input: &Path,
+    job: &Job,
     target: &Path,
     template: Option<&Settings>,
+    target_lufs: Option<f64>,
     stop: &AtomicBool,
-) -> Result<Value> {
-    let kind = extension(input);
+) -> Result<Completion> {
+    let kind = extension(&job.input);
     ensure!(kind != "mdp", "多曲包请单独打开，选择一首后再导出");
-    let mut doc = Document::open(Some(input), None, &media::Import::default(), stop)?;
+    let options = job.options.clone().unwrap_or_default();
+    let mut doc = Document::open(Some(&job.input), None, &options, stop)?;
     if let Some(cfg) = template.filter(|_| !matches!(kind.as_str(), "mdm" | "mdc")) {
         let original = &doc.project.settings;
         let cfg = Settings {
             title: original.title.clone(),
             author: original.author.clone(),
             bpm: original.bpm,
+            pulse: original.pulse,
+            first: original.first,
             ..cfg.clone()
         };
         doc.regenerate(&cfg, stop)?;
     }
-    doc.write(target, archive::Publish::New, stop)
+    let gain = if let Some(goal) = target_lufs {
+        let reading =
+            media::loudness::measure(&doc.music(), &doc.project.settings, doc.duration, stop)?;
+        let suggestion = reading.suggest(goal)?;
+        doc.project.settings.gain = suggestion.gain_db;
+        Some(suggestion)
+    } else {
+        None
+    };
+    let details = Some(doc.write(target, archive::Publish::New, stop)?);
+    Ok(Completion { details, gain })
 }
 
 impl Queue {
@@ -187,12 +211,14 @@ impl Queue {
                 .into_iter()
                 .map(|input| Job {
                     input,
+                    options: None,
                     status: Status::Pending,
                 })
                 .collect(),
             directory,
             mode,
             preset,
+            target_lufs: None,
             id: 0,
         })
     }
@@ -217,10 +243,15 @@ impl Queue {
                 directory,
                 numbered,
                 preset: settings,
+                target_lufs,
             } => {
+                if let Some(goal) = target_lufs {
+                    media::loudness::check_target(goal)?;
+                }
                 ensure!(directory.is_dir(), "请重新选择有效的输出目录");
                 let recipe = settings.map(|s| preset(*s)).transpose()?;
                 *self = Self::new(files, directory, numbered.into(), recipe)?;
+                self.target_lufs = target_lufs;
                 None
             }
             Action::Retry {
@@ -228,6 +259,7 @@ impl Queue {
                 index,
                 directory,
                 numbered,
+                options,
             } => {
                 self.ensure_current(id)?;
                 if let Some(i) = index {
@@ -246,6 +278,20 @@ impl Queue {
                 }
                 let dest = directory.as_ref().unwrap_or(&self.directory);
                 ensure!(dest.is_dir(), "请重新选择有效的输出目录");
+                if let Some(adjusted) = options {
+                    let i = index.context("一次只能调整一首曲目的导入选项")?;
+                    let job = &mut self.jobs[i];
+                    ensure!(
+                        !matches!(extension(&job.input).as_str(), "mdc" | "mdm" | "mdp"),
+                        "仅音视频可调整导入选项"
+                    );
+                    adjusted.check()?;
+                    ensure!(
+                        adjusted.stem == "mix",
+                        "批量制谱仅使用原曲，请在高级导入中单独分轨"
+                    );
+                    job.options = Some(adjusted);
+                }
                 if let Some(dir) = directory {
                     self.directory = dir;
                 }
@@ -264,14 +310,16 @@ impl Queue {
             }
         };
         self.id = revision;
+        let goal = self.target_lufs;
         self.run(
             single,
             stop,
             finish_current,
             progress,
-            |_, input, target, preset| {
-                convert(input, target, preset, stop)?;
-                Ok(None)
+            |_, job, target, preset| {
+                let mut result = convert(job, target, preset, goal, stop)?;
+                result.details = None;
+                Ok(result)
             },
         )
     }
@@ -282,7 +330,7 @@ impl Queue {
         stop: &AtomicBool,
         finish: &AtomicBool,
         progress: impl Fn(Progress),
-        mut convert: impl FnMut(usize, &Path, &Path, Option<&Settings>) -> Result<Option<Value>>,
+        mut convert: impl FnMut(usize, &Job, &Path, Option<&Settings>) -> Result<Completion>,
     ) -> Result<Value> {
         let mut used = HashSet::new();
         let mut jobs = vec![];
@@ -313,7 +361,7 @@ impl Queue {
             let result = (|| {
                 media::checkpoint(stop)?;
                 let path = plan(input, &self.directory, &mut used, self.mode, stop)?;
-                let report = convert(index, input, &path, self.preset.as_ref())?;
+                let report = convert(index, job, &path, self.preset.as_ref())?;
                 Ok::<_, anyhow::Error>(Status::Completed { path, report })
             })();
             job.status = match result {
@@ -333,6 +381,9 @@ impl Queue {
             .enumerate()
             .map(|(index, job)| {
                 let mut row = json!({"index":index,"input":job.input.to_string_lossy()});
+                if let Some(options) = &job.options {
+                    row["options"] = json!(options);
+                }
                 match &mut job.status {
                     Status::Pending => row["status"] = "pending".into(),
                     Status::Completed { path, report } => {
@@ -341,8 +392,11 @@ impl Queue {
                         row["path"] = json!(path.to_string_lossy());
                         // Only one-shot callers request full per-song reports.
                         // Move large density arrays instead of cloning the tree.
-                        if let Some(report) = report.take() {
-                            row["report"] = report;
+                        if let Some(details) = report.details.take() {
+                            row["report"] = details;
+                        }
+                        if let Some(gain) = &report.gain {
+                            row["gain"] = json!(gain);
                         }
                     }
                     Status::Failed(error) => {
@@ -361,6 +415,9 @@ impl Queue {
             "directory":self.directory.to_string_lossy(),
             "numbered":self.mode==Collision::Number, "preset":self.preset.is_some()
         });
+        if let Some(goal) = self.target_lufs {
+            report["target_lufs"] = goal.into();
+        }
         report["results"] = Value::Array(results);
         report
     }
@@ -380,7 +437,7 @@ pub fn desktop(
         stop,
         &AtomicBool::new(false),
         |p| progress(p.position),
-        |_, input, target, preset| convert(input, target, preset, stop).map(Some),
+        |_, job, target, preset| convert(job, target, preset, None, stop),
     )
 }
 
@@ -411,7 +468,12 @@ pub fn process_named(
         stop,
         &AtomicBool::new(false),
         |_| {},
-        |index, input, path, _| convert(index, input, path).map(Some),
+        |index, job, path, _| {
+            Ok(Completion {
+                details: Some(convert(index, &job.input, path)?),
+                ..Default::default()
+            })
+        },
     )
 }
 

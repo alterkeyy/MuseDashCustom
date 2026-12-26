@@ -1,5 +1,7 @@
 use anyhow::Result;
-use std::{fs, process::Command, sync::atomic::AtomicBool};
+use std::sync::atomic::AtomicBool;
+#[path = "fixtures/multitrack.rs"]
+mod multitrack;
 use studio::{
     document::Document,
     media::{self, Import},
@@ -51,38 +53,8 @@ fn reject_invalid_import_options_before_probing_or_decoding() -> Result<()> {
 #[test]
 fn silent_first_track_can_be_replaced_and_clipped_using_the_second_track() -> Result<()> {
     let temp = tempfile::tempdir()?;
-    let path = temp.path().join("二轨 第一轨静音.mkv");
-    let wav = temp.path().join("source.wav");
-    let empty = temp.path().join("empty.pcm");
+    let path = multitrack::create(temp.path())?;
     let stop = &AtomicBool::new(false);
-    media::demo(&wav)?;
-    fs::File::create(&empty)?.set_len(44100 * 2 * 12)?;
-    let status = Command::new("ffmpeg")
-        .args([
-            "-v", "error", "-nostdin", "-f", "s16le", "-ar", "44100", "-ac", "1", "-i",
-        ])
-        .arg(empty)
-        .arg("-i")
-        .arg(wav)
-        .args([
-            "-map",
-            "0:a",
-            "-map",
-            "1:a",
-            "-c:a",
-            "flac",
-            "-metadata",
-            "artist=Studio",
-            "-metadata:s:a:0",
-            "title=Silent",
-            "-metadata:s:a:1",
-            "title=Orbit Two",
-            "-t",
-            "12",
-        ])
-        .arg(&path)
-        .status()?;
-    assert!(status.success());
     let info = media::probe(&path, stop)?;
     assert_eq!(info.tracks.len(), 2);
     assert!(info.tracks[1].contains("Orbit Two"));
