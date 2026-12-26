@@ -3,7 +3,7 @@
 use super::{extension, Document, TempoCache};
 use crate::{
     archive, bms, media,
-    model::{groups, sort, Chart, Markers, Note, Project, Settings},
+    model::{groups, retained_groups, sort, Chart, Markers, Note, Project, Settings},
 };
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -18,6 +18,59 @@ fn seconds(frames: u64) -> f64 {
 }
 fn frames(ms: u32) -> u64 {
     (u64::from(ms) * RATE + 500) / 1000
+}
+
+/// Position a six-second excerpt around the densest two seconds of the
+/// quantized export. Source times already include any user calibration.
+/// Extend either end to include sustained gestures, within the export trim.
+fn peak_window(notes: &Chart, start: f64, end: f64, at: f64) -> Result<(u32, u32)> {
+    let lo = (start * 1000.).ceil() as u32;
+    let hi = (end * 1000.).floor() as u32;
+    let size = hi.saturating_sub(lo).min(6000);
+    ensure!(size >= 250, "可用片段过短");
+    let peak = ((start + at) * 1000.).round() as u32;
+    let mut a = peak.saturating_sub(2000).clamp(lo, hi - size);
+    let mut b = a + size;
+    // Left and right expansion use source endpoints, never rounded BMS
+    // positions. Include fractions of a millisecond by rounding outward.
+    let ranges: Vec<_> = retained_groups(notes, start, end)?
+        .filter(|&(head, _)| notes[head].range())
+        .map(|(head, tail)| (notes[head].0 * 1000., notes[tail].0 * 1000.))
+        .collect();
+    for &(head, tail) in ranges.iter().rev() {
+        if head < f64::from(a) && tail > f64::from(a) {
+            a = (head.floor() as u32).max(lo);
+        }
+    }
+    for (head, tail) in ranges {
+        if head < f64::from(b) && tail > f64::from(b) {
+            b = (tail.ceil() as u32).min(hi);
+        }
+    }
+    Ok((a, b))
+}
+
+impl Document {
+    /// Keep practice suggestions off the actual audio and archive write path.
+    pub fn review(&self, settings: &Settings) -> Result<Value> {
+        let (_, _, mut report) = self.compile(settings)?;
+        let end = if settings.end > 0. {
+            settings.end.min(self.duration)
+        } else {
+            self.duration
+        };
+        for level in &settings.levels {
+            let row = &mut report["charts"][level.to_string()];
+            let peak = row["peak_at"].as_f64().context("预检中缺少峰值时间")?;
+            row["practice_range_ms"] = json!(peak_window(
+                &self.project.charts[level],
+                settings.start,
+                end,
+                peak
+            )?);
+        }
+        Ok(report)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -216,6 +269,7 @@ impl Practice {
         let summary = json!({
            "title":doc.project.settings.title,"level":self.level,"bpm":doc.project.settings.bpm,
            "speed":self.speed,"repeats":self.repeats,"lead_seconds":seconds(LEAD),
+           "start_ms":self.a,"end_ms":self.b,
            "clip_seconds":seconds(schedule.clip),"rest_seconds":seconds(schedule.period-schedule.clip),
            "duration_seconds":duration,"per_repeat":count,"groups":total,
            "omitted_ranges":omitted,"last_bar":stats["last_bar"]
@@ -323,6 +377,24 @@ impl PracticePlan<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn suggestions_expand_sustains_without_losing_file_time_or_crossing_trim() -> Result<()> {
+        let notes = vec![
+            Note::new(4.1203, 11, "0F"),
+            Note::new(5.51, 12, "01"),
+            Note::new(6., 11, "0F"),
+            Note::new(7., 12, "01"),
+            Note::new(10.2, 12, "0G"),
+            Note::new(12.8763, 12, "0G"),
+        ];
+        assert_eq!(peak_window(&notes, 1., 15., 6.)?, (4120, 12877));
+        assert_eq!(peak_window(&notes, 4.5, 11.5, 2.5)?, (5000, 11000));
+        assert_eq!(peak_window(&notes, 4.5, 8.25, 1.)?, (4500, 8250));
+        assert_eq!(peak_window(&vec![], 0., 12., 0.)?, (0, 6000));
+        assert_eq!(peak_window(&vec![], 0., 12., 11.9)?, (6000, 12000));
+        Ok(())
+    }
+
     fn spec() -> Practice {
         Practice {
             a: 1500,

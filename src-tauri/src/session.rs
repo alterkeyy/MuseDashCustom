@@ -494,8 +494,8 @@ impl Session {
             Request::Inspect { settings } => {
                 let doc = active?;
                 verify_recipe(doc, &settings, false)?;
-                match doc.compile(&settings) {
-                    Ok((_, _, report)) => Ok(report),
+                match doc.review(&settings) {
+                    Ok(report) => Ok(report),
                     Err(error) => match error.downcast::<Overflow>() {
                         Ok(overflow) => Ok(json!({"overflow":overflow.capacity})),
                         Err(error) => Err(error),

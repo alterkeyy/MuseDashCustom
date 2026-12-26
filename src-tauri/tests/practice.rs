@@ -277,3 +277,60 @@ fn capacity_is_checked_before_rendering_and_a_draft_must_be_resolved() -> Result
         .is_err());
     Ok(())
 }
+
+#[test]
+fn peak_shortcut_matches_desktop_review_and_an_explicit_practice_range() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let input = dir.path().join("peak.mdc");
+    let mut doc = Document::open(None, None, &Default::default(), &AtomicBool::new(false))?;
+    doc.project.settings.start = 2.5;
+    doc.project.settings.end = 19.25;
+    doc.project.settings.variable = true;
+    doc.project.grids.insert(
+        3,
+        studio::model::Grid {
+            bpm: 120.,
+            origin: 2.5,
+            changes: vec![(4, 132)],
+        },
+    );
+    doc.write(&input, false, &AtomicBool::new(false))?;
+    let mut session = Session::default();
+    let current = send(&mut session, json!({"type":"open","path":input}))?;
+    let stats = send(
+        &mut session,
+        json!({"type":"inspect","settings":current["settings"]}),
+    )?;
+    let row = &stats["charts"]["3"];
+    let (a, b): (u32, u32) = serde_json::from_value(row["practice_range_ms"].clone())?;
+    let peak = 2.5 + row["peak_at"].as_f64().unwrap();
+    assert!(a >= 2500 && b <= 19250 && b - a >= 6000);
+    assert!(f64::from(a) / 1000. <= peak && f64::from(b) / 1000. > peak);
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_mdc"))
+            .arg("practice")
+            .arg(&input)
+            .args(["--level", "3", "--dry-run", "--json"])
+            .args(args)
+            .output()
+    };
+    let auto = run(&["--peak"])?;
+    assert!(
+        auto.status.success(),
+        "{}",
+        String::from_utf8_lossy(&auto.stderr)
+    );
+    let manual = run(&[
+        "--range",
+        &(f64::from(a) / 1000.).to_string(),
+        &(f64::from(b) / 1000.).to_string(),
+    ])?;
+    assert!(manual.status.success());
+    assert_eq!(auto.stdout, manual.stdout);
+    let plan: Value = serde_json::from_slice(&auto.stdout)?;
+    assert_eq!(plan["start_ms"], a);
+    assert_eq!(plan["end_ms"], b);
+    assert!(!run(&[])?.status.success());
+    assert!(!run(&["--peak", "--range", "2", "5"])?.status.success());
+    Ok(())
+}

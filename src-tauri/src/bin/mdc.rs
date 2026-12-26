@@ -53,8 +53,11 @@ enum Action {
         dry_run: bool,
         #[arg(long,value_parser=clap::value_parser!(u8).range(1..=3))]
         level: u8,
-        #[arg(long,num_args=2,value_names=["开始","结束"],value_parser=seconds,required=true)]
+        #[arg(long,num_args=2,value_names=["开始","结束"],value_parser=seconds,required_unless_present="peak",conflicts_with="peak")]
         range: Vec<f64>,
+        /// 自动练习导出后最密两秒附近的片段，尽量保留完整长按和连打
+        #[arg(long)]
+        peak: bool,
         #[arg(long,default_value_t=100,value_parser=clap::value_parser!(u16).range(50..=125),help="速度百分比，速度和音高同步改变")]
         speed: u16,
         #[arg(long,default_value_t=3,value_parser=clap::value_parser!(u8).range(1..=12),help="练习轮数")]
@@ -440,7 +443,7 @@ impl Options {
             doc.project.settings = cfg;
         }
         let mut report = if self.dry_run {
-            doc.compile(&doc.project.settings)?.2
+            doc.review(&doc.project.settings)?
         } else {
             doc.write(output, mode, stop)?
         };
@@ -533,6 +536,7 @@ fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
             output,
             level,
             range,
+            peak,
             speed,
             repeats,
             gap_ms,
@@ -542,7 +546,7 @@ fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
                 matches!(extension(&input).as_str(), "mdc" | "mdm" | "mdp"),
                 "请选择 MDC 工程、MDM 单曲或 MDP 曲包"
             );
-            let (a, b) = region_points(&range)?;
+            let explicit = (!peak).then(|| region_points(&range)).transpose()?;
             let destination = output
                 .map(|path| -> Result<_> {
                     ensure!(extension(&path) == "mdm", "练习谱请导出为 MDM");
@@ -551,6 +555,16 @@ fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
                 })
                 .transpose()?;
             let doc = Document::for_playback(&input, member.as_deref(), level, stop)?;
+            let (a, b) = if let Some(points) = explicit {
+                points
+            } else {
+                let mut settings = doc.project.settings.clone();
+                settings.levels = vec![level];
+                let mut report = doc.review(&settings)?;
+                serde_json::from_value(
+                    report["charts"][level.to_string()]["practice_range_ms"].take(),
+                )?
+            };
             let plan = Practice {
                 level,
                 a,
