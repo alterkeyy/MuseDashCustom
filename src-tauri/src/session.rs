@@ -203,11 +203,7 @@ impl Session {
                 } else {
                     settings.end.min(doc.duration)
                 };
-                Ok(serde_json::to_value(crate::arrange::estimate_grid(
-                    &doc.project.events,
-                    &settings,
-                    end,
-                ))?)
+                Ok(serde_json::to_value(doc.estimate(&settings, end))?)
             }
             Request::Inspect { settings } => {
                 ensure!(

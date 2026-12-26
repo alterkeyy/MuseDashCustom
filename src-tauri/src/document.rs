@@ -11,7 +11,52 @@ use tempfile::TempDir;
 use zip::{ZipArchive, ZipWriter};
 
 pub type Compilation = (Value, Vec<(String, String)>, Value);
+/// Scoped to one open document. Only the most recent automatic estimate is
+/// retained. Manual grids never enter this cache, even when all levels use one.
+struct Estimate {
+    stop: f64,
+    events: Box<[Event]>,
+    grid: Grid,
+}
+
+#[derive(Default)]
+struct TempoCache(std::cell::RefCell<Option<Estimate>>);
+
+impl TempoCache {
+    fn resolve(
+        &self,
+        events: &[Event],
+        cfg: &Settings,
+        stop: f64,
+        compute: impl FnOnce(&[Event], &Settings, f64) -> Grid,
+    ) -> Grid {
+        if !cfg.variable || cfg.pulse != 0 {
+            return Grid {
+                origin: cfg.start,
+                ..Grid::fixed(cfg.bpm)
+            };
+        }
+        if let Some(entry) = self.0.borrow().as_ref() {
+            if entry.grid.origin == cfg.start
+                && entry.grid.bpm == cfg.bpm
+                && entry.stop == stop
+                && entry.events.as_ref() == events
+            {
+                return entry.grid.clone();
+            }
+        }
+        let grid = compute(events, cfg, stop);
+        self.0.replace(Some(Estimate {
+            stop,
+            events: events.into(),
+            grid: grid.clone(),
+        }));
+        grid
+    }
+}
+
 pub struct Document {
+    tempo_cache: TempoCache,
     pub source: Option<PathBuf>,
     pub temp: TempDir,
     pub project: Project,
@@ -317,6 +362,7 @@ impl Document {
             p.check(duration)?;
         }
         Ok(Self {
+            tempo_cache: TempoCache::default(),
             source: logical,
             temp,
             project: p,
@@ -364,7 +410,11 @@ impl Document {
             });
             return next;
         }
-        arrange::estimate_grid(&self.project.events, cfg, stop)
+        self.estimate(cfg, stop)
+    }
+    pub fn estimate(&self, cfg: &Settings, stop: f64) -> Grid {
+        self.tempo_cache
+            .resolve(&self.project.events, cfg, stop, arrange::estimate_grid)
     }
     pub fn compile(&self, cfg: &Settings) -> Result<Compilation> {
         ensure!(!cfg.unapplied, "制谱参数尚未应用，请先重新生成或还原参数");
@@ -497,4 +547,47 @@ pub fn extension(path: &Path) -> String {
         .unwrap_or_default()
         .to_string_lossy()
         .to_ascii_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn automatic_grid_cache_is_bound_to_the_signal_and_trim() {
+        let cache = TempoCache::default();
+        let mut cfg = Settings {
+            variable: true,
+            ..Default::default()
+        };
+        let mut events = vec![(1., 1., 11)];
+        let computations = std::cell::Cell::new(0);
+        let compute = |events: &[Event], cfg: &Settings, end: f64| {
+            computations.set(computations.get() + 1);
+            arrange::estimate_grid(events, cfg, end)
+        };
+        for _ in 0..3 {
+            cache.resolve(&events, &cfg, 42., compute);
+        }
+        cfg.density = 50;
+        cfg.offset = 10;
+        cache.resolve(&events, &cfg, 42., compute);
+        assert_eq!(computations.get(), 1);
+        cfg.start = 1.;
+        assert_eq!(cache.resolve(&events, &cfg, 42., compute).origin, 1.);
+        cfg.bpm = 141.;
+        assert_eq!(cache.resolve(&events, &cfg, 42., compute).bpm, 141.);
+        cache.resolve(&events, &cfg, 41., compute);
+        events[0].1 = 2.;
+        cache.resolve(&events, &cfg, 41., compute);
+        assert_eq!(computations.get(), 5);
+        cfg.pulse = 1;
+        assert!(cache
+            .resolve(&events, &cfg, 41., compute)
+            .changes
+            .is_empty());
+        cfg.pulse = 0;
+        cache.resolve(&events, &cfg, 41., compute);
+        assert_eq!(computations.get(), 5);
+    }
 }

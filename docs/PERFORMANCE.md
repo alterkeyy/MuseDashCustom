@@ -1,5 +1,24 @@
 # 性能基线与复测
 
+## 开发版 · 已打开工程的预检和编辑
+
+在 Linux x86-64、i5-10300H 与 Rust 1.92 release 构建上，使用同一个 180 秒 MDC（三档谱面、大师 511 个逻辑操作）。由 Orbit 循环生成，未设置手工变速表。每次先预热一次，连续预检 100 次，只计 Rust 处理请求和 JSON 序列化，不包含首次打开、音频解码、WebView 或显示延迟。
+
+| 三档自动变速预检 | 3 次测量各自的中位数 | 3 次测量各自的 P95 |
+| --- | --- | --- |
+| 24c396f，每档独立估计 | 50.16、50.09、50.40 ms | 54.62、52.53、53.30 ms |
+| 当前工程复用最近一次估计 | 1.61、1.54、2.07 ms | 2.21、2.23、2.36 ms |
+
+命中缓存只省去重复估计。修改 BPM、裁剪区间或候选信号后需要重算。手工变速表优先，关闭变速或使用人工铺拍时不查询自动估计。每个工程至多保留一份输入事件和估计网格，切歌即释放。
+
+在项目根目录执行以下命令。把参数换成独立生成的测试工程。edit 每轮成对执行一次删除和一次撤销，报告两次响应合计字节数，原文件不会写回。
+
+```sh
+cargo build --manifest-path src-tauri/Cargo.toml --locked --release --no-default-features --example measure_session
+./src-tauri/target/release/examples/measure_session sample.mdc inspect --rounds 100
+./src-tauri/target/release/examples/measure_session large.mdc edit --rounds 100
+```
+
 ## 0.5 本地对照
 
 同一台 Linux x86-64 机器上，FFmpeg 将已有 Orbit WAV 循环到 180 秒。交替执行两套发布路径，每个预热一次后记录三次完整命令的墙钟耗时，包括启动、解码、分析、编码、封面及文件验证。目标目录每次不同。旧版运行 `python3 launch.py generate Long.wav --features all --style phrases -o 目录`，新引擎运行 `mdc generate Long.wav -o 目标.mdm`，使用相同风格和玩法。
