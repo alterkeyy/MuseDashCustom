@@ -259,15 +259,23 @@ await withStudio(
     await screenshot("inspect");
     await click('button[aria-label="关闭"]');
     await click(".tabbar button:nth-child(2)");
-    await click("[role=tabpanel] button.wide");
-    await until(() => present("audio"), "render preview");
+    await click('[data-action="preview-mix"]');
     await until(
-      () => js("return document.querySelector('audio').readyState>=2"),
+      () => present('.modal[data-panel="preview"] audio'),
+      "render preview",
+    );
+    await until(
+      () =>
+        js(
+          "return document.querySelector('.modal[data-panel=preview] audio').readyState>=2",
+        ),
       "decode preview",
     );
     console.log(
       "Preview duration",
-      await js("return document.querySelector('audio').duration"),
+      await js(
+        "return document.querySelector('.modal[data-panel=preview] audio').duration",
+      ),
     );
     await click('button[aria-label="关闭"]');
     await click(".tabbar button:nth-child(1)");
@@ -311,7 +319,7 @@ await withStudio(
     const stem = join(folder, "conflict");
     const conflict = stem + ".mdc";
     writeFileSync(conflict, "before");
-    await chooseFile(".commandbar button:nth-child(3)", stem);
+    await chooseFile('.commandbar button[aria-label="保存工程"]', stem);
     await until(() => present(".modal .warn"), "app confirms existing project");
     writeFileSync(conflict, "external edit");
     await click(".modal .warn");
@@ -326,7 +334,7 @@ await withStudio(
     );
     console.log("Stale overwrite refused, draft and external changes retained");
     const project = join(folder, "sample.mdc");
-    await chooseFile(".commandbar button:nth-child(3)", project);
+    await chooseFile('.commandbar button[aria-label="保存工程"]', project);
     await until(() => existsSync(project), "save project");
     await until(
       async () => !(await present(".commandbar .dot")),

@@ -19,7 +19,7 @@ await withStudio(
     screenshot,
   }) => {
     const editTab = ".tabbar button:nth-child(3)";
-    const save = ".commandbar button:nth-child(3)";
+    const save = '.commandbar button[aria-label="保存工程"]';
     const restore = 'button[data-action="restore"]';
     const first = ".checks input";
     const current = () =>

@@ -1,3 +1,4 @@
+import { useAppearance } from "./Appearance";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { bound, clock } from "./model";
 import { KeyTake, keyLane, type Lane, type Recorded, type Span } from "./take";
@@ -12,6 +13,7 @@ export function useKeyTake(
   { a, b }: Span,
   onFinish: (result: Recorded) => void,
 ) {
+  const { keys: binding } = useAppearance();
   const audio = useRef<HTMLAudioElement>(null);
   const progress = useRef<HTMLProgressElement>(null);
   const display = useRef<HTMLTimeElement>(null);
@@ -39,7 +41,7 @@ export function useKeyTake(
     if (!capture || at === undefined) return;
     const result = capture.finish(at);
     if (result) completed.current(result);
-    else warn("未录到有效按键。到达 A 点后按 F 或 J，至少录入 0.25 秒。");
+    else warn("未录到有效按键。请在 A 点后敲击，至少录入 0.25 秒。");
   }, []);
 
   const readKey = useCallback((lane: Lane, id: string, down: boolean) => {
@@ -64,7 +66,7 @@ export function useKeyTake(
     const player = audio.current!;
     const key = (e: KeyboardEvent) => {
       if (!active.current || e.isComposing) return;
-      const lane = keyLane(e.code);
+      const lane = keyLane(e.code, binding);
       if (!lane) return;
       const down = e.type === "keydown";
       if (down && (e.ctrlKey || e.altKey || e.metaKey)) return;
@@ -117,7 +119,7 @@ export function useKeyTake(
       player.removeAttribute("src");
       player.load();
     };
-  }, [finish, readKey]);
+  }, [finish, readKey, binding]);
 
   async function start(rate: number, volume: number, lead: boolean) {
     const player = audio.current;

@@ -57,6 +57,7 @@ jobs:
           npm run test:startup
           npm run test:drafts
           npm run test:tools
+          npm run test:preferences
           npm run test:files
           npm run test:recovery
           npm run test:import

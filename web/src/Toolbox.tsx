@@ -1,3 +1,4 @@
+import { useAppearance } from "./Appearance";
 import type { BatchResult } from "./useBatch";
 import "./Toolbox.css";
 import { Command } from "cmdk";
@@ -15,6 +16,7 @@ import {
   ListMusic,
   Save,
   Search,
+  Settings2,
   ShieldCheck,
   SlidersHorizontal,
   Stethoscope,
@@ -50,6 +52,7 @@ export function Toolbox({
   run: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
+  const { keys } = useAppearance();
   const actions: Entry[] = [
     {
       id: "import",
@@ -136,7 +139,7 @@ export function Toolbox({
         id: "record",
         name: "选区跟拍",
         detail: hasRegion
-          ? "按 F / J 录入，试听后再应用"
+          ? "按 " + keys[0] + " / " + keys[1] + " 录入，试听后再应用"
           : "先到定位页设置 A/B 录入区间",
         icon: Keyboard,
         aliases: "键盘 打谱 手动 录入 跟拍 fenqu genpai record live",
@@ -202,6 +205,14 @@ export function Toolbox({
     );
   }
   const more: Entry[] = [
+    {
+      id: "preferences",
+      name: "偏好设置",
+      detail: "主题、动效、网格与录入按键",
+      icon: Settings2,
+      aliases: "外观 浅色 深色 主题 亮度 theme appearance settings pianhao",
+      shortcut: "Ctrl ,",
+    },
     {
       id: "demo",
       name: "打开内置示例",
@@ -289,7 +300,7 @@ export function Toolbox({
   );
 }
 
-const shortcuts: [string, [string, string][]][] = [
+const shortcuts = (keys: string): [string, [string, string][]][] => [
   [
     "播放与定位",
     [
@@ -304,7 +315,7 @@ const shortcuts: [string, [string, string][]][] = [
   [
     "音符编辑",
     [
-      ["F / J", "选区跟拍时录入空中 / 地面音符"],
+      [keys[0] + " / " + keys[1], "选区跟拍时录入空中 / 地面音符"],
       ["Shift + ← →", "微调 10 毫秒"],
       ["Delete", "删除整组"],
       ["Ctrl + Z / Y", "撤销或重做"],
@@ -315,6 +326,7 @@ const shortcuts: [string, [string, string][]][] = [
     "工作室",
     [
       ["Ctrl + K", "搜索操作"],
+      ["Ctrl + ,", "偏好设置"],
       ["Ctrl + O / S", "打开或保存"],
       ["Ctrl + E", "导出前检查"],
       ["Ctrl + /", "查看快捷键"],
@@ -323,9 +335,10 @@ const shortcuts: [string, [string, string][]][] = [
 ];
 
 export function Shortcuts() {
+  const { keys } = useAppearance();
   return (
     <div className="key-sections">
-      {shortcuts.map(([group, rows]) => (
+      {shortcuts(keys).map(([group, rows]) => (
         <section key={group}>
           <h2>{group}</h2>
           <div className="shortcuts">

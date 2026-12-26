@@ -1,3 +1,4 @@
+import { PreferencesPanel } from "./PreferencesPanel";
 import type { MixActions } from "./LoudnessPanel";
 import type { Take, RecordedTrial } from "./take";
 import type { Audition } from "./TrialAudio";
@@ -38,6 +39,7 @@ const BatchResults = lazy(() =>
   import("./BatchPanel").then((m) => ({ default: m.BatchResults })),
 );
 export type Popup =
+  | { kind: "preferences" }
   | ({ kind: "levels" } & MixActions)
   | { kind: "batchSetup"; files: string[] }
   | { kind: "trial"; target: Target }
@@ -166,6 +168,8 @@ export function Dialogs({
     </Sheet>
   );
   switch (popup.kind) {
+    case "preferences":
+      return sheet("偏好设置", <PreferencesPanel close={close} />);
     case "discard":
       return sheet(
         "当前工程有未保存的修改",

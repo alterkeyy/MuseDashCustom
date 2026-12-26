@@ -1,3 +1,4 @@
+import { Appearance, useAppearance } from "./Appearance";
 import type { MixReport } from "./loudness";
 import { useRecovery } from "./useRecovery";
 import type { Take, RecordedTrial } from "./take";
@@ -13,6 +14,7 @@ import {
   Download,
   FolderOpen,
   HardDrive,
+  Settings2,
   Save,
   Wrench,
 } from "lucide-react";
@@ -50,6 +52,7 @@ import { generation, initialRecipe, pendingRecipe } from "./recipe";
 import { DialogHost } from "./DialogHost";
 
 function App() {
+  const { scheme } = useAppearance();
   const [song, setSong] = useState<Song | null>(null),
     [level, setLevel] = useState(3);
   const [picking, setPicking] = useState(false);
@@ -524,6 +527,7 @@ function App() {
   async function tool(id: string) {
     close();
     if (id === "keys") return show({ kind: "keys" });
+    if (id === "preferences") return show({ kind: "preferences" });
     if (id === "open") return open();
     if (song) {
       if (id === "record") return record();
@@ -637,10 +641,12 @@ function App() {
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
       if (e.isComposing || e.altKey || !(e.ctrlKey || e.metaKey)) return;
-      if (!["KeyO", "KeyS", "KeyE", "KeyK", "Slash"].includes(e.code)) return;
+      if (!["KeyO", "KeyS", "KeyE", "KeyK", "Slash", "Comma"].includes(e.code))
+        return;
       e.preventDefault();
       if (active.current || locked || e.repeat) return;
-      if (e.code === "KeyK") show({ kind: "tools" });
+      if (e.code === "Comma") show({ kind: "preferences" });
+      else if (e.code === "KeyK") show({ kind: "tools" });
       else if (e.code === "Slash") show({ kind: "keys" });
       else if (e.code === "KeyO") open();
       else if (e.code === "KeyS") write("mdc");
@@ -660,6 +666,16 @@ function App() {
             MuseDashCustom<span className="studio">Studio</span>
           </div>
           <div className="commandbar">
+            <HintButton
+              className="icon preferences-button"
+              aria-label="偏好设置"
+              aria-keyshortcuts="Control+,"
+              hint="外观与操作偏好"
+              shortcut="Ctrl ,"
+              onClick={() => show({ kind: "preferences" })}
+            >
+              <Settings2 />
+            </HintButton>
             <button
               className="text"
               aria-keyshortcuts="Control+k"
@@ -895,7 +911,7 @@ function App() {
       {busy && <Busy name={busy} progress={progress} />}
       {dragging && !locked && <DropOverlay action={dragging} dirty={dirty} />}
       <Toaster
-        theme="dark"
+        theme={scheme}
         position="bottom-center"
         offset={36}
         closeButton
@@ -906,6 +922,8 @@ function App() {
 }
 createRoot(document.getElementById("root")!).render(
   <TooltipProvider delayDuration={460} skipDelayDuration={250}>
-    <App />
+    <Appearance>
+      <App />
+    </Appearance>
   </TooltipProvider>,
 );

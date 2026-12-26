@@ -518,3 +518,112 @@ test("downsampling a long peak plot preserves its strongest transient", () => {
   assert.equal(Math.max(...values), -1.1);
   assert.deepEqual(peakColumns([-23, -24, -5]), [-23, -24, -5]);
 });
+
+import {
+  defaults as defaultsUI,
+  restorePreferences,
+  keyPair,
+  themeName,
+} from "../web/src/preferences.ts";
+test("invalid stored choices cannot break boot or retain unrelated data", () => {
+  for (const val of [
+    "",
+    null,
+    "not json",
+    "null",
+    "true",
+    "[]",
+    '{"snap":17,"keys":"Enter","reverse":1,"span":0,"theme":"other","path":"secret"}',
+  ]) {
+    assert.deepEqual(restorePreferences(val), defaultsUI);
+  }
+  const prefs = restorePreferences(
+    '{"snap":0,"keys":"SL","reverse":true,"theme":"system","span":32,"file":"private.mdc"}',
+  );
+  assert.equal(prefs.snap, 0);
+  assert.equal(prefs.span, 32);
+  assert.ok(!("file" in prefs));
+  assert.equal(keyPair(prefs), "LS");
+  assert.equal(keyLane("KeyL", keyPair(prefs)), 11);
+  assert.equal(keyLane("KeyS", keyPair(prefs)), 12);
+  assert.equal(keyLane("KeyJ", keyPair(prefs)), undefined);
+  assert.equal(themeName(prefs.theme, true), "light");
+  assert.equal(themeName(prefs.theme, false), "dark");
+  assert.equal(themeName("dark", true), "dark");
+});
+
+import { readFileSync as readStyleSheet } from "node:fs";
+
+test("both palettes keep readable text on the surfaces used by the editor", () => {
+  const sheet = readStyleSheet(
+    new URL("../web/src/palette.css", import.meta.url),
+    "utf8",
+  );
+  const palettes = [
+    ...sheet.matchAll(/:root(?:\[data-theme="light"\])?\s*\{([^}]*)\}/g),
+  ].map((match) =>
+    Object.fromEntries(
+      [...match[1].matchAll(/--([\w-]+):\s*#([\da-f]{6});/gi)].map(
+        ([, key, hex]) => [key, hex],
+      ),
+    ),
+  );
+  assert.equal(palettes.length, 2);
+  assert.deepEqual(
+    Object.keys(palettes[0]).sort(),
+    Object.keys(palettes[1]).sort(),
+  );
+  const brightness = (hex) => {
+    const [r, g, b] = hex.match(/../g).map((pair) => {
+      const v = parseInt(pair, 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (const colors of palettes) {
+    const verify = (fg, bg) => {
+      const [a, b] = [colors[fg], colors[bg]]
+        .map(brightness)
+        .sort((x, y) => x - y);
+      const ratio = (b + 0.05) / (a + 0.05);
+      assert.ok(ratio >= 4.5, fg + " on " + bg + " " + ratio);
+    };
+    for (const fg of [
+      "ink",
+      "muted",
+      "dim",
+      "accent",
+      "air",
+      "ground",
+      "lock",
+      "warning",
+      "difficult",
+    ]) {
+      for (const bg of [
+        "base",
+        "rail",
+        "panel",
+        "track",
+        "dialog",
+        "field",
+        "toolbar",
+        "surface",
+        "soft",
+        "highlight",
+      ])
+        verify(fg, bg);
+    }
+    for (const [fg, bg] of [
+      ["on-accent", "accent"],
+      ["on-accent", "primary-hover"],
+      ["air", "aqua-surface"],
+      ["ground", "coral-surface"],
+      ["warning", "warning-bg"],
+      ["error-ink", "error-bg"],
+      ["warning", "error-bg"],
+      ["air", "aqua-hover"],
+      ["highlight-ink", "highlight"],
+    ])
+      verify(fg, bg);
+  }
+});

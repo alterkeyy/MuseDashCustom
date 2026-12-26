@@ -56,9 +56,9 @@
 }
 .import-problem,
 .option-error {
-  background: #492936;
-  color: #ffb399;
-  border: 1px solid #764754;
+  background: var(--error-bg);
+  color: var(--warning);
+  border: 1px solid var(--error-border);
   padding: 10px 13px;
   border-radius: 9px;
   font-size: 13px;
@@ -70,7 +70,7 @@
   margin-top: 2px;
 }
 .import-problem p {
-  color: #ffded6;
+  color: var(--error-ink);
   margin-top: 3px;
   max-height: 12vh;
   overflow: auto;
@@ -85,5 +85,5 @@
 }
 .clip-hint[data-warn="true"],
 .clip-hint button.text {
-  color: #ffc289;
+  color: var(--warning);
 }

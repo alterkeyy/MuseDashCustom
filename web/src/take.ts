@@ -74,7 +74,7 @@ export class KeyTake {
   }
 }
 
-export function keyLane(code: string): Lane | undefined {
-  if (code === "KeyF") return 11;
-  if (code === "KeyJ") return 12;
+export function keyLane(code: string, keys = "FJ"): Lane | undefined {
+  if (code === "Key" + keys[0]) return 11;
+  if (code === "Key" + keys[1]) return 12;
 }

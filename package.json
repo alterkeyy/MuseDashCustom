@@ -18,6 +18,7 @@
     "test:drafts": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-drafts.mjs",
     "bench:load": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/bench-load.mjs",
     "test:tools": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-tools.mjs",
+    "test:preferences": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-preferences.mjs",
     "test:files": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-files.mjs",
     "test:recovery": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-recovery.mjs",
     "test:import": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-import.mjs",

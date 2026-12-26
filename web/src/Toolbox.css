@@ -32,7 +32,7 @@
 }
 .searchbox:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px #c5adff18;
+  box-shadow: 0 0 0 3px var(--ring);
 }
 .searchbox > svg {
   color: var(--accent);
@@ -77,7 +77,7 @@
   color: var(--ink);
 }
 .palette [cmdk-item][aria-selected="true"] {
-  background: #383259;
+  background: var(--highlight);
   box-shadow: inset 3px 0 var(--accent);
 }
 .palette [cmdk-item] > span {
@@ -106,7 +106,7 @@
   font-size: 12px;
 }
 .palette [cmdk-item][aria-selected="true"] small {
-  color: #d3caec;
+  color: var(--keyboard);
 }
 .palette [cmdk-empty] {
   display: grid;
@@ -124,7 +124,7 @@
   gap: 16px;
   padding: 7px 16px;
   border-top: 1px solid var(--line);
-  background: #17192e;
+  background: var(--rail);
   font-size: 12px;
   color: var(--muted);
   align-items: center;
@@ -165,20 +165,20 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1px solid #505779;
-  background: #2a2f4c;
+  border: 1px solid var(--border-hover);
+  background: var(--hint-surface);
   color: var(--ink);
   border-radius: 7px;
   padding: 6px 9px;
   font-size: 12px;
-  box-shadow: 0 5px 14px #070a1980;
+  box-shadow: 0 5px 14px var(--shadow);
   z-index: 8;
   pointer-events: none;
 }
 .hint-arrow {
-  fill: #505779;
+  fill: var(--border-hover);
 }
 .hint kbd {
   color: var(--accent);
-  background: #171a2e;
+  background: var(--rail);
 }

@@ -89,16 +89,20 @@ function ShortChart({
         <span>{counts.mashes} 连打</span>
       </div>
       <svg viewBox="0 0 600 58" role="img" aria-label={title + "双轨缩略图"}>
-        <path d="M0 16H600 M0 42H600" stroke="#383954" fill="none" />
-        <path d="M0 29H600" stroke="#282c45" />
+        <path d="M0 16H600 M0 42H600" stroke="var(--divider)" fill="none" />
+        <path d="M0 29H600" stroke="var(--line)" />
         {notes.map(([time, lane, code, tail], i) => {
           const x = px(time),
             y = lane === 11 ? 16 : 42;
-          const tone = lane === 11 ? "#69e6cc" : "#ff987b";
+          const tone = lane === 11 ? "var(--air)" : "var(--ground)";
           if (code === "0E")
             return (
-              <g key={i} fill="#cab4ff">
-                <path d={`M${x} 16V42`} stroke="#b599f3" strokeWidth={2} />
+              <g key={i} fill="var(--accent)">
+                <path
+                  d={`M${x} 16V42`}
+                  stroke="var(--focus-border)"
+                  strokeWidth={2}
+                />
                 {[16, 42].map((pos) => (
                   <rect
                     key={pos}
@@ -132,7 +136,7 @@ function ShortChart({
                   cx={px(tail)}
                   cy={y}
                   r={3.5}
-                  fill="#101426"
+                  fill="var(--track)"
                   strokeWidth={2}
                 />
               </g>
@@ -144,8 +148,8 @@ function ShortChart({
               cy={y}
               r={code === "04" ? 5 : 3.8}
               strokeWidth={2}
-              stroke={["22", "23"].includes(code) ? "#ffc87e" : tone}
-              fill={code === "01" ? "#101426" : tone}
+              stroke={["22", "23"].includes(code) ? "var(--lock)" : tone}
+              fill={code === "01" ? "var(--track)" : tone}
             />
           );
         })}
@@ -153,7 +157,7 @@ function ShortChart({
           ref={cursor}
           className="trial-cursor"
           d="M0,0 V58"
-          stroke="#fff"
+          stroke="var(--ink)"
           transform="translate(-10,0)"
         />
       </svg>

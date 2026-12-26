@@ -111,7 +111,7 @@
 .batch-row[data-result="failed"] > svg,
 .batch-row[data-result="failed"] p,
 .batch-warning {
-  color: #ffb092;
+  color: var(--warning);
 }
 .batch-row[data-result="pending"] > svg {
   color: var(--muted);

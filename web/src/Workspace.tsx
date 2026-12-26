@@ -1,3 +1,5 @@
+import { useAppearance } from "./Appearance";
+import { subdivisions, snapLabel } from "./preferences";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
   ArrowDownUp,
@@ -65,8 +67,11 @@ export function Workspace({
   const [selected, select] = useState(-1),
     [brush, setBrush] = useState(""),
     [last, setLast] = useState("01");
-  const [snap, setSnap] = useState(4),
-    [zoom, setZoom] = useState(8);
+  const { preferences } = useAppearance();
+  const [snap, setSnap] = useState<number>(preferences.snap),
+    [zoom, setZoom] = useState<number>(preferences.span);
+  useEffect(() => setSnap(preferences.snap), [preferences.snap]);
+  useEffect(() => setZoom(preferences.span), [preferences.span]);
   const cfg = song.settings,
     chart = song.charts[level],
     picked = chart[selected];
@@ -432,9 +437,9 @@ export function Workspace({
             onChange={(e) => setSnap(+e.target.value)}
             aria-label="网格吸附"
           >
-            {[0, 1, 2, 3, 4, 8].map((n) => (
+            {subdivisions.map((n) => (
               <option key={n} value={n}>
-                {n === 0 ? "不吸附" : n === 1 ? "吸附整拍" : "1/" + n + " 拍"}
+                {snapLabel(n)}
               </option>
             ))}
           </select>

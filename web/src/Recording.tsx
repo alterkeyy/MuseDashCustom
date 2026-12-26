@@ -1,3 +1,5 @@
+import { useAppearance } from "./Appearance";
+import { subdivisions, snapLabel } from "./preferences";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -40,13 +42,14 @@ export function Recording({
   audition,
   close,
 }: Props) {
+  const { keys: binding, preferences } = useAppearance();
   const [recorded, save] = useState<Recorded>();
   const [rate, speed] = useState(1);
   const [lead, preRoll] = useState(true);
   const [trial, show] = useState<RecordedTrial>();
   const [settings, configure] = useState<
     Pick<Take, "snap" | "holds" | "mode" | "adjustMs">
-  >({ snap: 4, holds: true, mode: "layer", adjustMs: 0 });
+  >({ snap: preferences.snap, holds: true, mode: "layer", adjustMs: 0 });
   const body = useRef<HTMLDivElement>(null);
   const capture = useKeyTake({ a, b }, (data) => {
     show(undefined);
@@ -73,7 +76,7 @@ export function Recording({
   function pad(lane: Lane) {
     const air = lane === 11;
     const pressed = air ? keys.air : keys.ground;
-    const key = air ? "F" : "J";
+    const key = air ? binding[0] : binding[1];
     return (
       <button
         className="lane-pad"
@@ -211,7 +214,8 @@ export function Recording({
               </p>
             )}
             <p>
-              到达 A 点后按 F、J 或点击按键。两轨相差 45 毫秒以内记为双押。
+              到达 A 点后按 {binding[0]}、{binding[1]} 或点击按键。两轨相差 45
+              毫秒以内记为双押。
               {holds
                 ? "持续按住 240 毫秒记为长按，双押优先。"
                 : "已关闭长按识别。"}
@@ -240,13 +244,9 @@ export function Recording({
                     value={snap}
                     onChange={(e) => change({ snap: +e.target.value })}
                   >
-                    {[0, 1, 2, 3, 4, 8].map((v) => (
+                    {subdivisions.map((v) => (
                       <option key={v} value={v}>
-                        {v === 0
-                          ? "不吸附"
-                          : v === 1
-                            ? "整拍"
-                            : "1/" + v + " 拍"}
+                        {snapLabel(v)}
                       </option>
                     ))}
                   </select>

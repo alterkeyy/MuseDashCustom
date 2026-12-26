@@ -36,7 +36,7 @@
   border-block: 1px solid var(--line);
   overflow: auto;
   overscroll-behavior: contain;
-  background: #15192d;
+  background: var(--wave);
   scrollbar-gutter: stable;
   scroll-padding-block: 12px;
   min-width: 0;
@@ -49,10 +49,10 @@
   font-variant-numeric: tabular-nums;
 }
 .report + .report {
-  border-top: 1px solid #303550;
+  border-top: 1px solid var(--divider);
 }
 .report[data-level="2"] {
-  --series: #ffb478;
+  --series: var(--difficult);
 }
 .report[data-level="3"] {
   --series: var(--accent);
@@ -95,7 +95,7 @@ button.density {
   position: relative;
   height: 44px;
   width: 100%;
-  background: #0f1222;
+  background: var(--track);
   border: 0;
   border-radius: 6px;
   color: var(--series);
@@ -104,7 +104,7 @@ button.density {
   padding: 0;
 }
 button.density:not(:disabled):hover {
-  background: #0c1020;
+  background: var(--track-hover);
 }
 .density svg {
   height: 38px;
@@ -115,7 +115,7 @@ button.density:not(:disabled):hover {
   position: absolute;
   inset-block: 0;
   width: 2px;
-  background: #f4f3ff;
+  background: var(--ink);
   box-shadow: 0 0 6px #0a0d1d;
   pointer-events: none;
 }
@@ -124,7 +124,7 @@ button.density:not(:disabled):hover {
   top: 8px;
   transform: translateX(-50%);
   font: 13px var(--mono);
-  background: #101525f0;
+  background: var(--chart-label);
   border: 1px solid var(--series);
   border-radius: 6px;
   color: var(--ink);
@@ -163,7 +163,7 @@ button.density:not(:disabled):hover {
   transform: rotate(180deg);
 }
 .trim-count {
-  color: #ffb984;
+  color: var(--warning);
 }
 .chart-details:not([hidden]) {
   display: grid;

@@ -1,3 +1,4 @@
+import { useAppearance } from "./Appearance";
 import { Numeric } from "./Numeric";
 import type { Target } from "./Variation";
 import { styles, features } from "./recipe";
@@ -122,6 +123,7 @@ export function Inspector({
   clipboard,
   shift,
 }: Props) {
+  const { keys } = useAppearance();
   const cfg = song.settings,
     m = song.markers;
   const [target, setTarget] = useState(0);
@@ -325,7 +327,7 @@ export function Inspector({
           <p>
             起点相对裁剪后的开头，填 -1 自动选段。主播放条始终播放完整原曲。
           </p>
-          <button className="wide" onClick={preview}>
+          <button className="wide" data-action="preview-mix" onClick={preview}>
             <Play />
             试听导出效果
           </button>
@@ -558,13 +560,17 @@ export function Inspector({
                   ? "该选区已受保护"
                   : cfg.unapplied
                     ? "请先处理待应用的制谱参数"
-                    : "随原曲按 F 和 J，试听后再应用"
+                    : "随原曲按 " +
+                      keys[0] +
+                      " 和 " +
+                      keys[1] +
+                      "，试听后再应用"
             }
             onClick={record}
           >
             <Keyboard />
-            选区跟拍 <kbd>F</kbd>
-            <kbd>J</kbd>
+            选区跟拍 <kbd>{keys[0]}</kbd>
+            <kbd>{keys[1]}</kbd>
           </button>
           <div className="section-tools">
             <button

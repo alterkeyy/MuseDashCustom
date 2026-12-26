@@ -1,3 +1,4 @@
+import { useAppearance } from "./Appearance";
 import {
   useLayoutEffect,
   useRef,
@@ -72,6 +73,7 @@ export function Timeline({
   const overview = useRef<HTMLCanvasElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLCanvasElement | null>(null);
+  const { scheme } = useAppearance();
   const [rev, paint] = useState(0);
   const [rangeEnd, setRangeEnd] = useState<number | null>(null);
   const [pointer, setDrag] = useState<Drag | null>(null),
@@ -106,8 +108,8 @@ export function Timeline({
     };
   }, []);
   useLayoutEffect(() => {
-    layer.current = renderWave(overview.current!, song.wave);
-  }, [rev, song.wave]);
+    layer.current = renderWave(overview.current!, song.wave, scheme);
+  }, [rev, song.wave, scheme]);
   function cancelGesture() {
     setGhost(null);
     setDrag(null);
@@ -139,6 +141,7 @@ export function Timeline({
       layer.current,
       {
         song,
+        scheme,
         protections: song.protected_ranges?.[level] ?? [],
         notes,
         holds,
@@ -164,6 +167,7 @@ export function Timeline({
     };
   }, [
     rev,
+    scheme,
     player,
     paintRef,
     song,

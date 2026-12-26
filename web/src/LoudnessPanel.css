@@ -48,8 +48,8 @@
 }
 .mix-goals [aria-pressed="true"] {
   color: var(--accent);
-  background: #352c53;
-  border-color: #8971bd;
+  background: var(--highlight);
+  border-color: var(--focus-border);
 }
 .levels-report {
   width: 100%;
@@ -77,11 +77,11 @@
 }
 .levels-report td[data-hot="true"],
 .mix-body p[data-limited="true"] {
-  color: #ffc188;
+  color: var(--warning);
 }
 .levels-report tbody tr:last-child {
   color: var(--air);
-  background: #193336;
+  background: var(--aqua-surface);
 }
 .mix-body .level-note {
   font-size: 12px;

@@ -73,13 +73,13 @@
   opacity: 1;
   transition: background-color 90ms ease;
   color: var(--air);
-  border-color: #28565c;
-  background: #163039;
+  border-color: var(--aqua-border);
+  background: var(--aqua-surface);
 }
 .take-console .lane-pad[data-lane="12"] {
   color: var(--ground);
-  border-color: #6a4441;
-  background: #362833;
+  border-color: var(--coral-border);
+  background: var(--coral-surface);
 }
 .lane-pad kbd {
   color: inherit;
@@ -92,10 +92,13 @@
   margin-right: 5px;
 }
 .take-console .lane-pad[aria-pressed="true"] {
-  color: var(--ink);
+  color: #fff;
   background: #20776e;
   border-color: var(--air);
   transition: none;
+}
+.take-console .lane-pad[aria-pressed="true"] kbd {
+  background: #121528;
 }
 .take-console .lane-pad[data-lane="12"][aria-pressed="true"] {
   background: #9d493b;
@@ -110,7 +113,7 @@
 }
 .capture-body p.take-warning,
 .capture-body .take-results p {
-  color: #ffc492;
+  color: var(--warning);
 }
 .take-results {
   padding: 11px 14px;
@@ -128,7 +131,7 @@
 }
 button.stop-take {
   color: var(--ground);
-  border-color: #884e49;
+  border-color: var(--error-border);
 }
 @media (max-width: 600px) {
   .take-meter {
