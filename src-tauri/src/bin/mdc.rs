@@ -4,7 +4,11 @@ use clap::{Args, Parser, Subcommand};
 use serde_json::{json, Value};
 use std::{
     path::{Path, PathBuf},
-    sync::atomic::AtomicBool,
+    process::ExitCode,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
 };
 use studio::{
     archive,
@@ -469,9 +473,26 @@ fn review_edit(
     Ok(result)
 }
 
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
-    let stop = &AtomicBool::new(false);
+    let stop = Arc::new(AtomicBool::new(false));
+    let requested = Arc::clone(&stop);
+    // A media process has its own group. Let normal cancellation drop the
+    // group, its pipe reader and the temporary file before the CLI exits.
+    if ctrlc::set_handler(move || requested.store(true, Ordering::Relaxed)).is_err() {
+        eprintln!("当前终端不支持协作取消，强制关闭可能留下临时文件");
+    }
+    match execute(cli, &stop) {
+        Ok(()) => Ok(ExitCode::SUCCESS),
+        Err(_) if stop.load(Ordering::Relaxed) => {
+            eprintln!("任务已取消，已完成的输出文件会保留");
+            Ok(ExitCode::from(130))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
     let mut failure = None;
     let result = match cli.action {
         Action::Doctor => {
