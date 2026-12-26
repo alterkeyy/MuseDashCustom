@@ -100,6 +100,7 @@ export type Report = {
       types: Record<string, number>;
       peak_groups: number;
       peak_at: number;
+      practice_range_ms: [number, number];
       gap_seconds: number;
       gap_at: number;
       bucket_seconds: number;

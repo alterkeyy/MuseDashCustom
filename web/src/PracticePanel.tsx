@@ -72,6 +72,7 @@ function Pattern({ report }: { report: PracticeReport }) {
 export function PracticePanel({
   initial,
   supplemented,
+  back,
   inspect,
   listen,
   write,
@@ -108,7 +109,7 @@ export function PracticePanel({
           </span>
           <span>
             <Repeat2 />
-            独立单档 MDM
+            {back ? "练习最密段" : "独立单档 MDM"}
           </span>
         </div>
         <div className="trial-config">
@@ -155,7 +156,9 @@ export function PracticePanel({
           role={issue ? "alert" : undefined}
         >
           {issue ||
-            "只取当前难度的 A/B 片段，沿用导出增益。每轮结束后留出休息时间。变速时音高也会改变。"}
+            (back
+              ? "已选取最密两秒附近的片段，尽量保留完整长按与连打。沿用导出增益，变速时音高也会改变。"
+              : "只取当前难度的 A/B 片段，沿用导出增益。每轮结束后留出休息时间。变速时音高也会改变。")}
         </p>
         {report ? (
           <>
@@ -195,7 +198,7 @@ export function PracticePanel({
         )}
       </div>
       <footer>
-        <button onClick={close}>取消</button>
+        <button onClick={back ?? close}>{back ? "返回预检" : "取消"}</button>
         <button
           data-action="practice-check"
           className={!report ? "primary" : ""}

@@ -130,6 +130,7 @@ export function Dialogs({
   inputAudio,
   reports,
   openArchive,
+  openPractice,
   previewChart,
   previewRecording,
   acceptChart,
@@ -156,6 +157,7 @@ export function Dialogs({
   inputAudio: InputAudio;
   reports: ArchiveActions;
   openArchive: (path: string, member?: string) => void;
+  openPractice: (level: number, a: number, b: number, report?: Report) => void;
   previewRecording: (take: Take) => Promise<RecordedTrial | undefined>;
   previewChart: (choice: Choice) => Promise<Trial | undefined>;
   acceptChart: (ticket: number, time: number) => void;
@@ -538,6 +540,7 @@ export function Dialogs({
       return sheet(
         "导出前检查",
         <Preflight
+          practice={(level, [a, b]) => openPractice(level, a, b, popup.report)}
           report={popup.report}
           start={song!.settings.start}
           stars={song!.settings.stars}

@@ -4,6 +4,7 @@ import {
   CornerDownRight,
   Download,
   LocateFixed,
+  Repeat2,
   Star,
 } from "lucide-react";
 import { bound, clock, levels, type Report } from "./model";
@@ -101,6 +102,7 @@ function Density({
 }
 
 function ChartReview({
+  practice,
   level,
   stars,
   stats,
@@ -109,6 +111,7 @@ function ChartReview({
   scale,
   seek,
 }: {
+  practice: () => void;
   level: number;
   stars: number;
   stats: Stats;
@@ -151,6 +154,22 @@ function ChartReview({
         <span className="chart-end">
           {stats.last_bar} 小节 · {stats.tempo_changes} 次变速
         </span>
+        <button
+          type="button"
+          data-action="practice-peak"
+          className="practice-peak"
+          onClick={practice}
+          title={
+            "练习 " +
+            clock(stats.practice_range_ms[0] / 1000) +
+            " – " +
+            clock(stats.practice_range_ms[1] / 1000)
+          }
+          aria-label={"练习" + levels[level - 1] + "档最密段"}
+        >
+          <Repeat2 aria-hidden />
+          练习最密段
+        </button>
       </div>
       <Density {...{ level, stats, start, duration, scale, seek }} />
       <div className="measure-row">
@@ -220,6 +239,7 @@ function ChartReview({
 }
 
 export function Preflight({
+  practice,
   report,
   start,
   stars,
@@ -228,6 +248,7 @@ export function Preflight({
   save,
 }: {
   report: Report;
+  practice: (level: number, range: [number, number]) => void;
   start: number;
   stars: number[];
   go: (time: number, level: number) => void;
@@ -246,6 +267,7 @@ export function Preflight({
       <div className="review-charts">
         {charts.map(([level, stats]) => (
           <ChartReview
+            practice={() => practice(+level, stats.practice_range_ms)}
             key={level}
             level={+level}
             stars={stars[+level - 1]}

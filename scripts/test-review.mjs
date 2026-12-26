@@ -53,6 +53,33 @@ await withStudio(
       ),
     );
     await screenshot("review");
+    async function exercise(level, caption) {
+      const action =
+        '.report[data-level="' + level + '"] [data-action="practice-peak"]';
+      const range = await js(
+        "return document.querySelector(arguments[0]).title.slice(3)",
+        action,
+      );
+      await click(action);
+      const approve = '[data-action="practice-check"]';
+      await until(
+        () => present(approve),
+        "practice without editing A/B markers",
+      );
+      assert.match(await text(".trial-intro"), caption);
+      assert.ok((await text(".trial-intro")).includes(range));
+      await click(approve);
+      await until(
+        () => present('[data-action="practice-export"]:enabled'),
+        "review automatic passage",
+      );
+      assert.match(await text(".modal footer"), /返回预检/);
+      await click(".modal footer button");
+      await until(() => present(row), "back to previous report");
+    }
+    await exercise(1, /简单/);
+    assert.ok(!(await present(".commandbar .dot")));
+    assert.match(await text(".editor-head [aria-pressed=true]"), /大师/);
     await click(row + " .expand");
     await until(
       () => present(row + " .chart-details:not([hidden])"),
@@ -88,7 +115,21 @@ await withStudio(
   `),
       "footer must remain visible even when the reports scroll",
     );
+    assert.ok(
+      await js(`
+      const more=document.querySelector('.report[data-level="3"] .expand');
+      return more.getBoundingClientRect().bottom<=document.querySelector(".modal footer").getBoundingClientRect().top+1;
+    `),
+      "all three difficulty rows should be reachable at minimum height",
+    );
     await screenshot("review-compact");
+    const from = await js(
+      "return document.querySelector(arguments[0]).title.slice(3,12)",
+      row + " [data-action=practice-peak]",
+    );
+    assert.ok(from >= "00:02.500");
+    await exercise(3, /大师/);
+    assert.match(await text(".review-intro"), /00:29\.500/);
     await js("document.querySelector('.density').focus()");
     await key("\uE011"); // Home = cropped time zero
     await key("\uE014"); // ArrowRight = one bin

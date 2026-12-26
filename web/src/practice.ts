@@ -23,6 +23,7 @@ export type PracticeReport = {
 };
 export type PracticeActions = {
   supplemented?: boolean;
+  back?: () => void;
   initial: Practice;
   inspect: (spec: Practice) => Promise<PracticeReport | string | undefined>;
   listen: (spec: Practice) => Promise<ArrayBuffer | undefined>;

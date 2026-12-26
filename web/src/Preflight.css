@@ -211,6 +211,9 @@ button.density:not(:disabled):hover {
   font-size: 12px;
 }
 @media (max-height: 690px) {
+  .modal[data-panel="check"] {
+    max-height: calc(100vh - 18px);
+  }
   .report {
     gap: 6px;
     padding-block: 10px 7px;
@@ -223,5 +226,22 @@ button.density:not(:disabled):hover {
   }
   .review-intro {
     padding-bottom: 10px;
+  }
+}
+
+.report .practice-peak {
+  min-height: 26px;
+  padding: 4px 9px;
+  font-size: 12px;
+  color: var(--series);
+  gap: 5px;
+}
+.report .practice-peak svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 860px) {
+  .report .summary-row {
+    column-gap: 10px;
   }
 }

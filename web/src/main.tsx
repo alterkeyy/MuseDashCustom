@@ -276,6 +276,46 @@ function App() {
     player.pause();
     show({ kind: "trial", target });
   }
+  function openPractice(level: number, a: number, b: number, report?: Report) {
+    if (!song || active.current) return;
+    player.pause();
+    const settings = song.settings;
+    show({
+      kind: "practice",
+      back: report ? () => show({ kind: "check", report }) : undefined,
+      initial: { a, b, level, speed: 100, repeats: 3, gapMs: 1000 },
+      supplemented: song.album_levels && !song.album_levels.includes(level),
+      async inspect(spec) {
+        let report: PracticeReport | string | undefined;
+        await run(
+          "检查练习谱",
+          async () => {
+            report = await rpc<PracticeReport>({
+              type: "practice",
+              settings,
+              spec,
+            });
+          },
+          100,
+          (message) => {
+            report = message;
+          },
+        );
+        return report;
+      },
+      async listen(spec) {
+        let clip: ArrayBuffer | undefined;
+        await run("渲染带击打提示的练习片段", async () => {
+          clip = await practiceSound(settings, spec);
+        });
+        return clip;
+      },
+      write(spec, title) {
+        if (stillCurrent())
+          void output("mdm", title, { type: "practice", settings, spec });
+      },
+    });
+  }
   function openRegion(kind: "record" | "align" | "practice") {
     if (!song || active.current) return;
     const { a, b } = song.markers;
@@ -289,45 +329,7 @@ function App() {
       toast.warning("请先应用或还原制谱参数，再编辑选区");
       return;
     }
-    if (kind === "practice") {
-      player.pause();
-      const settings = song.settings;
-      show({
-        kind,
-        initial: { a, b, level, speed: 100, repeats: 3, gapMs: 1000 },
-        supplemented: song.album_levels && !song.album_levels.includes(level),
-        async inspect(spec) {
-          let report: PracticeReport | string | undefined;
-          await run(
-            "检查练习谱",
-            async () => {
-              report = await rpc<PracticeReport>({
-                type: "practice",
-                settings,
-                spec,
-              });
-            },
-            100,
-            (message) => {
-              report = message;
-            },
-          );
-          return report;
-        },
-        async listen(spec) {
-          let clip: ArrayBuffer | undefined;
-          await run("渲染带击打提示的练习片段", async () => {
-            clip = await practiceSound(settings, spec);
-          });
-          return clip;
-        },
-        write(spec, title) {
-          if (stillCurrent())
-            void output("mdm", title, { type: "practice", settings, spec });
-        },
-      });
-      return;
-    }
+    if (kind === "practice") return openPractice(level, a, b);
     if (
       song.protected_ranges?.[level]?.some(([from, to]) => from <= a && to >= b)
     ) {
@@ -962,6 +964,7 @@ function App() {
         <DialogHost
           queue={queue}
           reports={reports}
+          openPractice={openPractice}
           openArchive={(path, member) => {
             close();
             protect(() => load(path, member));
