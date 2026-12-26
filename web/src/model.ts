@@ -18,6 +18,7 @@ export type Settings = {
   bpm: number;
   offset: number;
   density: number;
+  level_density?: [number, number, number];
   pulse: number;
   first: number;
   style: string;

@@ -46,7 +46,9 @@
 
 .mdc 版本 1 以 ZIP 保存 music.ogg、cover.png、project.json。JSON 包含 settings、events、charts 和可选 grids。grids 按难度保存导入时的 bpm 与 changes，旧工程缺少时自动分析，事件时间单位为秒。项目只读取固定名称成员，限制成员大小并检查字段类型、时间顺序、轨道和长按配对。
 
-开发版只在 `settings.unapplied` 为真且已知原参数时，写入顶层可选字段 `applied_generation`。字段仅含 bpm、density、pulse、first、style、features 和 special。offset 校准直接平移音符，沿用 settings 内的值。旧版 Python 读回器和 v0.5.0 的 `mdc check` 已读入新草稿。旧版再保存时可能丢弃这个可选字段。新版不会把缺少原参数的草稿当成已生成的谱面。此字段只在 MDC 内使用，MDM 和 MDP 格式不变。
+开发版只在 `settings.unapplied` 为真且已知原参数时，写入顶层可选字段 `applied_generation`。字段含 bpm、density、pulse、first、style、features、special 和可选的 level_density。offset 校准直接平移音符，沿用 settings 内的值。旧版 Python 读回器和 v0.5.0 的 `mdc check` 已读入新草稿。旧版再保存时可能丢弃这些可选字段。新版不会把缺少原参数的草稿当成已生成的谱面。这些字段只在 MDC 内使用，MDM 和 MDP 格式不变。
+
+顶层 `level_density` 按简单、困难、大师的顺序记录三个 40 至 180 的整数。没有该字段时统一使用 `settings.density`。Rust 的 Settings 与 IPC 接口将分档参数当作制谱设置处理，在写入 MDC 时才移到顶层，避免旧版 Python 构造设置时拒绝新键。旧版可读写现有音符，重新生成时只认识统一密度。用 120 / 140 / 180 的 Orbit 工程复测，旧版 Python 读取三个难度成功，v0.5.0 与开发版重新导出的三份 BMS 均与各自单密度基准逐字节一致，上游 C# 解析时间最大差 0.0040 毫秒。
 
 ## 与上游 C# 方法交叉验证
 

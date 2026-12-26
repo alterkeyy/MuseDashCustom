@@ -1,3 +1,4 @@
+import { DensityControls } from "./DensityControls";
 import { Bookmarks } from "./Bookmarks";
 import * as Tabs from "@radix-ui/react-tabs";
 import {
@@ -394,7 +395,8 @@ export function Inspector({
             </button>
           ) : (
             <span>
-              {styles[cfg.style]} · {cfg.density}%
+              {styles[cfg.style]} ·{" "}
+              {cfg.level_density?.join("/") ?? cfg.density}%
             </span>
           )}
         </div>
@@ -462,16 +464,10 @@ export function Inspector({
               </option>
             ))}
           </select>
-          <label>
-            密度 · {cfg.density}%
-            <input
-              type="range"
-              min={40}
-              max={180}
-              value={cfg.density}
-              onChange={(e) => patch({ density: +e.target.value }, true)}
-            />
-          </label>
+          <DensityControls
+            settings={cfg}
+            change={(fields) => patch(fields, true)}
+          />
           <div className="pair checks">
             {Object.entries(features).map(([key, title]) => (
               <label className="tick" key={key}>

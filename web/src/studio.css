@@ -1277,3 +1277,70 @@ button.icon.mute[aria-pressed="true"] svg {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+.density-controls {
+  min-width: 0;
+  display: grid;
+  gap: 9px;
+}
+.density-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+}
+.density-mode .seg button {
+  font-size: 12px;
+  min-height: 26px;
+  padding: 2px 14px;
+}
+label.density-slider {
+  --track-color: var(--accent);
+  display: grid;
+  grid-template-columns: 33px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 9px;
+  color: var(--track-color);
+}
+.density-slider[data-level="1"] {
+  --track-color: var(--air);
+}
+.density-slider[data-level="2"] {
+  --track-color: #ffb478;
+}
+.density-slider input[type="range"] {
+  accent-color: var(--track-color);
+  margin-inline: 0;
+}
+.density-slider output {
+  text-align: right;
+  font: 600 13px var(--mono);
+}
+.density-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.density-presets button {
+  display: grid;
+  gap: 2px;
+  padding: 5px 1px;
+  font-size: 12px;
+}
+.density-presets small {
+  font: 10px var(--mono);
+  color: var(--muted);
+}
+.density-presets [aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #352c54;
+}
+.recipe-state {
+  font-variant-numeric: tabular-nums;
+}
+.recipe-state > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

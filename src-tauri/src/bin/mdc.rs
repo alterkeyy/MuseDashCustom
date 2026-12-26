@@ -141,6 +141,9 @@ struct Options {
     offset: Option<i32>,
     #[arg(long)]
     density: Option<u16>,
+    #[arg(long, num_args=3, value_names=["简单","困难","大师"], conflicts_with="density",
+        help="独立设置三档的密度百分比，每档 40 至 180")]
+    level_density: Option<Vec<u16>>,
     #[arg(long)]
     style: Option<String>,
     #[arg(long, value_delimiter = ',',num_args=1..=7)]
@@ -220,6 +223,7 @@ impl Options {
         };
         let arrange = self.draft.as_deref() == Some("apply")
             || self.density.is_some()
+            || self.level_density.is_some()
             || self.pulse.is_some()
             || self.first.is_some()
             || self.style.is_some()
@@ -275,6 +279,11 @@ impl Options {
         if let Some(v) = &self.stars {
             cfg.stars = v.as_slice().try_into().context("请提供三档星级")?;
         }
+        if let Some(v) = &self.level_density {
+            cfg.level_density = Some(v.as_slice().try_into().context("请提供三档密度")?);
+        } else if self.density.is_some() {
+            cfg.level_density = None;
+        }
         if let Some(v) = &self.difficulty {
             cfg.levels = if v == "all" {
                 vec![1, 2, 3]
@@ -310,6 +319,8 @@ fn check_project(input: &Path, stop: &AtomicBool) -> Result<Value> {
         "ok":true, "title":doc.project.settings.title,
         "unapplied":doc.project.settings.unapplied,
         "can_restore":doc.project.applied_generation.is_some(),
+        "density":doc.project.settings.density,
+        "level_density":doc.project.settings.level_density,
         "duration_seconds":doc.duration,"events":doc.project.events.len()
     });
     match doc.capacity(&doc.project.settings) {

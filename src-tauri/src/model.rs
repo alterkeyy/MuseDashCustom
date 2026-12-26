@@ -15,6 +15,8 @@ pub const FEATURES: [&str; 7] = [
 pub struct Generation {
     bpm: f64,
     density: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    level_density: Option<[u16; 3]>,
     pulse: u8,
     first: f64,
     style: String,
@@ -34,6 +36,8 @@ pub struct Settings {
     pub bpm: f64,
     pub offset: i32,
     pub density: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level_density: Option<[u16; 3]>,
     pub pulse: u8,
     pub first: f64,
     pub style: String,
@@ -62,6 +66,7 @@ impl Default for Settings {
             bpm: 120.,
             offset: 0,
             density: 100,
+            level_density: None,
             pulse: 0,
             first: 0.,
             style: "balanced".into(),
@@ -89,6 +94,7 @@ impl Settings {
         Generation {
             bpm: self.bpm,
             density: self.density,
+            level_density: self.level_density,
             pulse: self.pulse,
             first: self.first,
             style: self.style.clone(),
@@ -101,6 +107,7 @@ impl Settings {
         Self {
             bpm: applied.bpm,
             density: applied.density,
+            level_density: applied.level_density,
             pulse: applied.pulse,
             first: applied.first,
             style: applied.style.clone(),
@@ -121,7 +128,10 @@ impl Settings {
         ensure!(
             (40.0..=300.).contains(&self.bpm)
                 && (-5000..=5000).contains(&self.offset)
-                && (40..=180).contains(&self.density),
+                && (40..=180).contains(&self.density)
+                && self
+                    .level_density
+                    .is_none_or(|levels| levels.iter().all(|d| (40..=180).contains(d))),
             "BPM、偏移或密度超出范围"
         );
         ensure!(
@@ -239,9 +249,49 @@ impl Grid {
         Ok(())
     }
 }
+// The v1 Python reader passes "settings" directly to its constructor. Keep
+// extensions at the project root while exposing a single recipe over IPC.
+mod portable_settings {
+    use super::Settings;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    struct Fields {
+        settings: Settings,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        level_density: Option<[u16; 3]>,
+    }
+
+    pub(super) fn serialize<S: Serializer>(
+        value: &Settings,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let mut settings = value.clone();
+        let level_density = settings.level_density.take();
+        Fields {
+            settings,
+            level_density,
+        }
+        .serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(reader: D) -> Result<Settings, D::Error> {
+        let Fields {
+            mut settings,
+            level_density,
+        } = Fields::deserialize(reader)?;
+        if settings.level_density.is_some() {
+            return Err(serde::de::Error::custom("分档密度应在工程顶层"));
+        }
+        settings.level_density = level_density;
+        Ok(settings)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Project {
     pub version: u8,
+    #[serde(flatten, with = "portable_settings")]
     pub settings: Settings,
     /// Optional top-level v1 field. Old readers ignore it and retain the draft.
     #[serde(default, skip_serializing_if = "Option::is_none")]

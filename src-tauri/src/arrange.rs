@@ -32,9 +32,13 @@ pub fn pulses(duration: f64, bpm: f64, sub: u8, first: f64) -> Result<Vec<Event>
 
 /// Weighted interval scheduling prevents a crescendo from displacing all earlier hits.
 fn select(events: &[Event], cfg: &Settings, level: u8, duration: f64) -> Vec<Event> {
-    let gap = ([0.39, 0.235, 0.135][level as usize - 1] * 100. / cfg.density as f64).max(0.10);
-    let quantile = ([0.65, 0.35, 0.][level as usize - 1] + (100. - cfg.density as f64) * 0.0055)
-        .clamp(0., 0.92);
+    let track = usize::from(level - 1);
+    let density = f64::from(
+        cfg.level_density
+            .map_or(cfg.density, |values| values[track]),
+    );
+    let gap = ([0.39, 0.235, 0.135][track] * 100. / density).max(0.10);
+    let quantile = ([0.65, 0.35, 0.][track] + (100. - density) * 0.0055).clamp(0., 0.92);
     let candidates: Vec<Event> = events
         .iter()
         .filter_map(|&(time, power, lane)| {

@@ -1,8 +1,23 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { withStudio } from "./webkit-driver.mjs";
 
 await withStudio(
-  async ({ send, js, click, present, until, text, screenshot, key }) => {
+  async ({
+    send,
+    js,
+    click,
+    present,
+    until,
+    text,
+    screenshot,
+    key,
+    folder,
+    cli,
+    chooseFile,
+  }) => {
     const row = '.report[data-level="3"]';
     const open = async () => {
       await click(".commandbar .primary");
@@ -90,5 +105,45 @@ await withStudio(
     console.log(
       "Density, lane pressure, run, gap, compact footer and cropped seek OK",
     );
+    await click(".tabbar button:nth-child(3)");
+    const individual = ".density-mode button:nth-child(2)";
+    const uniform = ".density-mode button:first-child";
+    const settings = () =>
+      js(
+        'return Array.from(document.querySelectorAll(".density-slider input"),el=>el.valueAsNumber)',
+      );
+    await click(individual);
+    await click('[data-preset="进阶"]');
+    assert.deepEqual(await settings(), [120, 140, 180]);
+    await js(
+      "document.querySelector('.density-controls').scrollIntoView({block:'center'})",
+    );
+    await screenshot("density-controls");
+    await click(uniform);
+    assert.deepEqual(await settings(), [100]);
+    await click(individual);
+    assert.deepEqual(await settings(), [120, 140, 180]);
+    await click("[role=tabpanel] .primary");
+    await until(
+      async () => !(await present(".tabbar .dot")) && !(await present(".busy")),
+      "commit three densities",
+    );
+    await click('[aria-label="撤销"]');
+    await until(
+      async () => (await settings()).length === 1,
+      "undo per-level settings",
+    );
+    await click('[aria-label="重做"]');
+    await until(
+      async () => (await settings()).length === 3,
+      "redo per-level settings",
+    );
+    const saved = join(folder, "levels.mdc");
+    await chooseFile('.commandbar [aria-label="保存工程"]', saved);
+    await until(() => existsSync(saved), "save customized draft");
+    const check = JSON.parse(execFileSync(cli, ["check", saved, "--json"]));
+    assert.equal(check.unapplied, false);
+    assert.deepEqual(check.level_density, [120, 140, 180]);
+    console.log("Density presets, undo and CLI project reload OK");
   },
 );

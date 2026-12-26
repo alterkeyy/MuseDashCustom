@@ -5,6 +5,7 @@ export function generation(s: Settings) {
     bpm,
     offset,
     density,
+    level_density,
     pulse,
     first,
     style,
@@ -16,6 +17,7 @@ export function generation(s: Settings) {
     bpm,
     offset,
     density,
+    level_density,
     pulse,
     first,
     style,
@@ -42,6 +44,8 @@ export function pendingRecipe(
     applied &&
     next.bpm === applied.bpm &&
     next.density === applied.density &&
+    (next.level_density === applied.level_density ||
+      next.level_density?.every((v, i) => v === applied.level_density?.[i])) &&
     next.pulse === applied.pulse &&
     next.first === applied.first &&
     next.style === applied.style &&

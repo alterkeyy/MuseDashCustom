@@ -11,7 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mergeEdit } from "../web/src/edits.ts";
 
-import { initialRecipe, pendingRecipe } from "../web/src/recipe.ts";
+import { generation, initialRecipe, pendingRecipe } from "../web/src/recipe.ts";
 import { observePlayback } from "../web/src/playback.ts";
 import { regionBounds, rulerStep } from "../web/src/timelineMath.ts";
 
@@ -334,4 +334,25 @@ test("density view preserves silence, partial end time and a peak in a long trac
   assert.equal(compressed[0].height, 11);
   assert.equal(compressed.at(-1).height, 19);
   assert.equal(compressed.at(-1).to, 1200);
+});
+
+test("independent density is restored by value and uniform mode clears the override", () => {
+  const original = {
+    density: 100,
+    features: ["holds"],
+    level_density: [60, 100, 140],
+  };
+  const same = { ...original, level_density: [...original.level_density] };
+  assert.ok(!pendingRecipe(same, original).unapplied);
+  assert.ok(
+    pendingRecipe({ ...same, level_density: [61, 100, 140] }, original)
+      .unapplied,
+  );
+  const uniform = { density: 100, features: ["holds"] };
+  assert.ok(pendingRecipe(uniform, original).unapplied);
+  assert.ok(pendingRecipe(original, uniform).unapplied);
+  assert.equal(
+    { ...original, ...generation(uniform) }.level_density,
+    undefined,
+  );
 });
