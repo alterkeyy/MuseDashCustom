@@ -4,7 +4,7 @@
 
 [下载 0.5.0 试用版](https://github.com/alterkeyy/MuseDashCustom/releases/tag/v0.5.0) · [使用与构建](docs/NATIVE.md) · [软件截图](#软件截图) · [格式与游戏验收](docs/COMPATIBILITY.md)
 
-**当前开发分支为 0.6.0-alpha.2。** 下方下载仍对应 0.5.0。分档密度、局部试编、对照试听、选区跟拍、保护区和批量重试可在[源码构建](#从源码构建)中使用。
+**当前开发分支为 0.6.0-alpha.2。** 下方下载仍对应 0.5.0。分档密度、局部试编、对照试听、选区跟拍、变速练习谱、保护区和批量重试可在[源码构建](#从源码构建)中使用。
 
 ![Orbit 大师谱的双轨时间轴、波形和歌曲设置](docs/images/studio-06/editor.png)
 
@@ -29,6 +29,7 @@ Linux 桌面已实测。Windows 包来自交叉编译，Windows 桌面实机、�
 - **只重做副歌。** 选好难度，按住 Shift 在时间尺上拖出 A/B，点击「试编选区」。换个风格或密度，听一遍原谱和试编的击打提示，再决定是否应用。Ctrl+Z 可整次撤销。
 - **自己打出一段节奏。** 设置 A/B 后打开「选区跟拍」，用 F 和 J 敲出空中与地面音符。支持慢放、长按、双押和节拍吸附，预览满意再应用。
 - **局部校时。** 对一段手录或自动生成的音符做小幅平移和网格吸附。界面会显示移动组数、最大变化和保留原因。
+- **反复练一个难点。** 选择 A/B，点「导出练习谱」。可将当前难度慢放、加速或重复最多 12 轮，每轮留出休息时间。变速会改变音高。[练习谱示例](docs/NATIVE.md#单独练习一段)
 - **保留满意的段落。** 在定位页点击「保护选区」。下次自动重制会保留本档区内的手改音符、留白和跨界长按。
 - **控制不同难度的手感。** 在制谱页分别设置三档密度。导出前点密度图、最密两秒或同轨最短间隔，可回到对应位置检查。
 - **处理多首歌。** 拖入多个音视频或工程建立批次，自动编号可避开同名文件。可暂停、单独重试，或只将成功项打包。
@@ -45,6 +46,8 @@ Linux 桌面已实测。Windows 包来自交叉编译，Windows 桌面实机、�
 | [![在上下轨时间尺上选择 A/B 片段](docs/images/studio-06/interval.png)](docs/images/studio-06/interval.png) | [![比较原谱和试编的上下轨、数量和击打提示](docs/images/studio-06/variation.png)](docs/images/studio-06/variation.png) |
 | **F / J 跟拍录入** | **比较录入结果** |
 | [![跟随原曲用 F 和 J 输入双轨按键](docs/images/studio-06/recording.png)](docs/images/studio-06/recording.png) | [![长按中穿插点按和双押的录入结果](docs/images/studio-06/record-review.png)](docs/images/studio-06/record-review.png) |
+| **选区校准** | **变速练习谱** |
+| [![校准前后时差与保留的音符](docs/images/studio-06/alignment.png)](docs/images/studio-06/alignment.png) | [![三轮练习的间隔、跨界提示和试听](docs/images/studio-06/practice.png)](docs/images/studio-06/practice.png) |
 | **浅色时间轴** | **本机偏好** |
 | [![浅色主题下的双轨编辑与波形](docs/images/studio-06/editor-day.png)](docs/images/studio-06/editor-day.png) | [![主题、时间轴和键位设置](docs/images/studio-06/preferences.png)](docs/images/studio-06/preferences.png) |
 | **导出前检查** | **紧凑窗口** |

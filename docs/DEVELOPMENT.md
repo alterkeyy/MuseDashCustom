@@ -37,6 +37,8 @@ Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用
 
 用 `npm run test:variation` 验证单档和选区试编、无变化提示、取消、过期预览、确认和一次撤销。Rust 的 `variation.rs` 在原曲上计算候选，`protection.rs` 以原组优先处理保护区和选区边界。桌面只传回预览摘要和局部缩略图，完整候选由当前会话持有。应用时按预览序号消费一次，其他前台请求取消旧候选。后台时间网格计算不影响预览。
 
+用 `npm run test:practice` 验证空选区说明、受保护选区、修改参数后失效、试听、取消选择器、独立单曲回读与撤销。Rust 的 `tests/practice.rs` 对照采样时钟和量化时刻，另测容量和覆盖。
+
 用 `npm run test:recording` 在专用 Xvfb 中验证选区跟拍。WebKitWebDriver 在交叠按键时可能丢失第一键的松开事件，测试通过 xdotool 向隔离窗口发送真实的 F/J 按下与松开。检查失焦、慢放、长按中穿插点按、双押、提前停止、试听及整段撤销。仅使用虚拟输出，不检验实际听觉延迟。
 
 用 `npm run test:preferences` 检查主题预览和取消、重载后保留、局部存储失败、键位交换以及最小窗口。用 `npm run test:tools` 检查首次载入失败后仍可保存。前端测试还会检查主题中常见文字与背景组合的对比度，按照 [WCAG 对比度说明](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)将目标设为至少 4.5。它不能代替屏幕阅读器、显示设备和完整界面的验收。
