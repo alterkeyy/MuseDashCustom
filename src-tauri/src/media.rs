@@ -1,5 +1,6 @@
 //! Bounded local media processing. Never invoke a shell or stream user paths to a server.
 mod decoder;
+pub mod loudness;
 mod probe;
 mod process;
 mod vorbis;
@@ -179,6 +180,21 @@ pub fn stem(dir: &Path, opt: &Import, stop: &AtomicBool) -> Result<Vec<f32>> {
     )
 }
 
+// Use the same envelope for full export, previews, and measurement.
+// A preview starts inside the mix, so move its timestamps before fading.
+fn mix_filters(gain: f64, fade: f64, full: f64, start: f64) -> String {
+    let mut filters = format!("volume={gain}dB");
+    if fade > 0. {
+        filters.push_str(&format!(
+            ",asetpts=N/SR/TB+{start}/TB,afade=t=in:d={},afade=t=out:st={}:d={},asetpts=N/SR/TB",
+            fade,
+            full - fade,
+            fade
+        ));
+    }
+    filters
+}
+
 pub enum Render<'a> {
     Full,
     Preview,
@@ -217,15 +233,7 @@ pub fn render(
         }
         _ => (0., full),
     };
-    let mut filters = format!("volume={}dB", cfg.gain);
-    if cfg.fade > 0. {
-        filters.push_str(&format!(
-            ",asetpts=N/SR/TB+{start}/TB,afade=t=in:d={},afade=t=out:st={}:d={},asetpts=N/SR/TB",
-            cfg.fade,
-            full - cfg.fade,
-            cfg.fade
-        ));
-    }
+    let filters = mix_filters(cfg.gain, cfg.fade, full, start);
     let mut command = ffmpeg();
     command
         .arg("-ss")

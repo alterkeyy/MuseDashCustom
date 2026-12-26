@@ -33,6 +33,9 @@ pub enum Request {
         ticket: u64,
     },
     Doctor,
+    Loudness {
+        settings: Box<Settings>,
+    },
     ForgetRecovery,
     Open {
         path: Option<PathBuf>,
@@ -334,6 +337,16 @@ impl Session {
             Request::ForgetRecovery => {
                 self.recovery = None;
                 Ok(Value::Null)
+            }
+            Request::Loudness { settings } => {
+                use media::loudness::{measure, CEILING, TARGETS};
+                let doc = active?;
+                let input = measure(&doc.music(), &settings, doc.duration, stop)?;
+                let choices = TARGETS
+                    .into_iter()
+                    .map(|target| input.suggest(target.into()))
+                    .collect::<Result<Vec<_>>>()?;
+                Ok(json!({"input":input,"choices":choices,"ceiling":CEILING}))
             }
             Request::Doctor => Ok(serde_json::to_value(crate::diagnostics::diagnose(stop)?)?),
             Request::Open {

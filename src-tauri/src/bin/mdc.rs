@@ -197,6 +197,13 @@ struct Options {
     end: Option<f64>,
     #[arg(long, allow_negative_numbers = true)]
     gain: Option<f64>,
+    #[arg(
+        long,
+        allow_negative_numbers = true,
+        conflicts_with = "gain",
+        help = "按所选片段的响度建议固定增益，-24 至 -10 LUFS，保留 1.5 dB 峰值余量"
+    )]
+    target_lufs: Option<f64>,
     #[arg(long)]
     fade: Option<f64>,
     #[arg(long)]
@@ -251,6 +258,9 @@ impl Options {
         overwrite: bool,
         stop: &AtomicBool,
     ) -> Result<Value> {
+        if let Some(target) = self.target_lufs {
+            media::loudness::check_target(target)?;
+        }
         let mode = if self.dry_run {
             archive::Publish::New
         } else {
@@ -356,17 +366,31 @@ impl Options {
         if self.features.is_some() {
             cfg.special = false;
         }
+        let adjustment = if let Some(target) = self.target_lufs {
+            let mut input = media::loudness::measure(&doc.music(), &cfg, doc.duration, stop)?;
+            let plan = input.suggest(target)?;
+            cfg.gain = plan.gain_db;
+            // The desktop uses the full peak plot. CLI summaries stay compact.
+            input.peaks.clear();
+            Some(json!({"input":input,"plan":plan,"ceiling":media::loudness::CEILING}))
+        } else {
+            None
+        };
         if regenerate {
             doc.regenerate(&cfg, stop)?;
         } else {
             doc.project.shift(cfg.offset, doc.duration)?;
             doc.project.settings = cfg;
         }
-        if self.dry_run {
-            let (_, _, report) = doc.compile(&doc.project.settings)?;
-            return Ok(report);
+        let mut report = if self.dry_run {
+            doc.compile(&doc.project.settings)?.2
+        } else {
+            doc.write(output, mode, stop)?
+        };
+        if let Some(scan) = adjustment {
+            report["loudness"] = scan;
         }
-        doc.write(output, mode, stop)
+        Ok(report)
     }
 }
 
