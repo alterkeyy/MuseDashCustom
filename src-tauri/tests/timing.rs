@@ -39,7 +39,7 @@ fn orbit_preview_matches_all_exported_gestures() -> Result<()> {
     let mut cfg = doc.project.settings.clone();
     for density in (60..=180).step_by(20) {
         cfg.density = density;
-        doc.regenerate(&cfg)?;
+        doc.regenerate(&cfg, &AtomicBool::new(false))?;
         compare_sheets(&doc, &cfg)?;
     }
     Ok(())

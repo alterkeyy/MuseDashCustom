@@ -62,9 +62,9 @@ pub struct Document {
     pub project: Project,
     pub duration: f64,
     pub waveform: Vec<f32>,
-    pub spans: Vec<dsp::Span>,
+    // None means the user has not requested sustained-note analysis yet.
+    spans: Option<Vec<dsp::Span>>,
     pub cover: Vec<u8>,
-    pub wave_cover: Vec<u8>,
     pub tags: media::Tags,
 }
 
@@ -236,6 +236,18 @@ impl Document {
         opt: &media::Import,
         stop: &AtomicBool,
     ) -> Result<Self> {
+        Self::load(source, member, opt, false, stop)
+    }
+
+    /// CLI requests that explicitly rebuild an existing project can reuse the
+    /// first decode for hold analysis instead of decoding the OGG twice.
+    pub fn load(
+        source: Option<&Path>,
+        member: Option<&str>,
+        opt: &media::Import,
+        preload_holds: bool,
+        stop: &AtomicBool,
+    ) -> Result<Self> {
         let temp = tempfile::tempdir()?;
         let dir = temp.path();
         let music = dir.join("music.ogg");
@@ -309,14 +321,20 @@ impl Document {
                 grids: BTreeMap::new(),
             }
         };
-        let pcm = media::samples(&music, stop)?;
-        let duration = pcm.len() as f64 / dsp::RATE as f64;
-        let wave = dsp::wave(&pcm);
-        let wave_cover = media::art(&wave)?;
-        let spans = dsp::sustains(&pcm, stop)?;
+        let detect_holds = preload_holds || (!saved && (source.is_none() || opt.manual_bpm == 0.));
+        let signal = media::signal(&music, kind != "mdc" || detect_holds, stop)?;
+        let duration = signal.count as f64 / dsp::RATE as f64;
+        let mut spans = None;
+        if detect_holds {
+            spans = Some(dsp::sustains(
+                signal.samples.as_deref().context("缺少音频样本")?,
+                stop,
+            )?);
+        }
         if kind == "mdc" {
             p.check(duration)?;
         } else {
+            let pcm = signal.samples.as_deref().context("缺少音频样本")?;
             if !saved && source.is_some() && opt.manual_bpm != 0. {
                 ensure!(
                     pcm.iter().any(|v| v.abs() > 1e-6),
@@ -331,7 +349,7 @@ impl Document {
                     stem = media::stem(dir, opt, stop)?;
                     &stem
                 } else {
-                    &pcm
+                    pcm
                 };
                 match dsp::analyze(analyzed, stop) {
                     Ok((bpm, mut events)) => {
@@ -357,36 +375,64 @@ impl Document {
             }
             for level in 1..=3 {
                 if let std::collections::btree_map::Entry::Vacant(entry) = p.charts.entry(level) {
-                    let chart = arrange::compose(&p.events, &spans, duration, &p.settings, level)?;
+                    let chart = arrange::compose(
+                        &p.events,
+                        spans.as_deref().unwrap_or_default(),
+                        duration,
+                        &p.settings,
+                        level,
+                    )?;
                     entry.insert(chart);
                 }
             }
             p.check(duration)?;
         }
+        drop(signal.samples);
+        let cover = match cover {
+            Some(existing) => existing,
+            None => media::art(&signal.wave)?,
+        };
         Ok(Self {
             tempo_cache: TempoCache::default(),
             source: logical,
             temp,
             project: p,
             duration,
-            waveform: wave,
+            waveform: signal.wave,
             spans,
-            cover: cover.unwrap_or_else(|| wave_cover.clone()),
-            wave_cover,
+            cover,
             tags,
         })
     }
     pub fn music(&self) -> PathBuf {
         self.temp.path().join("music.ogg")
     }
-    pub fn regenerate(&mut self, cfg: &Settings) -> Result<()> {
+    pub(crate) fn prepare_holds(&mut self, cfg: &Settings, stop: &AtomicBool) -> Result<()> {
+        media::checkpoint(stop)?;
+        cfg.check()?;
+        if self.spans.is_none() && cfg.needs_holds() {
+            let pcm = media::samples(&self.music(), stop)?;
+            self.spans = Some(dsp::sustains(&pcm, stop)?);
+        }
+        Ok(())
+    }
+
+    pub fn regenerate(&mut self, cfg: &Settings, stop: &AtomicBool) -> Result<()> {
+        self.prepare_holds(cfg, stop)?;
         let mut charts = BTreeMap::new();
         for level in 1..=3 {
             charts.insert(
                 level,
-                arrange::compose(&self.project.events, &self.spans, self.duration, cfg, level)?,
+                arrange::compose(
+                    &self.project.events,
+                    self.spans.as_deref().unwrap_or_default(),
+                    self.duration,
+                    cfg,
+                    level,
+                )?,
             );
         }
+        media::checkpoint(stop)?;
         self.project.settings = cfg.clone();
         self.project.settings.unapplied = false;
         self.project.applied_generation = None;
@@ -567,6 +613,37 @@ pub fn extension(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reopened_project_defers_holds_and_preserves_wave_and_chart() -> Result<()> {
+        let running = &AtomicBool::new(false);
+        let original = Document::open(None, None, &Default::default(), running)?;
+        let project = original.temp.path().join("test.mdc");
+        original.write(&project, false, running)?;
+        let mut doc = Document::open(Some(&project), None, &Default::default(), running)?;
+        assert!(doc.spans.is_none());
+        assert_eq!(doc.waveform, original.waveform);
+        assert_eq!(doc.duration, original.duration);
+        assert_eq!(doc.cover, media::art(&doc.waveform)?);
+        let recipe = doc.project.settings.clone();
+        doc.compile(&recipe)?;
+        assert!(doc.spans.is_none());
+        assert!(doc.regenerate(&recipe, &AtomicBool::new(true)).is_err());
+        assert!(doc.spans.is_none());
+        assert_eq!(doc.project.charts, original.project.charts);
+        let mut disabled = recipe.clone();
+        disabled.features.retain(|v| v != "holds");
+        doc.regenerate(&disabled, running)?;
+        assert!(doc.spans.is_none());
+        doc.regenerate(&recipe, running)?;
+        assert!(doc.spans.is_some());
+        assert_eq!(doc.spans, original.spans);
+        assert_eq!(doc.project.charts, original.project.charts);
+        // Once computed the same project must not require another decode.
+        std::fs::rename(doc.music(), doc.temp.path().join("held.ogg"))?;
+        doc.regenerate(&recipe, running)?;
+        assert_eq!(doc.project.charts, original.project.charts);
+        Ok(())
+    }
 
     #[test]
     fn automatic_grid_cache_is_bound_to_the_signal_and_trim() {

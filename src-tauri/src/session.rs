@@ -285,7 +285,7 @@ impl Session {
             Request::Tap { taps } => Ok(json!(crate::phrase::tap_tempo(&taps)?)),
             Request::Edit { edit } => {
                 let doc = active?;
-                let impact = self.history.apply(doc, edit)?;
+                let impact = self.history.apply(doc, edit, stop)?;
                 snapshot(doc, &self.history, impact)
             }
             Request::Cover { path, embedded } => {
@@ -301,7 +301,7 @@ impl Session {
                         stop,
                     )?
                 } else {
-                    doc.wave_cover.clone()
+                    media::art(&doc.waveform)?
                 };
                 doc.cover = cover;
                 Ok(png(&doc.cover))

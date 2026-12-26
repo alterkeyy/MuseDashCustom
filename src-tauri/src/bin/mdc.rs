@@ -218,7 +218,20 @@ impl Options {
             stem: self.stem.clone(),
             device: self.device.clone(),
         };
-        let mut doc = Document::open(Some(input), member, &import, stop)?;
+        let arrange = self.draft.as_deref() == Some("apply")
+            || self.density.is_some()
+            || self.pulse.is_some()
+            || self.first.is_some()
+            || self.style.is_some()
+            || self.features.is_some();
+        let preload_holds = saved
+            && arrange
+            && self.pulse.unwrap_or_default() == 0
+            && self
+                .features
+                .as_ref()
+                .is_none_or(|values| values.iter().any(|v| matches!(v.as_str(), "all" | "holds")));
+        let mut doc = Document::load(Some(input), member, &import, preload_holds, stop)?;
         if let Some(mode) = self.draft.as_deref() {
             ensure!(
                 doc.project.settings.unapplied,
@@ -245,13 +258,8 @@ impl Options {
                 doc.cover = media::extract_cover(input, index, doc.temp.path(), stop)?;
             }
         }
-        let regenerate = self.draft.as_deref() == Some("apply")
-            || self.density.is_some()
-            || self.pulse.is_some()
-            || self.first.is_some()
+        let regenerate = arrange
             || (!saved && self.offset.is_some())
-            || self.style.is_some()
-            || self.features.is_some()
             || (self.bpm.is_some() && (!saved || cfg.pulse != 0));
         ensure!(
             !regenerate || !matches!(self.draft.as_deref(), Some("restore" | "keep")),
@@ -282,7 +290,7 @@ impl Options {
             cfg.special = false;
         }
         if regenerate {
-            doc.regenerate(&cfg)?;
+            doc.regenerate(&cfg, stop)?;
         } else {
             doc.project.shift(cfg.offset, doc.duration)?;
             doc.project.settings = cfg;

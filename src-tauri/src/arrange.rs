@@ -110,6 +110,7 @@ pub fn compose(
         cfg.features.iter().any(|f| f == key) || cfg.special && matches!(key, "holds" | "gears")
     };
     let beat = 60. / cfg.bpm;
+    let holds = cfg.needs_holds();
     let offset = cfg.offset as f64 / 1000.;
     let accent = percentile(hits.iter().map(|e| e.1).collect(), 0.72);
     let mut next_range = 0.;
@@ -157,7 +158,7 @@ pub fn compose(
             cursor += 1;
         }
         if level > 1 && t >= next_range {
-            let sustain = if has("holds") && cfg.pulse == 0 {
+            let sustain = if holds {
                 spans.get(cursor).map(|&(a, b)| (a + offset, b + offset))
             } else {
                 None

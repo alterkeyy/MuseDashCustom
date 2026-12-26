@@ -6,6 +6,7 @@ use std::f64::consts::TAU;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const RATE: usize = 11025;
+pub const WAVE_POINTS: usize = 1800;
 const HOP: usize = 110;
 pub type Span = (f64, f64);
 
@@ -52,7 +53,7 @@ fn peak(x: &[f32]) -> f32 {
     x.iter().fold(0f32, |a, v| a.max(v.abs()))
 }
 pub fn wave(pcm: &[f32]) -> Vec<f32> {
-    let n = 1800.min(pcm.len());
+    let n = WAVE_POINTS.min(pcm.len());
     (0..n)
         .map(|i| peak(&pcm[i * pcm.len() / n..(i + 1) * pcm.len() / n]))
         .collect()

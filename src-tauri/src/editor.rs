@@ -3,6 +3,7 @@ use crate::{document::Document, model::*};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::AtomicBool;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Gesture(pub f64, pub u8, pub String, pub f64);
@@ -259,7 +260,7 @@ impl History {
         }
     }
     /// Report precisely the state affected by this step, including inverse edits.
-    pub fn apply(&mut self, doc: &mut Document, edit: Edit) -> Result<Impact> {
+    pub fn apply(&mut self, doc: &mut Document, edit: Edit, stop: &AtomicBool) -> Result<Impact> {
         let p = &mut doc.project;
         let change = match edit {
             Edit::Undo => {
@@ -336,7 +337,7 @@ impl History {
             }
             Edit::Regenerate { settings } => {
                 let c = Change::Rebuild(p.charts.clone(), Box::new(p.settings.clone()));
-                doc.regenerate(&settings)?;
+                doc.regenerate(&settings, stop)?;
                 c
             }
         };

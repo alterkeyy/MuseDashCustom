@@ -81,6 +81,10 @@ impl Default for Settings {
     }
 }
 impl Settings {
+    pub fn needs_holds(&self) -> bool {
+        self.pulse == 0 && (self.special || self.features.iter().any(|name| name == "holds"))
+    }
+
     pub fn generation(&self) -> Generation {
         Generation {
             bpm: self.bpm,
