@@ -109,6 +109,19 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
       );
     const present = (selector) =>
       js("return !!document.querySelector(arguments[0])", selector);
+    const key = async (...keys) =>
+      send("/actions", {
+        actions: [
+          {
+            type: "key",
+            id: "keyboard",
+            actions: [
+              ...keys.map((value) => ({ type: "keyDown", value })),
+              ...keys.toReversed().map((value) => ({ type: "keyUp", value })),
+            ],
+          },
+        ],
+      });
     const press = (key, ctrlKey = false) =>
       js(
         "window.dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],code:arguments[0],ctrlKey:arguments[1]}))",
@@ -193,6 +206,7 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
       text,
       present,
       press,
+      key,
       count,
       chooseFile,
     });

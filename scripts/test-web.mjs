@@ -1,5 +1,6 @@
 import {
   crossingRange,
+  gestureWarning,
   hitNote,
   lowerBound,
   neighbor,
@@ -8,6 +9,10 @@ import {
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mergeEdit } from "../web/src/edits.ts";
+
+import { initialRecipe, pendingRecipe } from "../web/src/recipe.ts";
+import { observePlayback } from "../web/src/playback.ts";
+import { regionBounds, rulerStep } from "../web/src/timelineMath.ts";
 
 const hold = [0, 11, "0F", 1],
   tap = [0.5, 12, "01", 0.5],
@@ -157,8 +162,6 @@ test("indexed picking agrees with full search on mixed hold, double and tap char
   }
 });
 
-import { initialRecipe, pendingRecipe } from "../web/src/recipe.ts";
-
 test("a saved draft cannot silently replace the last applied controls", () => {
   const applied = {
     density: 100,
@@ -198,8 +201,6 @@ test("returning to the original recipe preserves draft metadata and feature orde
     true,
   );
 });
-
-import { observePlayback } from "../web/src/playback.ts";
 
 function mockTransport(a = null, b = null) {
   const player = Object.assign(new EventTarget(), {
@@ -279,4 +280,41 @@ test("loop boundaries survive a skipped frame and an ended audio event", async (
   assert.ok(!player.paused);
   assert.equal(frames.size, 1);
   stop();
+});
+
+test("timestamps fit on a 32 second ruler at compact and wide widths", () => {
+  for (const width of [340, 419, 650, 910, 1392, 2610]) {
+    for (const seconds of [2, 4, 8, 16, 32]) {
+      const scale = (width - 48) / seconds;
+      const step = rulerStep(scale);
+      assert.ok(step * scale >= (step < 1 ? 67 : 48));
+      assert.ok(step <= seconds);
+    }
+  }
+  assert.equal(rulerStep(300), 0.25);
+  assert.equal(rulerStep(98), 1);
+});
+
+test("dragging a selection in either direction honors the 250ms and media boundaries", () => {
+  assert.deepEqual(regionBounds(1.75, 2, 8), { a: 1750, b: 2000, valid: true });
+  assert.deepEqual(regionBounds(2, 1.75, 8), regionBounds(1.75, 2, 8));
+  assert.deepEqual(regionBounds(-1, 1.1, 8), { a: 0, b: 1100, valid: true });
+  assert.deepEqual(regionBounds(5, 4.75, 4.99986), {
+    a: 4750,
+    b: 4999,
+    valid: false,
+  });
+});
+
+test("drag hints check both endpoints without counting the moving note itself", () => {
+  const notes = [hold, tap, other, pair];
+  const ranges = rangeIndices(notes);
+  const hint = (value, index = -1) =>
+    gestureWarning(notes, ranges, index, value, 3);
+  assert.equal(hint([0, 11, "0F", 0.7], 0), "");
+  assert.equal(hint([0.4, 12, "0G", 0.45]), "至少 80 毫秒");
+  assert.equal(hint([0.4, 11, "0F", 3]), "超出曲目范围");
+  assert.equal(hint([1.04, 12, "01", 1.04]), "间隔不足 60 毫秒");
+  assert.equal(hint([1.06, 12, "01", 1.06]), "");
+  assert.equal(hint([1.2, 11, "0F", 1.54]), "间隔不足 60 毫秒");
 });

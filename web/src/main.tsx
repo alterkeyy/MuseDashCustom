@@ -582,6 +582,11 @@ function App() {
                 capacity,
                 limits,
               }}
+              selectRegion={(a, b) => {
+                setLooping(true);
+                update({ markers: { ...song.markers, a, b } });
+                onTab("定位");
+              }}
               openMedia={() => open()}
               looping={looping}
               toggleLoop={toggleLoop}

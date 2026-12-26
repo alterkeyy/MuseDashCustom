@@ -2,20 +2,7 @@ import assert from "node:assert/strict";
 import { withStudio } from "./webkit-driver.mjs";
 
 await withStudio(
-  async ({ send, js, until, click, present, text, screenshot }) => {
-    const key = async (...keys) =>
-      send("/actions", {
-        actions: [
-          {
-            type: "key",
-            id: "keyboard",
-            actions: [
-              ...keys.map((value) => ({ type: "keyDown", value })),
-              ...keys.toReversed().map((value) => ({ type: "keyUp", value })),
-            ],
-          },
-        ],
-      });
+  async ({ send, js, key, until, click, present, text, screenshot }) => {
     const ctrl = "\uE009",
       escape = "\uE00C",
       enter = "\uE007",

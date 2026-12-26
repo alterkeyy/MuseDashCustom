@@ -14,6 +14,8 @@ Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用
 
 用 `npm run test:layout` 检查 780 × 560 最小窗口、响应式断点前后、默认尺寸及 1920 × 1080 的控件边界和画布像素。Linux 双倍缩放检查使用 `GDK_SCALE=2 xvfb-run -a -s "-screen 0 3000x1920x24 -nolisten tcp" node scripts/test-layout.mjs`。检查日志实际报告的缩放比例。
 
+用 `npm run test:timeline` 验证键盘移焦、波形定位、长按预览、拖动冲突和 Esc 取消，以及反向拖动选择 A/B。时间轴输入处理见 `Timeline.tsx`，画布绘制见 `timelineCanvas.ts`，编辑有效性最终由 Rust 校验。
+
 Linux 下可用 `npm run bench:load -- src-tauri/target/release/musedash-studio dist/perf-input/180.mdc 20 60` 记录重新打开与连续播放。最后两个数字指定预热后的打开次数和播放秒数，播放设为 0 时只测打开。输入来自 `scripts/native_fixtures.py`。测试使用专用 Xvfb、WebKitWebDriver 与 xdotool。仅在测试窗口里观察页面解锁、音频可播放事件和动画回调，使用 /proc 读取这个窗口所属进程树的 RSS 和描述符数量。口径与限制见[性能说明](PERFORMANCE.md)。
 
 ## 0.4.1 回归环境

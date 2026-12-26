@@ -37,6 +37,7 @@ type Props = {
   openMedia: () => void;
   looping: boolean;
   toggleLoop: () => void;
+  selectRegion: (a: number, b: number) => void;
   locked: boolean;
   capacity?: Capacity;
   limits: () => void;
@@ -51,6 +52,7 @@ export function Workspace({
   openMedia,
   looping,
   toggleLoop,
+  selectRegion,
   locked,
   capacity,
   limits,
@@ -370,6 +372,8 @@ export function Workspace({
             draw,
             player,
             looping,
+            locked,
+            selectRegion,
             level,
             zoom,
             selected,

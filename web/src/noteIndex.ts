@@ -75,3 +75,34 @@ export function neighbor(notes: Note[], at: number, direction: number) {
   const index = lowerBound(notes, at + (direction > 0 ? 0.002 : -0.002));
   return direction > 0 ? index : index - 1;
 }
+
+// A lightweight hint for the drag cursor. The Rust editor still validates the
+// full operation, including sustained-note conflicts across lanes.
+export function gestureWarning(
+  notes: Note[],
+  ranges: number[],
+  index: number,
+  value: Note,
+  duration: number,
+) {
+  const [start, , code, end] = value;
+  if (start < 0 || Math.max(end, start) >= duration) return "超出曲目范围";
+  if ((code === "0F" || code === "0G") && end - start < 0.08 - 1e-8)
+    return "至少 80 毫秒";
+  const margin = 0.06 - 1e-8;
+  for (const t of start === end ? [start] : [start, end]) {
+    const first = lowerBound(notes, t - margin);
+    const active = crossingRange(notes, ranges, first, t - margin);
+    if (
+      active !== -1 &&
+      active !== index &&
+      Math.abs(notes[active][3] - t) < margin
+    )
+      return "间隔不足 60 毫秒";
+    for (let i = first; i < notes.length && notes[i][0] < t + margin; i++) {
+      if (i !== index && Math.abs(notes[i][0] - t) < margin)
+        return "间隔不足 60 毫秒";
+    }
+  }
+  return "";
+}
