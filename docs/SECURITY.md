@@ -30,6 +30,8 @@ npm audit
 
 ## 0.4.1 依赖
 
+2026 年 12 月 26 日复查。旧版工作流的 Ubuntu Python 3.12 作业在依赖审计阶段报告 Pillow 13.0.0 命中 [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)。公告当时没有列出修复版本。在项目 Python 代码中未找到直接使用 ImageMath 的调用。保留审计失败提示，等待修复版本后重新验证。原生工作室与 Rust CLI 不加载 Pillow。
+
 ## 运行环境
 
 - 封面和归档会解析 PNG。最低 Pillow 版本调整为 13.0.0，依据上游的 [APNG 尺寸检查公告](https://github.com/python-pillow/Pillow/security/advisories/GHSA-5xm2-6676-qcp9) 和 [PNG EXIF 处理公告](https://github.com/advisories/GHSA-g4qv-2jxx-769h)。运行 python launch.py doctor --gui 可检查运行版本。直接从源码或 pyz 启动也需要匹配的环境。
