@@ -4,6 +4,8 @@ import { withStudio } from "./webkit-driver.mjs";
 
 await withStudio(
   async ({
+    value,
+    mark,
     js,
     click,
     until,
@@ -25,16 +27,6 @@ await withStudio(
       js(
         "return document.documentElement.dataset.theme===arguments[0]&&getComputedStyle(document.documentElement).colorScheme===arguments[0]",
         desired,
-      );
-    const value = (selector, v) =>
-      js(
-        `
-   const field=document.querySelector(arguments[0]);
-   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field),"value").set.call(field,arguments[1]);
-   field.dispatchEvent(new Event(field instanceof HTMLSelectElement?"change":"input",{bubbles:true}));
- `,
-        selector,
-        String(v),
       );
     const selected = () =>
       js("return document.querySelector('[aria-label=\"网格吸附\"]').value");
@@ -116,21 +108,8 @@ await withStudio(
     await key("\uE00C");
     await until(async () => !(await present(".modal")), "close preflight");
     await click(".tabbar button:nth-child(4)");
-    const page = "[role=tabpanel]:not([hidden])";
-    for (const [idx, t] of [
-      [1, 1],
-      [2, 6],
-    ]) {
-      await value(page + " input[type=number]", t);
-      await click(page + " section:first-child .actions button");
-      await until(
-        async () => (await text(".clock")).startsWith("00:0" + t + ".000"),
-        "locate marker",
-      );
-      await click(
-        page + " section:nth-child(2) .actions button:nth-child(" + idx + ")",
-      );
-    }
+    await mark(1, 1);
+    await mark(2, 6);
     await click('[data-action="record-region"]');
     await until(
       () => present('[data-action="take-start"]:enabled'),

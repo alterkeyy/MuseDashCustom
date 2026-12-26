@@ -5,37 +5,24 @@ import { execFileSync } from "node:child_process";
 import { withStudio } from "./webkit-driver.mjs";
 
 await withStudio(
-  async ({ js, click, until, present, text, count, send, screenshot }) => {
+  async ({
+    value,
+    mark,
+    js,
+    click,
+    until,
+    present,
+    text,
+    count,
+    send,
+    screenshot,
+  }) => {
     const original = await count();
-    const panel = "[role=tabpanel]:not([hidden])";
     const action = (name) => '[data-action="' + name + '"]';
     const start = action("take-start");
     const review = action("take-review");
     const apply = action("take-accept");
     const pad = (lane) => '[data-lane="' + lane + '"]';
-    const value = (selector, v) =>
-      js(
-        `
-   const node=document.querySelector(arguments[0]);
-   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node),"value").set.call(node,arguments[1]);
-   node.dispatchEvent(new Event(node instanceof HTMLSelectElement?"change":"input",{bubbles:true}));`,
-        selector,
-        String(v),
-      );
-    const mark = async (index, second) => {
-      await value(panel + " input[type=number]", second);
-      await click(panel + " section:first-child .actions button");
-      await until(
-        async () => (await text(".clock")).startsWith("00:0" + second + ".000"),
-        "marker playhead",
-      );
-      await click(
-        panel +
-          " section:nth-child(2) .actions button:nth-child(" +
-          index +
-          ")",
-      );
-    };
     const down = (value) => ({ type: "keyDown", value });
     const up = (value) => ({ type: "keyUp", value });
     const keyboard = (...actions) =>

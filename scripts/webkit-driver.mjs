@@ -130,6 +130,37 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
         ctrlKey,
       );
     const count = async () => parseInt(await text(".count"), 10);
+    // Update a controlled field through the browser's own setter. These
+    // helpers keep marker times synchronized with the visible audio clock.
+    const value = (selector, v) =>
+      js(
+        `
+      const field=document.querySelector(arguments[0]);
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field),"value").set.call(field,arguments[1]);
+      field.dispatchEvent(new Event(field instanceof HTMLSelectElement?"change":"input",{bubbles:true}));
+    `,
+        selector,
+        String(v),
+      );
+    const mark = async (index, second) => {
+      const panel = "[role=tabpanel]:not([hidden])";
+      const label =
+        String(Math.floor(second / 60)).padStart(2, "0") +
+        ":" +
+        (second % 60).toFixed(3).padStart(6, "0");
+      await value(panel + " input[type=number]", second);
+      await click(panel + " section:first-child .actions button");
+      await until(
+        async () => (await text(".clock")).startsWith(label),
+        "move to marker " + label,
+      );
+      await click(
+        panel +
+          " section:nth-child(2) .actions button:nth-child(" +
+          index +
+          ")",
+      );
+    };
     const openChoosers =
       "选择音视频|选择要打包的谱面|批量选择媒体或工程|选择批量输出目录";
     const pickerTitles = "保存 MD|保存 OGG|" + openChoosers;
@@ -225,6 +256,8 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
       key,
       count,
       chooseFile,
+      value,
+      mark,
     });
   } catch (e) {
     if (session) {

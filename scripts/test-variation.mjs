@@ -3,20 +3,21 @@ import assert from "node:assert/strict";
 import { withStudio } from "./webkit-driver.mjs";
 
 await withStudio(
-  async ({ send, click, js, until, present, text, count, screenshot }) => {
+  async ({
+    value,
+    mark,
+    send,
+    click,
+    js,
+    until,
+    present,
+    text,
+    count,
+    screenshot,
+  }) => {
     const preview = '[data-action="preview"]',
       apply = '[data-action="accept"]';
     const trial = ".modal[data-panel=trial]";
-    const value = async (selector, value) =>
-      js(
-        `
-    const node=document.querySelector(arguments[0]);
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node),"value").set.call(node,arguments[1]);
-    node.dispatchEvent(new Event(node instanceof HTMLSelectElement?"change":"input",{bubbles:true}));
- `,
-        selector,
-        String(value),
-      );
     const settings = async () => {
       await value('[aria-label="试编风格"]', "alternate");
       await value('[aria-label="试编密度"]', 60);
@@ -101,24 +102,6 @@ await withStudio(
     );
 
     await click(".tabbar button:nth-child(4)");
-    const panel = "[role=tabpanel]:not([hidden])";
-    const mark = async (which, second) => {
-      await value(panel + " input[type=number]", second);
-      await click(panel + " section:first-child .actions button");
-      await until(
-        async () =>
-          (await text(".clock")).startsWith(
-            "00:" + String(second).padStart(2, "0") + ".000",
-          ),
-        "move to marker",
-      );
-      await click(
-        panel +
-          " section:nth-child(2) .actions button:nth-child(" +
-          which +
-          ")",
-      );
-    };
     await mark(1, 8);
     await mark(2, 20);
     await click('[data-action="region-trial"]');
