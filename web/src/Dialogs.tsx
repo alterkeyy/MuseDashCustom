@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type ReactNode } from "react";
 import { ArrowRight, FileMusic, FolderOpen, X } from "lucide-react";
 import type { Capacity } from "./useTiming";
+import { Toolbox, Shortcuts } from "./Toolbox";
 import { Numeric } from "./Inspector";
 import { DiagnosticReport, type Diagnostics } from "./Diagnostics";
 import {
@@ -26,6 +27,7 @@ export type Popup =
   | { kind: "grid" }
   | { kind: "pack"; files: string[] }
   | { kind: "tools" }
+  | { kind: "keys" }
   | { kind: "doctor"; report: Diagnostics }
   | { kind: "batch"; result: BatchResult }
   | { kind: "preview"; url: string }
@@ -34,10 +36,12 @@ export type Popup =
 
 function Sheet({
   title,
+  kind,
   close,
   children,
 }: {
   title: string;
+  kind: Popup["kind"];
   close: () => void;
   children: ReactNode;
 }) {
@@ -50,7 +54,20 @@ function Sheet({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="shade" />
-        <Dialog.Content className="modal" aria-describedby={undefined}>
+        <Dialog.Content
+          className="modal"
+          data-panel={kind}
+          aria-describedby={undefined}
+          onOpenAutoFocus={(e) => {
+            const field = (e.target as HTMLElement).querySelector<HTMLElement>(
+              "[data-focus]",
+            );
+            if (field) {
+              e.preventDefault();
+              field.focus();
+            }
+          }}
+        >
           <header>
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Close asChild>
@@ -107,7 +124,7 @@ export function Dialogs({
   );
   const [error, fail] = useState("");
   const sheet = (title: string, body: ReactNode) => (
-    <Sheet close={close} title={title}>
+    <Sheet close={close} title={title} kind={popup.kind}>
       {body}
     </Sheet>
   );
@@ -520,55 +537,14 @@ export function Dialogs({
     case "tools":
       return sheet(
         "工作室工具",
-        <>
-          <div className="list">
-            {[
-              ["import", "高级导入 · 选择音轨、截取片段或指定 BPM"],
-              ...(song
-                ? [
-                    [
-                      "recover",
-                      recovery
-                        ? "关闭恢复副本 · " + basename(recovery)
-                        : "启用恢复副本 · 停止编辑 60 秒后保存",
-                    ],
-                    [
-                      "guide",
-                      "导出" + levels[level - 1] + "校对音频 · 含双轨击打提示",
-                    ],
-                  ]
-                : []),
-              ["demo", "切换到 Orbit 示例"],
-              ["batch", "批量制谱 · 原曲自动分析，同名文件保留"],
-              ["pack", "创建多曲包 MDP"],
-              ["verify", "深度校验 MDM / MDP 音频和谱面"],
-              ["doctor", "运行环境检查"],
-            ].map(([id, label]) => (
-              <button data-tool={id} key={id} onClick={() => tool(id)}>
-                {label}
-                <ArrowRight />
-              </button>
-            ))}
-          </div>
-          <h2>快捷操作</h2>
-          <div className="shortcuts">
-            {[
-              ["空格", "播放 / 暂停"],
-              ["← →", "前后音符"],
-              ["Shift + ← →", "微调 10 毫秒"],
-              ["Delete", "删除整组"],
-              ["Ctrl + Z / Y", "撤销 / 重做"],
-              ["Ctrl + O / S", "打开 / 保存"],
-              ["Ctrl + E", "导出前检查"],
-              ["− / =", "缩放时间轴"],
-            ].map(([key, label]) => (
-              <span key={key}>
-                <kbd>{key}</kbd>
-                {label}
-              </span>
-            ))}
-          </div>
-        </>,
+        <Toolbox
+          level={level}
+          hasSong={!!song}
+          recovery={recovery}
+          run={tool}
+        />,
       );
+    case "keys":
+      return sheet("快捷键", <Shortcuts />);
   }
 }

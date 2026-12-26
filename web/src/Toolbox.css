@@ -1,0 +1,184 @@
+/* The search field and keyboard hints stay fixed while only the list moves. */
+.modal[data-panel="tools"],
+.modal[data-panel="keys"] {
+  width: min(540px, 90vw);
+}
+.modal[data-panel="tools"] {
+  top: max(5vh, calc(50vh - 309px));
+  transform: translateX(-50%);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.modal[data-panel="tools"] header {
+  padding: 14px 16px 10px 22px;
+}
+.palette {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  min-width: 0;
+}
+.searchbox {
+  margin: 0 18px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.searchbox:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #c5adff18;
+}
+.searchbox > svg {
+  color: var(--accent);
+  width: 20px;
+}
+.searchbox input {
+  margin: 0;
+  border: 0;
+  outline: 0;
+  height: 42px;
+  padding: 0;
+  background: transparent;
+  font-size: 15px;
+}
+.searchbox input:focus {
+  outline: none;
+}
+.palette [cmdk-list] {
+  min-height: 106px;
+  height: min(54vh, 450px, calc(var(--cmdk-list-height, 450px) + 14px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 10px 10px;
+  scrollbar-gutter: stable;
+  scroll-padding: 16px 0;
+}
+.palette [cmdk-group-heading] {
+  margin: 12px 12px 5px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+.palette [cmdk-item] {
+  display: flex;
+  gap: 14px;
+  padding: 8px 13px;
+  min-width: 0;
+  align-items: center;
+  cursor: pointer;
+  border-radius: 9px;
+  color: var(--ink);
+}
+.palette [cmdk-item][aria-selected="true"] {
+  background: #383259;
+  box-shadow: inset 3px 0 var(--accent);
+}
+.palette [cmdk-item] > span {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  flex: 1;
+}
+.palette [cmdk-item] > svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  color: var(--accent);
+}
+.palette [cmdk-group]:first-child [cmdk-item] > svg {
+  color: var(--air);
+}
+.palette [cmdk-item] strong {
+  font-weight: 600;
+}
+.palette [cmdk-item] small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+}
+.palette [cmdk-item][aria-selected="true"] small {
+  color: #d3caec;
+}
+.palette [cmdk-empty] {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px 20px;
+  color: var(--muted);
+}
+.palette [cmdk-empty] strong {
+  color: var(--ink);
+  margin-top: 5px;
+}
+.palette-foot {
+  display: flex;
+  gap: 16px;
+  padding: 7px 16px;
+  border-top: 1px solid var(--line);
+  background: #17192e;
+  font-size: 12px;
+  color: var(--muted);
+  align-items: center;
+}
+.palette-foot kbd {
+  margin-right: 6px;
+}
+.palette-foot button {
+  margin-left: auto;
+}
+.key-sections section:first-child {
+  padding-top: 0;
+}
+.key-sections section:last-child {
+  padding-bottom: 0;
+}
+.key-sections h2 {
+  font-size: 13px;
+  color: var(--accent);
+}
+.commandbar kbd {
+  font-size: 11px;
+}
+@media (max-width: 1024px) {
+  .commandbar kbd {
+    display: none;
+  }
+}
+@media (max-height: 630px) {
+  .palette [cmdk-item] {
+    padding-block: 6px;
+  }
+  .key-sections section {
+    padding-block: 10px;
+  }
+}
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #505779;
+  background: #2a2f4c;
+  color: var(--ink);
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: 12px;
+  box-shadow: 0 5px 14px #070a1980;
+  z-index: 8;
+  pointer-events: none;
+}
+.hint-arrow {
+  fill: #505779;
+}
+.hint kbd {
+  color: var(--accent);
+  background: #171a2e;
+}

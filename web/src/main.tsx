@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { Provider as TooltipProvider } from "@radix-ui/react-tooltip";
+import { HintButton } from "./HintButton";
 import { createRoot } from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -46,6 +48,7 @@ function App() {
   const [popup, show] = useState<Popup | null>(null),
     [dragging, drag] = useState(false);
   const [player] = useState(() => new Audio());
+  const [tab, onTab] = useState("歌曲");
   const [revision, setRevision] = useState(0);
   const [clipboard, setClipboard] = useState(false);
   const [recovery, setRecovery] = useState("");
@@ -166,6 +169,7 @@ function App() {
         setRecovery("");
         lastSnapshot.current = null;
         setClipboard(false);
+        onTab(next.settings.unapplied ? "制谱" : "歌曲");
         setRevision((r) => r + 1);
         baseline.current = initialRecipe(next.settings, applied);
         setSong(next);
@@ -277,6 +281,7 @@ function App() {
   function inspect() {
     if (!song) return;
     if (song.settings.unapplied) {
+      onTab("制谱");
       toast.warning("制谱设置尚未应用，请在「制谱」页选择处理方式");
       return;
     }
@@ -342,6 +347,19 @@ function App() {
   }
   async function tool(id: string) {
     close();
+    if (id === "keys") return show({ kind: "keys" });
+    if (id === "open") return open();
+    if (song) {
+      if (id === "save") return write("mdc");
+      if (id === "export") return inspect();
+      const tabs: Record<string, string> = {
+        song: "歌曲",
+        audio: "音频",
+        arrange: "制谱",
+        position: "定位",
+      };
+      if (tabs[id]) return onTab(tabs[id]);
+    }
     if (id === "doctor") {
       await run("检查本地转码环境", async () => {
         const report = await rpc<Diagnostics>({ type: "doctor" });
@@ -360,6 +378,11 @@ function App() {
       if (path) await snapshot(path, false);
     }
     if (id === "demo") protect(() => load(null));
+    if (id === "guide" && song?.settings.unapplied) {
+      onTab("制谱");
+      toast.warning("请先处理待应用的制谱参数，再导出校对音频");
+      return;
+    }
     if (id === "guide" && song)
       output("ogg", song.settings.title + "-guide-" + level, {
         type: "guide",
@@ -434,12 +457,15 @@ function App() {
   }, []);
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
-      if (active.current || locked || !(e.ctrlKey || e.metaKey)) return;
-      if (e.code === "KeyO") open();
+      if (e.isComposing || e.altKey || !(e.ctrlKey || e.metaKey)) return;
+      if (!["KeyO", "KeyS", "KeyE", "KeyK", "Slash"].includes(e.code)) return;
+      e.preventDefault();
+      if (active.current || locked || e.repeat) return;
+      if (e.code === "KeyK") show({ kind: "tools" });
+      else if (e.code === "Slash") show({ kind: "keys" });
+      else if (e.code === "KeyO") open();
       else if (e.code === "KeyS") write("mdc");
       else if (e.code === "KeyE") inspect();
-      else return;
-      e.preventDefault();
     };
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
@@ -455,22 +481,50 @@ function App() {
             MuseDashCustom<span className="studio">Studio</span>
           </div>
           <div className="commandbar">
-            <button className="text" onClick={() => show({ kind: "tools" })}>
+            <button
+              className="text"
+              aria-keyshortcuts="Control+k"
+              aria-label="工作室工具"
+              onClick={() => show({ kind: "tools" })}
+            >
               <Wrench />
-              工具 <ChevronDown />
+              工具 <kbd>Ctrl K</kbd>
+              <ChevronDown />
             </button>
-            <button className="open" onClick={() => open()}>
+            <HintButton
+              aria-label="打开"
+              aria-keyshortcuts="Control+o"
+              hint="打开音视频、工程或谱包"
+              shortcut="Ctrl O"
+              className="open"
+              onClick={() => open()}
+            >
               <FolderOpen />
               打开
-            </button>
-            <button disabled={!song} onClick={() => write("mdc")}>
+            </HintButton>
+            <HintButton
+              aria-label="保存工程"
+              aria-keyshortcuts="Control+s"
+              hint="保存歌曲、书签与三档谱面"
+              shortcut="Ctrl S"
+              disabled={!song}
+              onClick={() => write("mdc")}
+            >
               <Save />
               保存工程{dirty && <i className="dot" />}
-            </button>
-            <button className="primary" disabled={!song} onClick={inspect}>
+            </HintButton>
+            <HintButton
+              aria-label="导出 MDM"
+              aria-keyshortcuts="Control+e"
+              hint="先检查各难度，再导出谱包"
+              shortcut="Ctrl E"
+              className="primary"
+              disabled={!song}
+              onClick={inspect}
+            >
               <Download />
               导出 MDM
-            </button>
+            </HintButton>
           </div>
         </header>
         {song && view ? (
@@ -489,6 +543,8 @@ function App() {
               cover={() => cover("file")}
             />
             <Inspector
+              tab={tab}
+              onTab={onTab}
               key={revision}
               shift={(offset) => {
                 player.pause();
@@ -549,7 +605,12 @@ function App() {
                 ? "工程有未保存的修改"
                 : ""}
           </span>
-          <button className="text" onClick={() => show({ kind: "tools" })}>
+          <button
+            className="text"
+            aria-label="查看快捷键"
+            aria-keyshortcuts="Control+/"
+            onClick={() => show({ kind: "keys" })}
+          >
             <kbd>空格</kbd>播放　<kbd>← →</kbd>定位
           </button>
         </footer>
@@ -595,4 +656,8 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <TooltipProvider delayDuration={460} skipDelayDuration={250}>
+    <App />
+  </TooltipProvider>,
+);

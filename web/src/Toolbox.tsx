@@ -1,0 +1,288 @@
+import "./Toolbox.css";
+import { Command } from "cmdk";
+import { useState } from "react";
+import {
+  AudioLines,
+  Disc3,
+  FileAudio,
+  FileCheck2,
+  FolderOpen,
+  Keyboard,
+  LibraryBig,
+  ListMusic,
+  Save,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Stethoscope,
+  Timer,
+  Upload,
+  Volume2,
+  type LucideIcon,
+} from "lucide-react";
+import { basename, levels } from "./model";
+
+type Entry = {
+  id: string;
+  name: string;
+  detail: string;
+  icon: LucideIcon;
+  aliases?: string;
+  shortcut?: string;
+};
+
+export function Toolbox({
+  level,
+  hasSong,
+  recovery,
+  run,
+}: {
+  level: number;
+  hasSong: boolean;
+  recovery: string;
+  run: (id: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const actions: Entry[] = [
+    {
+      id: "import",
+      name: "高级导入",
+      detail: "选择音轨、截取片段、手动 BPM 或分轨",
+      icon: AudioLines,
+      aliases: "daoru 导入歌曲 demucs stems track",
+    },
+    {
+      id: "batch",
+      name: "批量制谱",
+      detail: "逐首分析多个文件，保留同名作品",
+      icon: ListMusic,
+      aliases: "piliang batch convert",
+    },
+    {
+      id: "pack",
+      name: "创建多曲包",
+      detail: "将多首 MDM 合成一个 MDP",
+      icon: LibraryBig,
+      aliases: "打包 曲包 dabao",
+    },
+    {
+      id: "verify",
+      name: "深度校验",
+      detail: "检查 MDM 或 MDP 中的音频和谱面",
+      icon: FileCheck2,
+      aliases: "检查 验证 校验 jiaoyan check",
+    },
+  ];
+  const file: Entry[] = [
+    {
+      id: "open",
+      name: "打开本地文件",
+      detail: "音视频、工程或谱包",
+      icon: FolderOpen,
+      shortcut: "Ctrl O",
+      aliases: "dakai 歌曲 媒体",
+    },
+  ];
+  if (hasSong) {
+    actions.splice(
+      1,
+      0,
+      {
+        id: "recover",
+        name: recovery ? "关闭恢复副本" : "启用恢复副本",
+        detail: recovery ? basename(recovery) : "停止编辑 60 秒后更新副本",
+        icon: ShieldCheck,
+        aliases: "备份 自动保存 huifu recovery backup",
+      },
+      {
+        id: "guide",
+        name: "导出校对音频",
+        detail: levels[level - 1] + " · 双轨击打与长按释放提示",
+        icon: FileAudio,
+        aliases: "校准 jiaodui ogg",
+      },
+    );
+    file.push(
+      {
+        id: "save",
+        name: "保存工程",
+        detail: "保留音频、谱面与书签的 MDC",
+        icon: Save,
+        shortcut: "Ctrl S",
+        aliases: "baocun",
+      },
+      {
+        id: "export",
+        name: "导出 MDM",
+        detail: "预检各难度后生成单曲谱包",
+        icon: Upload,
+        shortcut: "Ctrl E",
+        aliases: "daochu export",
+      },
+      {
+        id: "song",
+        name: "曲目信息",
+        detail: "歌名、艺术家、难度与封面",
+        icon: Disc3,
+        aliases: "歌曲 fengmian 图片",
+      },
+      {
+        id: "audio",
+        name: "音频设置",
+        detail: "裁剪、增益与试听片段",
+        icon: Volume2,
+        aliases: "yinpin 预览",
+      },
+      {
+        id: "arrange",
+        name: "制谱参数",
+        detail: "BPM、偏移、密度与玩法",
+        icon: SlidersHorizontal,
+        aliases: "zhipu 变速 重新生成 长按 双押",
+      },
+      {
+        id: "position",
+        name: "定位与循环",
+        detail: "书签、A/B 和区间编辑",
+        icon: Timer,
+        aliases: "dingwei 循环 复制 镜像",
+      },
+    );
+  }
+  const more: Entry[] = [
+    {
+      id: "demo",
+      name: "打开内置示例",
+      detail: "在 Orbit 中练习编辑与导出",
+      icon: Disc3,
+      aliases: "shili orbit",
+    },
+    {
+      id: "doctor",
+      name: "运行环境检查",
+      detail: "检查 FFmpeg、Vorbis 与窗口试听",
+      icon: Stethoscope,
+      aliases: "诊断 安装修复 ffprobe 环境 zhenduan",
+    },
+    {
+      id: "keys",
+      name: "键盘快捷键",
+      detail: "查看播放、编辑与文件操作",
+      icon: Keyboard,
+      shortcut: "Ctrl /",
+      aliases: "kuaijiejian 快捷键 shortcut",
+    },
+  ];
+  const group = (heading: string, items: Entry[]) => (
+    <Command.Group heading={heading}>
+      {items.map(({ id, name, detail, icon: Icon, aliases, shortcut }) => (
+        <Command.Item
+          key={id}
+          value={id}
+          keywords={[name, detail, aliases ?? ""]}
+          data-tool={id}
+          onSelect={() => run(id)}
+        >
+          <Icon aria-hidden />
+          <span>
+            <strong>{name}</strong>
+            <small>{detail}</small>
+          </span>
+          {shortcut && <kbd>{shortcut}</kbd>}
+        </Command.Item>
+      ))}
+    </Command.Group>
+  );
+  return (
+    <Command
+      label="搜索工作室工具"
+      loop
+      vimBindings={false}
+      className="palette"
+    >
+      <div className="searchbox">
+        <Search aria-hidden />
+        <Command.Input
+          value={search}
+          onValueChange={setSearch}
+          autoFocus
+          data-focus="true"
+          placeholder="搜索操作、设置或快捷键…"
+        />
+        <kbd>Esc</kbd>
+      </div>
+      <Command.List label="可用操作">
+        <Command.Empty>
+          <Search aria-hidden />
+          <strong>没有匹配的操作</strong>
+          <span>试试“长按”“校对”或“FFmpeg”</span>
+        </Command.Empty>
+        {group("常用工具", actions)}
+        {group("工作室", more)}
+        {group("文件与设置", file)}
+      </Command.List>
+      <div className="palette-foot">
+        <span>
+          <kbd>↑ ↓</kbd>选择
+        </span>
+        <span>
+          <kbd>Enter</kbd>执行
+        </span>
+        <button type="button" className="text" onClick={() => run("keys")}>
+          <Keyboard />
+          快捷键
+        </button>
+      </div>
+    </Command>
+  );
+}
+
+const shortcuts: [string, [string, string][]][] = [
+  [
+    "播放与定位",
+    [
+      ["空格", "播放或暂停"],
+      ["← →", "前后音符"],
+      ["Home", "回到开头"],
+      ["− / =", "缩放时间轴"],
+    ],
+  ],
+  [
+    "音符编辑",
+    [
+      ["Shift + ← →", "微调 10 毫秒"],
+      ["Delete", "删除整组"],
+      ["Ctrl + Z / Y", "撤销或重做"],
+      ["Esc", "退出绘制并取消选择"],
+    ],
+  ],
+  [
+    "工作室",
+    [
+      ["Ctrl + K", "搜索操作"],
+      ["Ctrl + O / S", "打开或保存"],
+      ["Ctrl + E", "导出前检查"],
+      ["Ctrl + /", "查看快捷键"],
+    ],
+  ],
+];
+
+export function Shortcuts() {
+  return (
+    <div className="key-sections">
+      {shortcuts.map(([group, rows]) => (
+        <section key={group}>
+          <h2>{group}</h2>
+          <div className="shortcuts">
+            {rows.map(([key, label]) => (
+              <span key={key}>
+                <kbd>{key}</kbd>
+                {label}
+              </span>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}

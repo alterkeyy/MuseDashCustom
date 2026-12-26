@@ -23,6 +23,8 @@ import {
 } from "./model";
 
 type Props = {
+  tab: string;
+  onTab: (tab: string) => void;
   song: Song;
   patch: (change: Partial<Settings>, generation?: boolean) => void;
   cover: (mode: string) => void;
@@ -137,6 +139,8 @@ function Offset({
 }
 const modes = ["歌曲", "音频", "制谱", "定位"];
 export function Inspector({
+  tab,
+  onTab,
   song,
   patch,
   cover,
@@ -230,7 +234,7 @@ export function Inspector({
     setLabel("");
   }
   return (
-    <Tabs.Root defaultValue="歌曲" className="inspector">
+    <Tabs.Root value={tab} onValueChange={onTab} className="inspector">
       <Tabs.List className="tabbar" aria-label="设置页">
         {modes.map((mode) => (
           <Tabs.Trigger key={mode} value={mode}>
