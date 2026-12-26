@@ -26,6 +26,7 @@ Linux 桌面已实测。Windows 包来自交叉编译，Windows 桌面实机、�
 
 ## 开发版可以怎么改谱
 
+- **直接打开文件。** 将本地文件交给 `musedash-studio`，或用 `--blank` 从空白窗口开始。多个文件按类型进入批量制谱或组包清单。
 - **只重做副歌。** 选好难度，按住 Shift 在时间尺上拖出 A/B，点击「试编选区」。换个风格或密度，听一遍原谱和试编的击打提示，再决定是否应用。Ctrl+Z 可整次撤销。
 - **自己打出一段节奏。** 设置 A/B 后打开「选区跟拍」，用 F 和 J 敲出空中与地面音符。支持慢放、长按、双押和节拍吸附，预览满意再应用。
 - **局部校时。** 对一段手录或自动生成的音符做小幅平移和网格吸附。界面会显示移动组数、最大变化和保留原因。
@@ -78,4 +79,4 @@ cargo build --manifest-path src-tauri/Cargo.toml --locked --release --no-default
 
 保留 [0.4.1 使用说明](README-0.4.md) 和旧实现用于迁移与回归。当前程序的 CLI 选项以 `mdc --help` 为准。使用有权处理的本地素材。本项目与游戏及模组作者无隶属关系。
 
-[项目现状报告](docs/STATUS-0.5.0.md) · [发展路线图](ROADMAP.md) · [性能记录](docs/PERFORMANCE.md) · [开发记录](PROGRESS.md) · [更新日志](CHANGELOG.md)
+[开发版报告](docs/STATUS-0.6.0-alpha.2.md) · [0.5.0 基线](docs/STATUS-0.5.0.md) · [发展路线图](ROADMAP.md) · [性能记录](docs/PERFORMANCE.md) · [开发记录](PROGRESS.md) · [更新日志](CHANGELOG.md)

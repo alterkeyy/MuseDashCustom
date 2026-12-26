@@ -19,6 +19,16 @@ python3 scripts/verify_native.py dist/checkpoint --commit "$(git rev-parse HEAD)
 
 独立校验器对照内外两层 SHA-256 清单、源码版本及提交号、各平台示例、文件类型、压缩包成员和解压目录。它不解压用户文件，也不验证发布方身份。对外传递时仍需经可信渠道核对来源。原生打包脚本不会推送仓库、创建标签或发布 Release。
 
+## 实机验收套件
+
+先校验便携目录。用本次构建的可信 CLI 和工作区的 Python 3.11 以上环境运行下例。NumPy 只用于仓库自带的合成曲 Aurora。实际制谱、变速、打包与深检均由 Rust CLI 执行。不要把来历不明的可执行文件交给脚本。
+
+```sh
+python3 scripts/playtest_kit.py --binary src-tauri/target/release/mdc --product dist/checkpoint/MuseDashCustom-0.6.0-alpha.2-linux-x64 --output dist/Playtest.zip
+```
+
+脚本从已校验的构建中复制 Orbit，生成 Aurora 的三档谱面并核对两处变速，再打包为原样嵌入两首单曲的 Studio-Sessions.mdp。按两平台生成 18 行待验收记录。脚本不读取 Steam 路径，不覆盖已有 ZIP。实际使用同一次构建的文件，独立重生成的 Vorbis 容器可能有不同摘要。
+
 ## 实窗和回归测试
 
 Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用 FFmpeg 并校验 ZIP、OGG、MDC、MDM 和 MDP。更改事件编码还需执行 [固定源码解析回归](COMPATIBILITY.md)。Linux 桌面测试需要 Xvfb 与 WebKitWebDriver，运行 `npm run test:desktop`，切勿把自动输入脚本指向个人桌面。

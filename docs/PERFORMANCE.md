@@ -318,3 +318,11 @@ python scripts/catalog_check.py --all --require-tempo 生成 8 种编曲与 12 �
 python3 scripts/native_fixtures.py --binary src-tauri/target/release/mdc --output dist/practice-input
 python3 scripts/bench_native.py --binary src-tauri/target/release/mdc --fixtures dist/practice-input --cases practice-1020 --rounds 5
 ```
+
+### 增加最近谱包后的播放复测
+
+使用新增预检选段后的 Linux release 前端（57d4e97），以同一 `180.mdc` 在 Xvfb 下预热一次、再连续重开 60 次。输入文件 SHA-256 为 `b55587125f886101bb5e3094ebda33d8867ed2e79af5e34ea04551bae9b07149`。复测时尚未新增文件启动参数。操作入口、窗口和取样方法与上文相同。
+
+- 可编辑耗时中位数 598.5 毫秒，P95 为 712 毫秒。可播放耗时中位数 717 毫秒，P95 为 836 毫秒。
+- 预热后与第 20、40、60 次重开的主进程 RSS 分别为 202、206、207、209 MiB。描述符保持在 51 至 54 个之间。进程树 RSS 中位数 545 MiB。该次增长 7 MiB，不能据此排除长时间缓慢增长。
+- 连续播放 60.018 秒，媒体时钟前进 60.030 秒。2,434 个帧间隔的中位数为 24 毫秒，P95 为 30 毫秒，最长为 42 毫秒。暂停并稳定后的一秒内重绘计数为 0。仍未达到 25 毫秒的 P95 目标。实机图形加速与音频延迟需另外测量。
