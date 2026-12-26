@@ -4,7 +4,9 @@
 
 [下载 0.5.0 试用版](https://github.com/alterkeyy/MuseDashCustom/releases/tag/v0.5.0) · [使用与构建](docs/NATIVE.md) · [软件截图](#软件截图) · [格式与游戏验收](docs/COMPATIBILITY.md)
 
-![Orbit 大师谱的双轨时间轴、波形和歌曲设置](docs/images/native.png)
+**当前开发分支为 0.6.0-alpha.1。** 下方下载仍对应 0.5.0。分档密度、局部试编、对照试听、保护区和批量重试可在[源码构建](#从源码构建)中使用。
+
+![Orbit 大师谱的双轨时间轴、波形和歌曲设置](docs/images/studio-06/editor.png)
 
 ## 先试一首
 
@@ -22,15 +24,23 @@ Linux 桌面已实测。Windows 包来自交叉编译，Windows 桌面实机、�
 3. 「歌曲」中调整曲名、作者、谱师、封面、场景和难度。「制谱」中设置密度、玩法和速度。用长按画笔在轨道上拖动即可画出持续段。
 4. 保存 `.mdc` 便于继续编辑。「导出 MDM」会先检查音符和裁剪。确认后把 `.mdm` 原样放入已装好 CustomAlbums 的游戏目录下的 `Custom_Albums`。多首歌曲可打包为 `.mdp`。
 
+## 开发版可以怎么改谱
+
+- **只重做副歌。** 选好难度，按住 Shift 在时间尺上拖出 A/B，点击「试编选区」。换个风格或密度，听一遍原谱和试编的击打提示，再决定是否应用。Ctrl+Z 可整次撤销。
+- **保留满意的段落。** 在定位页点击「保护选区」。下次自动重制会保留本档区内的手改音符、留白和跨界长按。
+- **控制不同难度的手感。** 在制谱页分别设置三档密度。导出前点密度图、最密两秒或同轨最短间隔，可回到对应位置检查。
+- **处理多首歌。** 拖入多个音视频或工程建立批次，自动编号可避开同名文件。可暂停、单独重试，或只将成功项打包。
+- **查找功能。** Ctrl+K 可搜索命令。工具里提供离线运行环境检查。命令行可用 `mdc doctor --json`。
+
 ## 软件截图
 
-以下截图来自 Linux 桌面版，使用内置的 Orbit 示例。点击任意截图可查看原图。
+以下为 Linux 开发版的实际窗口，使用内置 Orbit 示例。点击截图查看原图。[旧版工作室界面](docs/images/native.png)保留供对照。
 
-| 制谱与玩法 | 音频裁剪与试听 |
+| 时间尺选区 | 局部试编与对比试听 |
 | :---: | :---: |
-| [![制谱页显示空中长按、地面连打、密度和七项玩法](docs/images/native-arrange.png)](docs/images/native-arrange.png) | [![音频页设置导出区间、增益、淡入淡出和选曲试听](docs/images/native-audio.png)](docs/images/native-audio.png) |
+| [![在上下轨时间尺上选择 A/B 片段](docs/images/studio-06/interval.png)](docs/images/studio-06/interval.png) | [![比较原谱和试编的上下轨、数量和击打提示](docs/images/studio-06/variation.png)](docs/images/studio-06/variation.png) |
 | **导出前检查** | **紧凑窗口** |
-| [![导出 MDM 前检查三档音符与最密区间](docs/images/native-inspect.png)](docs/images/native-inspect.png) | [![800 × 580 窗口中的播放条、双轨时间轴和设置](docs/images/native-compact.png)](docs/images/native-compact.png) |
+| [![三档密度、同轨间隔和曲中休息区间](docs/images/studio-06/review.png)](docs/images/studio-06/review.png) | [![800 × 580 窗口中的播放条和双轨时间轴](docs/images/studio-06/compact.png)](docs/images/studio-06/compact.png) |
 
 ## 从源码构建
 
