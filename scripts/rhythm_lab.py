@@ -9,6 +9,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from musedashcustom.audio import RATE, analyze
+from scripts.measure_onsets import analysis_args
 
 STYLES = (
     "quarter",
@@ -74,14 +75,14 @@ def song(style, bpm, seed, beats=56):
     return audio / np.max(np.abs(audio))
 
 
-def measure(seed, tempos=TEMPOS):
+def measure(seed, tempos=TEMPOS, analyzer=analyze):
     total = 0
     right = 0
     for style in STYLES:
         misses = []
         for bpm in tempos:
             total += 1
-            estimate, _ = analyze(song(style, bpm, seed))
+            estimate, _ = analyzer(song(style, bpm, seed))
             if abs(estimate - bpm) / bpm <= 0.02:
                 right += 1
             else:
@@ -97,7 +98,7 @@ def measure(seed, tempos=TEMPOS):
     print("Within 2%", right, "/", total)
 
 
-def randomized(seed):
+def randomized(seed, analyzer=analyze):
     rng = np.random.default_rng(seed)
     total = 0
     for style in STYLES:
@@ -105,7 +106,7 @@ def randomized(seed):
         for _ in range(32):
             bpm = round(float(rng.uniform(70, 187.5)), 2)
             sound_seed = int(rng.integers(10**8))
-            estimated, _ = analyze(
+            estimated, _ = analyzer(
                 song(style, bpm, sound_seed, beats=int(rng.integers(22, 89)))
             )
             if abs(estimated / bpm - 1) > 0.02:
@@ -124,13 +125,14 @@ if __name__ == "__main__":
     parser.add_argument(
         "--randomized", action="store_true", help="32 tempos and lengths per style"
     )
-    args = parser.parse_args()
+    args, analyzer = analysis_args(parser)
     if args.randomized:
-        randomized(args.seed)
+        randomized(args.seed, analyzer)
     elif args.holdout:
         measure(
             args.seed,
             (75, 81, 87.25, 92, 103, 111, 118, 126.5, 139, 150, 163, 173, 181),
+            analyzer,
         )
     else:
-        measure(args.seed)
+        measure(args.seed, analyzer=analyzer)

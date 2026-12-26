@@ -74,24 +74,54 @@ def metrics(analyzer=analyze):
         )
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+def native_analyzer(binary: Path, reference: Path | None = None):
+    """Compare all reported event times, strengths and lanes, including BPM."""
+    binary = binary.resolve(strict=True)
+    reference = reference.resolve(strict=True) if reference else None
+
+    def invoke(program, payload):
+        result = subprocess.run(
+            [program], input=payload, stdout=subprocess.PIPE, check=True, timeout=60
+        )
+        return json.loads(result.stdout)
+
+    def run(pcm):
+        payload = pcm.astype("<f4", copy=False).tobytes()
+        current = invoke(binary, payload)
+        if reference:
+            previous = invoke(reference, payload)
+            if previous != current:
+                old_bpm, old = previous
+                bpm, new = current
+                index = next(
+                    (i for i, (a, b) in enumerate(zip(old, new)) if a != b),
+                    min(len(old), len(new)),
+                )
+                raise AssertionError(
+                    f"Native analysis differs at {len(pcm)} samples. "
+                    f"BPM {old_bpm} -> {bpm}, {len(old)} -> {len(new)} events, "
+                    f"first differing row {index}: {old[index : index + 1]} -> {new[index : index + 1]}"
+                )
+        return current
+
+    return run
+
+
+def analysis_args(parser):
     parser.add_argument(
         "--native", type=Path, help="Rust measure_onsets example binary"
     )
-    native = parser.parse_args().native
-    if native:
+    parser.add_argument(
+        "--compare",
+        type=Path,
+        help="require identical output from this reference binary",
+    )
+    args = parser.parse_args()
+    if args.compare and not args.native:
+        parser.error("--compare requires --native")
+    return args, native_analyzer(args.native, args.compare) if args.native else analyze
 
-        def run_native(pcm):
-            result = subprocess.run(
-                [native.resolve()],
-                input=pcm.astype("<f4", copy=False).tobytes(),
-                stdout=subprocess.PIPE,
-                check=True,
-                timeout=60,
-            )
-            return json.loads(result.stdout)
 
-        metrics(run_native)
-    else:
-        metrics()
+if __name__ == "__main__":
+    _, analyzer = analysis_args(argparse.ArgumentParser(description=__doc__))
+    metrics(analyzer)
