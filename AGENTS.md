@@ -23,7 +23,7 @@
 - 工程字段的外层适配在 model.rs 的 portable_settings 中。分档参数按简单、困难、大师排序，不能按勾选的导出难度重新编号。导出统计使用已量化的歌曲时间，界面回跳时只加一次裁剪起点。
 - npm ci 后运行 npm run build、npm run format:check、npm run test:web。进入 src-tauri 运行 cargo fmt --check、cargo test --locked --no-default-features、cargo test --locked 和 cargo clippy --locked --all-targets -- -D warnings。只在需要时更新并提交两个锁文件。
 - npm run native:build 编译带内嵌资源的程序。Linux 用 npm run test:desktop 在 Xvfb 里验证实际窗口。scripts/webkit-driver.mjs 驱动的实窗检查会向文件选择器输入测试路径，只允许在专用虚拟显示器中运行。大工程与容量测试见 docs/PERFORMANCE.md 和 scripts/native_fixtures.py。旧版截图用 scripts/screenshots.py 在独立目录复测。
-- 原生实窗测试清单在 .github/workflows/native.yml。拖放和文件选择变更必须复测 test:drop、test:files、test:batch。导入与试听变更另跑 test:video、test:import、test:batch-import。批量队列只保留在本机内存中，重试不可改动成功项。完整 50 项回归入口见 docs/DEVELOPMENT.md。
+- 原生实窗测试清单在 .github/workflows/native.yml。拖放和文件选择变更必须复测 test:drop、test:files、test:batch。导入与试听变更另跑 test:video、test:import、test:batch-import。批量队列只保留在本机内存中，重试不可改动成功项。完整 50 项回归入口见 docs/DEVELOPMENT.md。最近谱包与深检用 test:receipts 验证，不持久化文件路径。
 - 改动选区时运行 `npm run test:recording`、`npm run test:alignment` 和 `npm run test:variation`，三者共用试听和应用。练习谱用 `npm run test:practice` 另测，保持编辑状态、保护区和源文件不变。调整变速或重复逻辑先跑 `cargo test --locked --no-default-features --test practice -- --nocapture` 核对采样时钟。校准不得删除或重排音符，命令行与工作室须保存相同结果。只允许在显式开始后使用当前窗口的按键，工程不得持久化原始按键记录。
 - 原生交付须先运行 npm run check:version、npm run test:release。用 npm run release:native 指向全新目录，使用 scripts/verify_native.py 校验产物、源码提交和两个平台的示例。Python 的 scripts/release.py 仅用于历史实现。
 - 测试音频用项目自带的 Orbit。分析回归参考 docs/PERFORMANCE.md。新增兼容性改动应把 Rust 写出的文件交给旧版与固定上游解析方法复核，保留真实游戏待验收项。
