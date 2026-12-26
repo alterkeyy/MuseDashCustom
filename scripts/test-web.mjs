@@ -491,3 +491,30 @@ test("a main-file rename alone needs no recovery write, a saved edit still does"
     );
   }
 });
+
+import { peakColumns, peakExcerpt } from "../web/src/loudness.ts";
+test("loudness review clips use the export origin exactly once", () => {
+  const input = { duration: 30, start: 12, peak_at: 13 };
+  assert.deepEqual(peakExcerpt(input), { length: 8, offset: 0 });
+  assert.deepEqual(peakExcerpt({ ...input, peak_at: 40 }), {
+    length: 8,
+    offset: 22,
+  });
+  assert.deepEqual(peakExcerpt({ ...input, peak_at: 22 }), {
+    length: 8,
+    offset: 6,
+  });
+  assert.deepEqual(peakExcerpt({ ...input, duration: 3.25 }), {
+    length: 3.25,
+    offset: 0,
+  });
+});
+test("downsampling a long peak plot preserves its strongest transient", () => {
+  const peaks = Array.from({ length: 1199 }, (_, i) =>
+    i === 856 ? -1.1 : -14,
+  );
+  const values = peakColumns(peaks);
+  assert.equal(values.length, 144);
+  assert.equal(Math.max(...values), -1.1);
+  assert.deepEqual(peakColumns([-23, -24, -5]), [-23, -24, -5]);
+});

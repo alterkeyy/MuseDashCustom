@@ -1,3 +1,4 @@
+import type { MixActions } from "./LoudnessPanel";
 import type { Take, RecordedTrial } from "./take";
 import type { Audition } from "./TrialAudio";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -21,6 +22,9 @@ import {
 } from "./model";
 
 import type { BatchResult, QueueActions } from "./useBatch";
+const LoudnessPanel = lazy(() =>
+  import("./LoudnessPanel").then((m) => ({ default: m.LoudnessPanel })),
+);
 const Recording = lazy(() =>
   import("./Recording").then((m) => ({ default: m.Recording })),
 );
@@ -34,6 +38,7 @@ const BatchResults = lazy(() =>
   import("./BatchPanel").then((m) => ({ default: m.BatchResults })),
 );
 export type Popup =
+  | ({ kind: "levels" } & MixActions)
   | { kind: "batchSetup"; files: string[] }
   | { kind: "trial"; target: Target }
   | { kind: "record"; src: string; a: number; b: number }
@@ -421,6 +426,18 @@ export function Dialogs({
         </>,
       );
     }
+    case "levels":
+      return sheet(
+        "响度与峰值",
+        <Suspense fallback={<p>正在整理测量结果…</p>}>
+          <LoudnessPanel
+            {...popup}
+            close={close}
+            volume={volume}
+            go={(t) => go(t, level)}
+          />
+        </Suspense>,
+      );
     case "record":
       return sheet(
         "选区跟拍",

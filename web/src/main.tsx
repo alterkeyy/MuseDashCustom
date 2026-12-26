@@ -1,3 +1,4 @@
+import type { MixReport } from "./loudness";
 import { useRecovery } from "./useRecovery";
 import type { Take, RecordedTrial } from "./take";
 import { useEffect, useRef, useState } from "react";
@@ -393,6 +394,43 @@ function App() {
       });
     });
   }
+  async function measureLoudness() {
+    if (!song || active.current) return;
+    player.pause();
+    const settings = song.settings;
+    await run("测量所选片段的响度与真峰值", async () => {
+      const report = await rpc<MixReport>({ type: "loudness", settings });
+      if (!stillCurrent()) return;
+      show({
+        kind: "levels",
+        report,
+        current: settings.gain,
+        async preview(gain, offset, length) {
+          let data: ArrayBuffer | undefined;
+          await run(
+            "准备峰值附近的试听",
+            async () => {
+              data = await sound({
+                ...settings,
+                gain,
+                preview: offset,
+                length,
+              });
+            },
+            120,
+          );
+          return data;
+        },
+        apply(gain) {
+          close();
+          if (!stillCurrent()) return;
+          patch({ gain });
+          onTab("音频");
+          toast.success("已设置导出增益 " + gain.toFixed(1) + " dB");
+        },
+      });
+    });
+  }
   async function audition() {
     player.pause();
     await run("渲染试听片段", async () => {
@@ -487,6 +525,7 @@ function App() {
     if (id === "open") return open();
     if (song) {
       if (id === "record") return record();
+      if (id === "loudness") return measureLoudness();
       if (id === "trial") return tryChart({ kind: "level" });
       if (
         id === "trial-region" &&
@@ -701,6 +740,7 @@ function App() {
               }}
               {...{ song: view, patch, cover, seek, section, clipboard }}
               time={() => player.currentTime}
+              loudness={measureLoudness}
               preview={audition}
               looping={looping}
               toggleLoop={toggleLoop}

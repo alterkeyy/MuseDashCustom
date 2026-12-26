@@ -1,14 +1,16 @@
-.modal:is([data-panel="trial"], [data-panel="record"]) {
+.modal:is([data-panel="trial"], [data-panel="record"], [data-panel="levels"]) {
   width: min(684px, 92vw);
   padding: 0;
   gap: 0;
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
 }
-.modal:is([data-panel="trial"], [data-panel="record"]) header {
+.modal:is([data-panel="trial"], [data-panel="record"], [data-panel="levels"])
+  header {
   padding: 16px 18px 4px 24px;
 }
-.modal:is([data-panel="trial"], [data-panel="record"]) footer {
+.modal:is([data-panel="trial"], [data-panel="record"], [data-panel="levels"])
+  footer {
   border-top: 1px solid var(--line);
   padding: 14px 24px;
 }
@@ -96,10 +98,12 @@
     gap: 9px;
     padding-bottom: 11px;
   }
-  .modal:is([data-panel="trial"], [data-panel="record"]) header {
+  .modal:is([data-panel="trial"], [data-panel="record"], [data-panel="levels"])
+    header {
     padding-top: 10px;
   }
-  .modal:is([data-panel="trial"], [data-panel="record"]) footer {
+  .modal:is([data-panel="trial"], [data-panel="record"], [data-panel="levels"])
+    footer {
     padding-block: 10px;
   }
 }

@@ -9,6 +9,7 @@ import {
   GitCompareArrows,
   Keyboard,
   ImagePlus,
+  ChartNoAxesColumn,
   LockKeyhole,
   Music2,
   Play,
@@ -49,6 +50,7 @@ type Props = {
   seek: (t: number) => void;
   markers: (m: Markers) => void;
   preview: () => void;
+  loudness: () => void;
   grid: () => void;
   section: (op: string) => void;
   clipboard: boolean;
@@ -114,6 +116,7 @@ export function Inspector({
   seek,
   markers,
   preview,
+  loudness,
   grid,
   section,
   clipboard,
@@ -305,9 +308,13 @@ export function Inspector({
           </div>
           <p>结束填 0 表示曲末。至少保留 3 秒，跨边界的长按会整组移除。</p>
           <div className="pair">
-            {num("增益 · dB", "gain", -24, 12, 0.5)}
+            {num("增益 · dB", "gain", -24, 12, 0.1)}
             {num("淡入淡出 · 秒", "fade", 0, 10, 0.1)}
           </div>
+          <button data-action="loudness" className="wide" onClick={loudness}>
+            <ChartNoAxesColumn />
+            响度检查与增益建议
+          </button>
         </section>
         <section>
           <h2>选曲试听</h2>

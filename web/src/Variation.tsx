@@ -384,10 +384,9 @@ export function TrialComparison({
           name={name}
           key={trial.ticket}
           follow={follow}
-          ticket={trial.ticket}
           length={sample.end - sample.start}
           volume={volume}
-          load={audition}
+          load={(alternate) => audition(trial.ticket!, alternate)}
         />
       )}
       <p>

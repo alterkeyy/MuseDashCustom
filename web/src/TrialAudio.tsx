@@ -13,18 +13,18 @@ export type Audition = (
 // switching takes or closing the dialog cannot leave a second clip playing.
 export function TrialAudio({
   name,
-  ticket,
+  first = "原谱",
   follow,
   volume,
   length,
   load,
 }: {
-  name: "录入" | "试编";
-  ticket: number;
-  follow: (fraction: number) => void;
+  name: "录入" | "试编" | "建议";
+  first?: string;
+  follow?: (fraction: number) => void;
   volume: number;
   length: number;
-  load: Audition;
+  load: (alternate: boolean) => Promise<ArrayBuffer | undefined>;
 }) {
   const audio = useRef<HTMLAudioElement>(null);
   const position = useRef<HTMLInputElement>(null);
@@ -41,7 +41,7 @@ export function TrialAudio({
       player,
       { a: null, b: null },
       (time) => {
-        if (player.hasAttribute("src")) follow(time / length);
+        if (player.hasAttribute("src")) follow?.(time / length);
         if (position.current) position.current.value = String(time);
         if (clock.current)
           clock.current.textContent =
@@ -58,7 +58,7 @@ export function TrialAudio({
       for (const url of urls.values()) URL.revokeObjectURL(url);
       urls.clear();
     };
-  }, [ticket, length, volume, follow]);
+  }, [length, volume, follow]);
 
   async function toggle(alternate: boolean) {
     const player = audio.current;
@@ -71,7 +71,7 @@ export function TrialAudio({
       player.pause();
       let url = cache.current.get(alternate);
       if (!url) {
-        const bytes = await load(ticket, alternate);
+        const bytes = await load(alternate);
         if (!bytes || player !== audio.current) return;
         url = URL.createObjectURL(new Blob([bytes], { type: "audio/ogg" }));
         cache.current.set(alternate, url);
@@ -100,12 +100,12 @@ export function TrialAudio({
     <div
       className="trial-audio"
       role="group"
-      aria-label={"原谱和" + name + "击打对比试听"}
+      aria-label={first + "和" + name + "对比试听"}
     >
       <Headphones aria-hidden />
       {([false, true] as const).map((alt) => {
         const active = alt === side && playing;
-        const title = alt ? name : "原谱";
+        const title = alt ? name : first;
         return (
           <button
             key={title}

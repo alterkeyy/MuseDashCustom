@@ -4,6 +4,7 @@ import { Command } from "cmdk";
 import { useState } from "react";
 import {
   AudioLines,
+  ChartNoAxesColumn,
   Disc3,
   FileAudio,
   FileCheck2,
@@ -183,6 +184,13 @@ export function Toolbox({
         detail: "BPM、偏移、密度与玩法",
         icon: SlidersHorizontal,
         aliases: "zhipu 变速 重新生成 长按 双押",
+      },
+      {
+        id: "loudness",
+        name: "响度检查与增益建议",
+        detail: "测量当前导出范围，比较峰值附近的音量",
+        icon: ChartNoAxesColumn,
+        aliases: "xiangdu zengyi lufs true peak dBTP volume gain 音量",
       },
       {
         id: "position",
