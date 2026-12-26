@@ -44,12 +44,12 @@ await withStudio(
     assert.ok(first > 100, "layout height");
     console.log("Orbit", initial, "gestures at height", first);
     // Use the native pointer input path, including setPointerCapture during a drag.
-    const [from, to, y] = await js(`
+    const [from, to, y, doubleX, rulerY] = await js(`
     const brush=document.querySelector('[aria-label="音符画笔"]');
     brush.value='0F';brush.dispatchEvent(new Event("change",{bubbles:true}));
     const r=document.querySelector(".timeline canvas").getBoundingClientRect();
     const x=t=>Math.round(r.left+24+t*(r.width-48)/8);
-    return [x(.125),x(.375),Math.round(r.top+30+(r.height-30)/4)];
+    return [x(.125),x(.375),Math.round(r.top+30+(r.height-30)/4),x(1),Math.round(r.top+10)];
   `);
     const move = (x) => ({
       type: "pointerMove",
@@ -58,28 +58,60 @@ await withStudio(
       x,
       y,
     });
-    await send("/actions", {
-      actions: [
-        {
-          type: "pointer",
-          id: "mouse",
-          parameters: { pointerType: "mouse" },
-          actions: [
-            move(from),
-            { type: "pointerDown", button: 0 },
-            move(to),
-            { type: "pointerUp", button: 0 },
-          ],
-        },
-      ],
-    });
+    const gesture = (actions) =>
+      send("/actions", {
+        actions: [
+          {
+            type: "pointer",
+            id: "mouse",
+            parameters: { pointerType: "mouse" },
+            actions,
+          },
+        ],
+      });
+    const draw = (a, b) =>
+      gesture([
+        move(a),
+        { type: "pointerDown", button: 0 },
+        move(b),
+        { type: "pointerUp", button: 0 },
+      ]);
+    await draw(from, to);
     await until(
       async () => (await count()) === initial + 1,
       "drag to draw a hold",
     );
     assert.match(await text(".selection"), /长按.*00:00.125.*00:00.375/);
+    await draw(to, Math.round((from + to) / 2));
+    await until(
+      async () => (await text(".selection")).includes("00:00.250"),
+      "resize the hold from its tail",
+    );
+    assert.equal(await count(), initial + 1);
+    await click('[aria-label="撤销"]');
+    await until(
+      async () =>
+        !(await present(".busy")) &&
+        (await present('[aria-label="重做"]:enabled')),
+      "undo hold resize",
+    );
     await click('[aria-label="撤销"]');
     await until(async () => (await count()) === initial, "undo entire hold");
+    await gesture([
+      { ...move(doubleX), y: rulerY },
+      { type: "pointerDown", button: 2 },
+      { type: "pointerUp", button: 2 },
+    ]);
+    await until(async () => !(await present(".busy")), "ruler context click");
+    assert.equal(
+      await count(),
+      initial,
+      "ruler context click must not remove a double",
+    );
+    assert.ok(
+      await present('[aria-label="撤销"]:disabled'),
+      "ruler click created history",
+    );
     await click(".tools .seg button:first-child");
     console.log("Native pointer hold OK");
     await click(".play");

@@ -1,3 +1,10 @@
+import {
+  crossingRange,
+  hitNote,
+  lowerBound,
+  neighbor,
+  rangeIndices,
+} from "../web/src/noteIndex.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mergeEdit } from "../web/src/edits.ts";
@@ -57,4 +64,95 @@ test("manual grid removal and region edits affect different parts of the view", 
   });
   assert.deepEqual(shifted.charts, { 1: [], 2: [other], 3: [hold] });
   assert.equal(shifted.offset, 20);
+});
+
+test("nearest gesture wins at high density; the ruler is not a third lane", () => {
+  const chart = [
+    [1, 11, "01", 1],
+    [1.1, 11, "04", 1.1],
+    [1.2, 11, "0E", 1.2],
+  ];
+  const index = rangeIndices(chart);
+  assert.equal(hitNote(chart, index, 1.096, 11, 0.14), 1);
+  assert.equal(hitNote(chart, index, 1.2, 12, 0.14), 2);
+  assert.equal(hitNote(chart, index, 1.2, 0, 0.14), -1);
+  assert.equal(hitNote(chart, index, 0.7, 11, 0.12), -1);
+});
+test("long holds remain selectable past opposite-lane hits", () => {
+  const chart = [
+    [0, 11, "0F", 120],
+    ...[1, 5, 60, 90, 110, 115].map((t) => [t, 12, "04", t]),
+    [120.12, 11, "01", 120.12],
+    [125, 12, "0G", 126],
+  ];
+  const index = rangeIndices(chart);
+  assert.deepEqual(index, [0, 8]);
+  assert.equal(crossingRange(chart, index, lowerBound(chart, 110), 110), 0);
+  assert.equal(crossingRange(chart, index, lowerBound(chart, 121), 121), -1);
+  assert.equal(hitNote(chart, index, 110, 12, 0.1), 5);
+  assert.equal(hitNote(chart, index, 110, 11, 0.1), 0);
+  assert.equal(hitNote(chart, index, 120.1, 11, 0.2), 7);
+  assert.equal(hitNote(chart, index, 125.5, 12, 0.02), 8);
+  assert.equal(hitNote(chart, index, 125.5, 11, 0.02), -1);
+});
+test("navigation handles empty charts, seek tolerance and the final 10k row", () => {
+  const chart = Array.from({ length: 10000 }, (_, i) => [
+    i / 10,
+    11,
+    "04",
+    i / 10,
+  ]);
+  assert.equal(hitNote([], [], 5, 12, 0.02), -1);
+  assert.equal(neighbor(chart, 0, -1), -1);
+  assert.equal(neighbor(chart, 999.8002, 1), 9999);
+  assert.equal(neighbor(chart, 999.8999, -1), 9998);
+  assert.equal(neighbor(chart, 999.9, 1), 10000);
+  assert.equal(lowerBound(chart, 999.9), 9999);
+  let reads = 0;
+  const proxy = new Proxy(chart, {
+    get(t, k, r) {
+      if (k !== "length") reads++;
+      return Reflect.get(t, k, r);
+    },
+  });
+  assert.equal(hitNote(proxy, [], 999.9, 11, 0.02), 9999);
+  assert.ok(reads < 30, "hit test scanned a full long chart");
+});
+
+test("indexed picking agrees with full search on mixed hold, double and tap charts", () => {
+  const chart = [];
+  for (let bar = 0; bar < 32; bar++) {
+    const t = bar * 4;
+    chart.push(
+      [t, 11, "0F", t + 1.2],
+      [t + 0.3, 12, "01", t + 0.3],
+      [t + 0.6, 12, "04", t + 0.6],
+      [t + 1.4, 11, "0E", t + 1.4],
+      [t + 2, 12, "0G", t + 3],
+      [t + 3.25, 12, "0A", t + 3.25],
+    );
+  }
+  const holds = rangeIndices(chart);
+  for (const lane of [11, 12]) {
+    for (const radius of [0.028, 0.13, 0.54]) {
+      for (let cursor = -0.1; cursor < 128.2; cursor += 0.08713) {
+        let best = -1,
+          bestDistance = Infinity;
+        chart.forEach(([a, l, c, b], index) => {
+          if (
+            (l !== lane && c !== "0E") ||
+            b < cursor - radius ||
+            a > cursor + radius
+          )
+            return;
+          const distance = Math.max(a - cursor, cursor - b, 0);
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            best = index;
+          }
+        });
+        assert.equal(hitNote(chart, holds, cursor, lane, radius), best);
+      }
+    }
+  }
 });

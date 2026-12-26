@@ -17,6 +17,8 @@ import {
   type Song,
 } from "./model";
 
+import { crossingRange, hitNote, lowerBound, rangeIndices } from "./noteIndex";
+
 type Props = {
   song: Song;
   level: number;
@@ -29,6 +31,7 @@ type Props = {
   select: (index: number) => void;
   change: (index: number | null, note: Note | null) => void;
   onZoom: (inward: boolean) => void;
+  pause: () => void;
 };
 type Drag = {
   x: number;
@@ -37,6 +40,8 @@ type Drag = {
   index: number;
   origin: number;
   resize: boolean;
+  pointerId: number;
+  chart: Note[];
 };
 const air = "#69e6cc",
   ground = "#ff987b",
@@ -62,6 +67,7 @@ function glyph(
   code: string,
   r: number,
   selected: boolean,
+  width: number,
 ) {
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
@@ -83,7 +89,10 @@ function glyph(
     pill(r, r * 2, color);
     pill(r - 3, r * 2 - 6, "#22213c");
     pill(r - 3, r * 2 - 6, color + "44");
-    for (let p = r + 5; p < w - r; p += code === "0G" ? 6 : 13) {
+    const step = code === "0G" ? 6 : 13;
+    // Keep the pattern anchored to the head but never loop across off-screen bars.
+    const start = r + 5 + Math.max(0, Math.floor((-x - r - 5) / step)) * step;
+    for (let p = start; p < Math.min(w - r, width - x + 2); p += step) {
       line(ctx, p, -r * 0.42, code === "0G" ? 2 : 1, r * 0.84, color + "ba");
     }
     dot(w, 0, r - 2, color);
@@ -136,16 +145,28 @@ function sizeCanvas(canvas: HTMLCanvasElement) {
   return { ctx, width, height };
 }
 
-// Binary search also considers the last hold spanning the left edge.
-function firstVisible(notes: Note[], start: number) {
-  let lo = 0,
-    hi = notes.length;
-  while (lo < hi) {
-    const m = (lo + hi) >> 1;
-    if (notes[m][0] < start) lo = m + 1;
-    else hi = m;
+// One alpha mask per waveform and viewport. Playback only moves the
+// selection tint, viewport boundaries and playhead over this surface.
+function renderWave(canvas: HTMLCanvasElement, wave: number[]) {
+  const { width, height } = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const layer = document.createElement("canvas");
+  layer.width = Math.max(1, Math.round(width * dpr));
+  layer.height = Math.max(1, Math.round(height * dpr));
+  const ctx = layer.getContext("2d")!;
+  ctx.scale(dpr, dpr);
+  for (let x = 0; x < width; x += 3) {
+    const start = Math.floor((x / width) * wave.length);
+    const stop = Math.min(
+      wave.length,
+      Math.ceil(((x + 3) / width) * wave.length),
+    );
+    let power = 0;
+    for (let i = start; i < stop; i++) power = Math.max(power, wave[i]);
+    const h = Math.max(2, Math.min(1, Math.sqrt(power)) * height * 0.84);
+    line(ctx, x, (height - h) * 0.5, 2, h, "#747499");
   }
-  return lo;
+  return layer;
 }
 
 export function Timeline({
@@ -160,19 +181,19 @@ export function Timeline({
   select,
   change,
   onZoom,
+  pause,
 }: Props) {
   const overview = useRef<HTMLCanvasElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
+  const layer = useRef<HTMLCanvasElement | null>(null);
   const [rev, paint] = useState(0);
-  const [drag, setDrag] = useState<Drag | null>(null),
+  const [pointer, setDrag] = useState<Drag | null>(null),
     [ghost, setGhost] = useState<Note | null>(null);
   const cfg = song.settings,
     notes = song.charts[level],
     max = song.duration;
-  const holds = useMemo(
-    () => notes.map((n, i) => (range(n[2]) ? i : -1)).filter((i) => i !== -1),
-    [notes],
-  );
+  const holds = useMemo(() => rangeIndices(notes), [notes]);
+  const drag = pointer?.chart === notes ? pointer : null;
   const map = useMemo(
     () => tempoMap(cfg, currentGrid(song, level)),
     [cfg, song.grids, song.estimated, level],
@@ -183,35 +204,31 @@ export function Timeline({
     const resize = new ResizeObserver(() => paint((v) => v + 1));
     resize.observe(canvas.current!);
     resize.observe(overview.current!);
-    return () => resize.disconnect();
+    const invalidate = () => paint((v) => v + 1);
+    window.addEventListener("resize", invalidate);
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("resize", invalidate);
+    };
   }, []);
+  useLayoutEffect(() => {
+    layer.current = renderWave(overview.current!, song.wave);
+  }, [rev, song.wave]);
+  useLayoutEffect(() => {
+    setGhost(null);
+    setDrag(null);
+  }, [notes, span]);
   useLayoutEffect(() => {
     const { ctx, width, height } = sizeCanvas(overview.current!);
     const px = width / max;
+    if (layer.current) ctx.drawImage(layer.current, 0, 0, width, height);
+    ctx.save();
+    ctx.globalCompositeOperation = "source-atop";
+    line(ctx, origin * px, 0, span * px, height, "#b29be8");
+    line(ctx, 0, 0, time * px, height, lavender);
+    ctx.globalCompositeOperation = "destination-over";
     line(ctx, origin * px, 0, span * px, height, "#b29af525");
-    for (let x = 0; x < width; x += 3) {
-      const start = Math.floor((x / width) * song.wave.length);
-      let power = 0;
-      for (
-        let i = start;
-        i < Math.ceil(((x + 3) / width) * song.wave.length);
-        i++
-      )
-        power = Math.max(power, song.wave[i] || 0);
-      const h = Math.max(2, Math.min(1, Math.sqrt(power)) * height * 0.84);
-      line(
-        ctx,
-        x,
-        (height - h) / 2,
-        2,
-        h,
-        x < time * px
-          ? lavender
-          : x >= origin * px && x <= (origin + span) * px
-            ? "#b29be8"
-            : "#747499",
-      );
-    }
+    ctx.restore();
     for (const t of [origin, origin + span])
       line(ctx, bound(t * px, 0, width - 1), 0, 1, height, lavender);
     const { a, b, bookmarks } = song.markers;
@@ -222,7 +239,17 @@ export function Timeline({
     for (const t of [cfg.start, cfg.end || max])
       if (t > 0 && t < max) line(ctx, t * px, 0, 2, height, ground);
     line(ctx, time * px, 0, 2, height, "white");
-  }, [rev, song, time, max, origin, span]);
+  }, [
+    rev,
+    song.wave,
+    song.markers,
+    cfg.start,
+    cfg.end,
+    time,
+    max,
+    origin,
+    span,
+  ]);
 
   useLayoutEffect(() => {
     const { ctx, width, height } = sizeCanvas(canvas.current!);
@@ -279,7 +306,8 @@ export function Timeline({
       }
       if (i) line(ctx, x(s.time), ruler, 1, height - ruler, "#ffd788");
     }
-    const first = firstVisible(notes, origin - (pad + 20) / scale);
+    const from = origin - (pad + 20) / scale;
+    const first = lowerBound(notes, from);
     const draw = ([t, l, code, end]: Note, index: number) => {
       const alpha =
         t < cfg.start || end >= (cfg.end || max)
@@ -292,7 +320,17 @@ export function Timeline({
       if (code === "0E") {
         line(ctx, x(t) - 1, y(11), 2, h, lavender + "8f");
         for (const lane of [11, 12])
-          glyph(ctx, x(t), y(lane), 0, lavender, code, r, selected === index);
+          glyph(
+            ctx,
+            x(t),
+            y(lane),
+            0,
+            lavender,
+            code,
+            r,
+            selected === index,
+            width,
+          );
       } else
         glyph(
           ctx,
@@ -303,14 +341,15 @@ export function Timeline({
           code,
           rad,
           selected === index,
+          width,
         );
       ctx.globalAlpha = 1;
     };
-    for (const i of holds)
-      if (i < first && x(notes[i][3]) > -16) draw(notes[i], i);
+    const crossing = crossingRange(notes, holds, first, from);
+    if (crossing >= 0) draw(notes[crossing], crossing);
     for (let i = first; i < notes.length && x(notes[i][0]) <= width + 16; i++)
       draw(notes[i], i);
-    if (ghost) draw(ghost, -2);
+    if (ghost && drag) draw(ghost, -2);
     for (const [ms] of song.markers.bookmarks)
       line(ctx, x(ms * 0.001), ruler, 1, height - ruler, "#ffe08080");
     const cursor = x(time);
@@ -330,6 +369,7 @@ export function Timeline({
     holds,
     cfg,
     ghost,
+    drag,
     selected,
     map,
     song.markers,
@@ -339,28 +379,33 @@ export function Timeline({
     const rect = event.currentTarget.getBoundingClientRect(),
       x = event.clientX - rect.left,
       y = event.clientY - rect.top;
-    const scale = (rect.width - 48) / span,
-      t = bound(origin + (x - 24) / scale, 0, max);
-    const lane = y < ruler ? 0 : y < (rect.height + ruler) / 2 ? 11 : 12;
-    const index = notes.findIndex(
-      ([a, l, c, b]) =>
-        (l === lane || c === "0E") &&
-        t >= a - 12 / scale &&
-        t <= b + 12 / scale,
-    );
+    const scale = Math.max(1, rect.width - 48) / span;
+    const cursor = origin + (x - 24) / scale;
+    const t = bound(cursor, 0, max);
+    const lane =
+      y < ruler || y > rect.height
+        ? 0
+        : y < (rect.height + ruler) / 2
+          ? 11
+          : 12;
+    const index = hitNote(notes, holds, cursor, lane, 12 / scale);
     return {
       t,
       x,
       lane,
       index,
       origin,
+      chart: notes,
+      pointerId: event.pointerId,
       resize:
         index !== -1 &&
         range(notes[index][2]) &&
-        Math.abs(t - notes[index][3]) * scale < 11,
+        Math.abs(cursor - notes[index][3]) * scale < 11 &&
+        Math.abs(cursor - notes[index][3]) < Math.abs(cursor - notes[index][0]),
     };
   }
   function begin(e: PointerEvent<HTMLCanvasElement>) {
+    if (!e.isPrimary || drag) return;
     const p = position(e);
     if (e.button === 2) {
       if (p.index >= 0) change(p.index, null);
@@ -371,12 +416,13 @@ export function Timeline({
       seek(p.t);
       return;
     }
+    if (brush || p.index !== -1) pause();
     e.currentTarget.setPointerCapture(e.pointerId);
     setDrag(p);
     select(p.index);
   }
   function preview(e: PointerEvent<HTMLCanvasElement>): Note | null {
-    if (!drag) return null;
+    if (!drag || drag.pointerId !== e.pointerId) return null;
     const p = position(e),
       snapTo = (v: number) => bound(snapTime(v, snap, map), 0, max - 0.001);
     if (drag.index !== -1) {
@@ -396,7 +442,7 @@ export function Timeline({
     return [Math.min(t, end), drag.lane, brush, Math.max(t, end)];
   }
   function finish(e: PointerEvent<HTMLCanvasElement>) {
-    if (!drag) return;
+    if (!drag || drag.pointerId !== e.pointerId || e.button !== 0) return;
     const note = preview(e);
     if (note) change(drag.index === -1 ? null : drag.index, note);
     else seek(drag.index === -1 ? drag.t : notes[drag.index][0]);
@@ -449,17 +495,41 @@ export function Timeline({
           onContextMenu={(e) => e.preventDefault()}
           onPointerDown={begin}
           onPointerMove={(e) => {
+            if (!e.isPrimary) return;
             if (drag) setGhost(preview(e));
             else {
-              const i = position(e).index;
-              e.currentTarget.title =
-                i >= 0 ? labels[notes[i][2]] + " · " + clock(notes[i][0]) : "";
+              const { index: i, resize } = position(e);
+              const tip =
+                i >= 0
+                  ? labels[notes[i][2]] +
+                    " · " +
+                    clock(notes[i][0]) +
+                    (resize ? " · 拖动尾部调整时长" : "")
+                  : "";
+              const cursor = resize
+                ? "ew-resize"
+                : i >= 0
+                  ? "grab"
+                  : brush
+                    ? "crosshair"
+                    : "pointer";
+              if (e.currentTarget.title !== tip) e.currentTarget.title = tip;
+              if (e.currentTarget.style.cursor !== cursor)
+                e.currentTarget.style.cursor = cursor;
             }
           }}
           onPointerUp={finish}
-          onPointerCancel={() => {
-            setDrag(null);
-            setGhost(null);
+          onLostPointerCapture={(e) => {
+            if (e.isPrimary) {
+              setDrag(null);
+              setGhost(null);
+            }
+          }}
+          onPointerCancel={(e) => {
+            if (e.isPrimary) {
+              setDrag(null);
+              setGhost(null);
+            }
           }}
         />
       </div>

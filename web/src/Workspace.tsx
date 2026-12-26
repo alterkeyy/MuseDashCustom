@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { type Capacity, overflowed } from "./useTiming";
+import { lowerBound, neighbor } from "./noteIndex";
 import { Timeline } from "./Timeline";
 import { bound, clock, labels, levels, type Song, type Note } from "./model";
 
@@ -102,8 +103,11 @@ export function Workspace({
   const selectedAfterEdit = useRef<number | null>(null);
   useLayoutEffect(() => {
     const next = selectedAfterEdit.current;
+    const index = next === null ? -1 : lowerBound(chart, next - 1e-7);
     select(
-      next === null ? -1 : chart.findIndex((n) => Math.abs(n[0] - next) < 1e-7),
+      next !== null && chart[index] && Math.abs(chart[index][0] - next) < 1e-7
+        ? index
+        : -1,
     );
     selectedAfterEdit.current = null;
   }, [level, chart]);
@@ -150,11 +154,7 @@ export function Workspace({
   const resize = (more: boolean) =>
     setZoom((z) => bound(z * (more ? 0.5 : 2), 2, 32));
   function next(direction: number) {
-    let i = chart.findIndex(
-      (n) => n[0] > player.currentTime + (direction > 0 ? 0.002 : -0.002),
-    );
-    if (i < 0) i = chart.length;
-    if (direction < 0) i--;
+    const i = neighbor(chart, player.currentTime, direction);
     if (chart[i]) {
       select(i);
       seek(chart[i][0]);
@@ -338,6 +338,7 @@ export function Workspace({
             change,
           }}
           onZoom={resize}
+          pause={() => player.pause()}
         />
         <div className="tools">
           <div className="seg">
