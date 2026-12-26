@@ -26,9 +26,9 @@ import {
   type Probe,
   type Report,
   type Settings,
-  type Snapshot,
   type Song,
 } from "./model";
+import { mergeEdit, type EditResult } from "./edits";
 import { Dialogs, type Popup } from "./Dialogs";
 import { type Capacity, useTiming, overflowed } from "./useTiming";
 import { Workspace } from "./Workspace";
@@ -214,7 +214,10 @@ function App() {
   }
   async function edit(edit: object) {
     return run("更新谱面", async () => {
-      const data = await rpc<Snapshot>({ type: "edit", edit });
+      const data = mergeEdit(
+        song!,
+        await rpc<EditResult>({ type: "edit", edit }),
+      );
       if (data.settings) {
         baseline.current = data.settings;
         data.settings = { ...song!.settings, ...generation(data.settings) };

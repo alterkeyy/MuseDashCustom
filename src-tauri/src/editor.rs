@@ -1,4 +1,4 @@
-//! Edits operate on complete gestures. History owns changed lanes only, never audio or PCM.
+//! Each undo step retains a gesture, one changed chart, a grid, a shift or a rebuild.
 use crate::{document::Document, model::*};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -21,46 +21,96 @@ pub fn gestures(notes: &[Note]) -> Result<Vec<Gesture>> {
         .collect()
 }
 
-fn replace(
-    chart: &[Note],
+/// An insertion/deletion/move is reversible in logical indices even when the
+/// raw endpoints surround taps on the opposite lane.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Placed {
+    pub index: usize,
+    pub value: Gesture,
+}
+
+impl Placed {
+    fn at(chart: &[Note], index: usize, (a, b): (usize, usize)) -> Self {
+        Self {
+            index,
+            value: Gesture(chart[a].0, chart[a].1, chart[a].2.clone(), chart[b].0),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct PointChange {
+    before: Option<Placed>,
+    after: Option<Placed>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Impact {
+    Note {
+        level: u8,
+        remove: Option<usize>,
+        insert: Option<Placed>,
+    },
+    Level(u8),
+    Grids,
+    AllCharts,
+    Rebuilt,
+}
+
+enum Source {
+    User { duration: f64 },
+    History,
+}
+
+fn modify(
+    chart: &mut Chart,
     index: Option<usize>,
     value: Option<Gesture>,
-    duration: f64,
-) -> Result<Chart> {
-    let mut next = chart.to_owned();
+    source: Source,
+) -> Result<PointChange> {
     ensure!(index.is_some() || value.is_some(), "请先选择音符");
-    if let Some(i) = index {
-        let (a, b) = *groups(chart)?.get(i).context("选择已失效，请重新选择")?;
-        if b != a {
+    let mut next = chart.clone();
+    let before = if let Some(index) = index {
+        let (a, b) = *groups(chart)?
+            .get(index)
+            .context("选择已失效，请重新选择")?;
+        if a != b {
             next.remove(b);
         }
         next.remove(a);
-    }
+        Some(Placed::at(chart, index, (a, b)))
+    } else {
+        None
+    };
+    let inserted_time = value.as_ref().map(|v| v.0);
     if let Some(Gesture(start, lane, code, end)) = value {
-        ensure!(
-            matches!(lane, 11 | 12) && CODES.contains(&code.as_str()),
-            "轨道或画笔无效"
-        );
         let note = Note(start, lane, code.clone());
-        ensure!(
-            start >= 0. && start < duration && end < duration,
-            "音符超出歌曲范围"
-        );
-        if note.range() {
-            ensure!(end - start >= 0.08, "长按或连打至少持续 80 毫秒");
-            for (a, b) in groups(&next)? {
-                if next[a].range() {
-                    ensure!(end < next[a].0 || next[b].0 < start, "持续段不可重叠");
+        if let Source::User { duration } = source {
+            ensure!(
+                matches!(lane, 11 | 12) && CODES.contains(&code.as_str()),
+                "轨道或画笔无效"
+            );
+            ensure!(
+                start >= 0. && start < duration && end < duration,
+                "音符超出歌曲范围"
+            );
+            if note.range() {
+                ensure!(end - start >= 0.08 - 1e-8, "长按或连打至少持续 80 毫秒");
+                for (a, b) in groups(&next)? {
+                    if next[a].range() {
+                        ensure!(end < next[a].0 || next[b].0 < start, "持续段不可重叠");
+                    }
                 }
+            } else {
+                ensure!(start == end, "请使用单点画笔");
             }
-        } else {
-            ensure!(start == end, "请使用单点画笔");
+            let clear = next
+                .iter()
+                .all(|n| (n.0 - start).abs() >= 0.06 - 1e-8 && (n.0 - end).abs() >= 0.06 - 1e-8);
+            ensure!(clear, "与已有音符间隔不足 60 毫秒");
         }
-        ensure!(
-            next.iter()
-                .all(|n| (n.0 - start).abs() >= 0.06 - 1e-8 && (n.0 - end).abs() >= 0.06 - 1e-8),
-            "与已有音符间隔不足 60 毫秒"
-        );
+        // Replaying a saved edit must also accept imported gestures with a
+        // shorter interval, or notes shifted outside the playback range.
         if code == "0E" {
             next.push(Note::new(start, 11, "0E"));
             next.push(Note::new(start, 12, "0E"));
@@ -72,8 +122,17 @@ fn replace(
         }
         sort(&mut next);
     }
-    groups(&next)?;
-    Ok(next)
+    let logical = groups(&next)?;
+    let after = if let Some(t) = inserted_time {
+        let index = logical
+            .binary_search_by(|&(a, _)| next[a].0.total_cmp(&t))
+            .map_err(|_| anyhow::anyhow!("找不到编辑后的音符"))?;
+        Some(Placed::at(&next, index, logical[index]))
+    } else {
+        None
+    };
+    *chart = next;
+    Ok(PointChange { before, after })
 }
 
 #[derive(Deserialize)]
@@ -109,14 +168,29 @@ pub enum Edit {
 }
 
 enum Change {
+    Point(u8, PointChange),
     Chart(u8, Chart),
     Shift(i32),
     Rebuild(BTreeMap<u8, Chart>, Box<Settings>),
     Grid(u8, Option<Grid>),
 }
 impl Change {
+    fn impact(&self) -> Impact {
+        match self {
+            Self::Point(level, point) => Impact::Note {
+                level: *level,
+                remove: point.before.as_ref().map(|p| p.index),
+                insert: point.after.clone(),
+            },
+            Self::Chart(level, _) => Impact::Level(*level),
+            Self::Grid(..) => Impact::Grids,
+            Self::Shift(..) => Impact::AllCharts,
+            Self::Rebuild(..) => Impact::Rebuilt,
+        }
+    }
     fn size(&self) -> usize {
         match self {
+            Self::Point(..) => 2,
             Self::Chart(_, c) => c.len(),
             Self::Rebuild(c, _) => c.values().map(Vec::len).sum(),
             Self::Grid(..) | Self::Shift(_) => 0,
@@ -129,7 +203,18 @@ impl Change {
                 p.shift(*offset, duration)?;
                 *offset = current;
             }
-            Self::Chart(level, c) => std::mem::swap(c, p.charts.get_mut(level).unwrap()),
+            Self::Point(level, step) => {
+                let chart = p.charts.get_mut(level).context("无效难度")?;
+                *step = modify(
+                    chart,
+                    step.after.as_ref().map(|p| p.index),
+                    step.before.as_ref().map(|p| p.value.clone()),
+                    Source::History,
+                )?;
+            }
+            Self::Chart(level, c) => {
+                std::mem::swap(c, p.charts.get_mut(level).context("无效难度")?)
+            }
             Self::Rebuild(charts, cfg) => {
                 std::mem::swap(charts, &mut p.charts);
                 std::mem::swap(cfg.as_mut(), &mut p.settings);
@@ -168,23 +253,24 @@ impl History {
             self.past.pop_front();
         }
     }
-    /// Returns true when the generation controls must be refreshed.
-    pub fn apply(&mut self, doc: &mut Document, edit: Edit) -> Result<bool> {
+    /// Report precisely the state affected by this step, including inverse edits.
+    pub fn apply(&mut self, doc: &mut Document, edit: Edit) -> Result<Impact> {
         let p = &mut doc.project;
         let change = match edit {
             Edit::Undo => {
-                let mut c = self.past.pop_back().context("没有可撤销的编辑")?;
+                let c = self.past.back_mut().context("没有可撤销的编辑")?;
                 c.swap(p, doc.duration)?;
-                let rebuilt = matches!(c, Change::Rebuild(..));
-                self.future.push(c);
-                return Ok(rebuilt);
+                let impact = c.impact();
+                self.future.push(self.past.pop_back().unwrap());
+                return Ok(impact);
             }
             Edit::Redo => {
-                let mut c = self.future.pop().context("没有可重做的编辑")?;
+                let c = self.future.last_mut().context("没有可重做的编辑")?;
                 c.swap(p, doc.duration)?;
-                let rebuilt = matches!(c, Change::Rebuild(..));
-                self.push(c);
-                return Ok(rebuilt);
+                let impact = c.impact();
+                let change = self.future.pop().unwrap();
+                self.push(change);
+                return Ok(impact);
             }
             Edit::Shift { offset } => {
                 let previous = p.settings.offset;
@@ -197,8 +283,15 @@ impl History {
                 value,
             } => {
                 let chart = p.charts.get_mut(&level).context("无效难度")?;
-                let next = replace(chart, index, value, doc.duration)?;
-                Change::Chart(level, std::mem::replace(chart, next))
+                let point = modify(
+                    chart,
+                    index,
+                    value,
+                    Source::User {
+                        duration: doc.duration,
+                    },
+                )?;
+                Change::Point(level, point)
             }
             Edit::Region {
                 level,
@@ -235,15 +328,114 @@ impl History {
             }
         };
         self.future.clear();
-        let rebuilt = matches!(change, Change::Rebuild(..));
+        let impact = change.impact();
         self.push(change);
-        Ok(rebuilt)
+        Ok(impact)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn replace(
+        chart: &[Note],
+        index: Option<usize>,
+        value: Option<Gesture>,
+        duration: f64,
+    ) -> Result<Chart> {
+        let mut next = chart.to_vec();
+        modify(&mut next, index, value, Source::User { duration })?;
+        Ok(next)
+    }
+    #[test]
+    fn single_edits_return_the_canonical_indices_and_can_be_replayed() -> Result<()> {
+        let mut chart = vec![
+            Note::new(1., 11, "0F"),
+            Note::new(1.5, 12, "04"),
+            Note::new(2., 11, "0F"),
+            Note::new(2.5, 12, "01"),
+        ];
+        let original = chart.clone();
+        let mut saved = History::default();
+        let mut project = Project {
+            version: 1,
+            settings: Settings::default(),
+            charts: BTreeMap::from([(3, chart.clone())]),
+            events: vec![],
+            grids: Default::default(),
+            markers: Default::default(),
+        };
+        let change = modify(
+            &mut chart,
+            Some(0),
+            Some(Gesture(3., 12, "0E".into(), 3.)),
+            Source::User { duration: 4. },
+        )?;
+        project.charts.insert(3, chart.clone());
+        let mut operation = Change::Point(3, change);
+        let forward = operation.impact();
+        assert_eq!(
+            forward,
+            Impact::Note {
+                level: 3,
+                remove: Some(0),
+                insert: Some(Placed {
+                    index: 2,
+                    value: Gesture(3., 11, "0E".into(), 3.)
+                })
+            }
+        );
+        operation.swap(&mut project, 4.)?;
+        assert_eq!(project.charts[&3], original);
+        assert_eq!(
+            operation.impact(),
+            Impact::Note {
+                level: 3,
+                remove: Some(2),
+                insert: Some(Placed {
+                    index: 0,
+                    value: Gesture(1., 11, "0F".into(), 2.)
+                })
+            }
+        );
+        operation.swap(&mut project, 4.)?;
+        assert_eq!(operation.impact(), forward);
+        assert_eq!(project.charts[&3], chart);
+        saved.push(operation);
+        assert_eq!(saved.past.back().unwrap().size(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn undo_preserves_short_imported_notes_and_shifted_tails() -> Result<()> {
+        for first in [-0.01, 0.2] {
+            let original = vec![
+                Note::new(first, 11, "01"),
+                Note::new(first + 0.04, 11, "04"),
+            ];
+            let mut chart = original.clone();
+            let removed = modify(&mut chart, Some(0), None, Source::User { duration: 1. })?;
+            let before = removed.before.unwrap();
+            let restored = modify(
+                &mut chart,
+                None,
+                Some(before.value.clone()),
+                Source::History,
+            )?;
+            assert_eq!(restored.after, Some(before));
+            assert_eq!(chart, original);
+            assert!(modify(
+                &mut chart,
+                None,
+                Some(Gesture(0.25, 11, "0F".into(), 0.31)),
+                Source::User { duration: 1. }
+            )
+            .is_err());
+            assert_eq!(chart, original);
+        }
+        Ok(())
+    }
+
     #[test]
     fn edit_pairs_atomically() -> Result<()> {
         let range = |a, b| Some(Gesture(a, 11, "0F".into(), b));

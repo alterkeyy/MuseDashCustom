@@ -27,6 +27,7 @@ jobs:
       - run: node --version
       - run: npm ci
       - run: npm run format:check
+      - run: npm run test:web
       - run: npm audit --omit=dev --audit-level=high
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features

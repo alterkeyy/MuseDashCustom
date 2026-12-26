@@ -4,7 +4,7 @@ use crate::{
     archive,
     capacity::{Capacity, Overflow},
     document::{check_album, extension, Document},
-    editor::{gestures, Edit, History},
+    editor::{gestures, Edit, History, Impact},
     media,
     model::*,
 };
@@ -89,14 +89,32 @@ fn png(bytes: &[u8]) -> Value {
     Value::String(format!("data:image/png;base64,{}", STANDARD.encode(bytes)))
 }
 
-fn snapshot(doc: &Document, history: &History, refresh: bool) -> Result<Value> {
-    let mut result = json!({"history":history.available(),"charts":{},"grids":doc.project.grids});
-    result["offset"] = doc.project.settings.offset.into();
-    for (level, chart) in &doc.project.charts {
-        result["charts"][level.to_string()] = serde_json::to_value(gestures(chart)?)?;
-    }
-    if refresh {
-        result["settings"] = serde_json::to_value(&doc.project.settings)?;
+/// The editor is single-writer. A note reply removes a logical index first
+/// and then inserts the validated gesture at its final sorted index.
+fn snapshot(doc: &Document, history: &History, impact: Impact) -> Result<Value> {
+    let mut result = json!({"history":history.available(),"offset":doc.project.settings.offset});
+    match impact {
+        Impact::Note {
+            level,
+            remove,
+            insert,
+        } => {
+            result["note"] = json!({"level":level,"remove":remove,"insert":insert});
+        }
+        Impact::Level(level) => {
+            let chart = doc.project.charts.get(&level).context("无效难度")?;
+            result["charts"][level.to_string()] = serde_json::to_value(gestures(chart)?)?;
+        }
+        Impact::Grids => result["grids"] = serde_json::to_value(&doc.project.grids)?,
+        Impact::AllCharts | Impact::Rebuilt => {
+            for (level, chart) in &doc.project.charts {
+                result["charts"][level.to_string()] = serde_json::to_value(gestures(chart)?)?;
+            }
+            if matches!(impact, Impact::Rebuilt) {
+                result["settings"] = serde_json::to_value(&doc.project.settings)?;
+                result["grids"] = serde_json::to_value(&doc.project.grids)?;
+            }
+        }
     }
     Ok(result)
 }
@@ -146,7 +164,7 @@ impl Session {
             } => {
                 let doc = Document::open(path.as_deref(), member.as_deref(), &options, stop)?;
                 let history = History::default();
-                let mut view = snapshot(&doc, &history, true)?;
+                let mut view = snapshot(&doc, &history, Impact::Rebuilt)?;
                 view["source"] = json!(doc
                     .source
                     .as_deref()
@@ -188,8 +206,8 @@ impl Session {
             Request::Tap { taps } => Ok(json!(crate::phrase::tap_tempo(&taps)?)),
             Request::Edit { edit } => {
                 let doc = active?;
-                let refresh = self.history.apply(doc, edit)?;
-                snapshot(doc, &self.history, refresh)
+                let impact = self.history.apply(doc, edit)?;
+                snapshot(doc, &self.history, impact)
             }
             Request::Cover { path, embedded } => {
                 let doc = active?;
@@ -345,7 +363,9 @@ mod tests {
             &mut session,
             json!({"type":"edit","edit":{"op":"note","level":3,"index":0}}),
         )?;
-        assert_eq!(edited["charts"]["3"].as_array().unwrap().len(), count - 1);
+        assert!(edited.get("charts").is_none());
+        assert_eq!(edited["note"], json!({"level":3,"remove":0,"insert":null}));
+        assert!(edited.to_string().len() < 128);
         assert!(req(&mut session, json!({"type":"open","path":"missing.mdc"})).is_err());
         assert!(req(
             &mut session,
@@ -353,15 +373,26 @@ mod tests {
         )
         .is_err());
         let undo = req(&mut session, json!({"type":"edit","edit":{"op":"undo"}}))?;
-        assert_eq!(&undo["charts"]["3"], original);
+        assert!(undo.get("charts").is_none());
+        assert_eq!(
+            undo["note"],
+            json!({"level":3,"remove":null,"insert":{"index":0,"value":original[0]}})
+        );
+        assert_eq!(
+            serde_json::to_value(gestures(
+                &session.document.as_ref().unwrap().project.charts[&3]
+            )?)?,
+            *original
+        );
         let redo = req(&mut session, json!({"type":"edit","edit":{"op":"redo"}}))?;
-        assert_eq!(redo["charts"], edited["charts"]);
+        assert_eq!(redo["note"], edited["note"]);
         let shifted = req(
             &mut session,
             json!({"type":"edit","edit":{"op":"shift","offset":30}}),
         )?;
         assert_eq!(shifted["offset"], 30);
-        let start = edited["charts"]["3"][0][0].as_f64().unwrap();
+        let start = original[1][0].as_f64().unwrap();
+        assert_eq!(shifted["charts"].as_object().unwrap().len(), 3);
         assert_eq!(shifted["charts"]["3"][0][0], start + 0.03);
         assert_eq!(shifted["charts"]["3"].as_array().unwrap().len(), count - 1);
         let restored = req(&mut session, json!({"type":"edit","edit":{"op":"undo"}}))?;
@@ -373,10 +404,25 @@ mod tests {
             &mut session,
             json!({"type":"edit","edit":{"op":"regenerate","settings":settings}}),
         )?;
-        assert_ne!(rebuilt["charts"], redo["charts"]);
+        assert_ne!(rebuilt["charts"], restored["charts"]);
+        assert_eq!(rebuilt["charts"].as_object().unwrap().len(), 3);
         let undo = req(&mut session, json!({"type":"edit","edit":{"op":"undo"}}))?;
         assert_eq!(undo["settings"]["density"], 100);
         assert_eq!(undo["charts"], restored["charts"]);
+        let grid = req(
+            &mut session,
+            json!({"type":"edit","edit":{"op":"grid","level":1,"grid":{"bpm":120,"origin":0,"changes":[[3,111]]}}}),
+        )?;
+        assert!(grid.get("charts").is_none());
+        assert_eq!(grid["grids"]["1"]["changes"][0][1], 111);
+        let undone = req(&mut session, json!({"type":"edit","edit":{"op":"undo"}}))?;
+        assert_eq!(undone["grids"], json!({}));
+        let span = req(
+            &mut session,
+            json!({"type":"edit","edit":{"op":"region","level":2,"a":0,"b":2000,"mirror":true}}),
+        )?;
+        assert_eq!(span["charts"].as_object().unwrap().len(), 1);
+        assert!(span["charts"]["2"].is_array());
         assert_eq!(&session.audio(None, stop)?[0..4], b"OggS");
         Ok(())
     }

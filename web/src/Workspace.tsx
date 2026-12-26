@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
   ArrowDownUp,
   ChevronsLeft,
@@ -100,7 +100,7 @@ export function Workspace({
     };
   }, [player, a, b, song.duration]);
   const selectedAfterEdit = useRef<number | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const next = selectedAfterEdit.current;
     select(
       next === null ? -1 : chart.findIndex((n) => Math.abs(n[0] - next) < 1e-7),
@@ -160,7 +160,7 @@ export function Workspace({
       seek(chart[i][0]);
     }
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     function key(e: KeyboardEvent) {
       if (
         locked ||
