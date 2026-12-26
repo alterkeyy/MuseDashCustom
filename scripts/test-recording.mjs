@@ -57,6 +57,26 @@ await withStudio(
         action("take-replace"),
       )),
     );
+    // WebKitWebDriver can lose a held key when a second key is released.
+    // Exercise actual overlapping events through the private X server.
+    const keyTool = (...args) =>
+      execFileSync("xdotool", args, { encoding: "utf8" }).trim();
+    const id = keyTool(
+      "search",
+      "--onlyvisible",
+      "--name",
+      "MuseDashCustom Studio",
+    )
+      .split("\n")
+      .at(-1);
+    assert.ok(id);
+    keyTool("windowfocus", "--sync", id);
+    // A focus transition after arming is correctly treated as cancellation.
+    // Ubuntu runners can start without an X input focus; acquire it first.
+    await until(
+      () => js("return document.hasFocus()"),
+      "recording window has focus",
+    );
     const consoleY = () =>
       js(
         "return document.querySelector('.take-console').getBoundingClientRect().y",
@@ -88,20 +108,6 @@ await withStudio(
     await click(start);
     await until(live, "restart recording after blur");
     assert.equal(await js("return window.takePlayer.playbackRate"), 0.75);
-    // WebKitWebDriver can lose a held key when a second key is released.
-    // Exercise actual overlapping events through the private X server.
-    const keyTool = (...args) =>
-      execFileSync("xdotool", args, { encoding: "utf8" }).trim();
-    const id = keyTool(
-      "search",
-      "--onlyvisible",
-      "--name",
-      "MuseDashCustom Studio",
-    )
-      .split("\n")
-      .at(-1);
-    assert.ok(id);
-    keyTool("windowfocus", "--sync", id);
     try {
       keyTool(
         "keydown",

@@ -134,6 +134,19 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
       "选择音视频|选择要打包的谱面|批量选择媒体或工程|选择批量输出目录";
     const pickerTitles = "保存 MD|保存 OGG|" + openChoosers;
     const chooseFile = async (selector, path, beforeSubmit) => {
+      // The first tool menu is imported asynchronously. Do not click until
+      // its action has mounted and the preceding job has released its lock.
+      await until(
+        () =>
+          js(
+            `
+        const elem=document.querySelector(arguments[0]);
+        return !!elem&&!elem.disabled&&!elem.closest("[inert]");
+      `,
+            selector,
+          ),
+        "file action " + selector,
+      );
       await click(selector);
       const tool = (...args) =>
         execFileSync("xdotool", args, {
