@@ -127,6 +127,55 @@ await withStudio(
       () => present('[data-action="protect"]:enabled'),
       "undo previous protection",
     );
+    await chooseFile("button.open", path);
+    await until(
+      () => present('.modal[data-panel="discard"]'),
+      "previous draft is still protected",
+    );
+    await click(".modal footer button:nth-child(2)");
+    await until(() => present(".album-origin"), "identified single difficulty");
+    assert.match(await text(".album-origin"), /原包收录大师档/);
+    assert.match(await text(".eyebrow"), /原包已有/);
+    const supplement = '.editor-head button[data-supplement="true"]';
+    assert.equal(
+      await js(
+        "return document.querySelectorAll(arguments[0]).length",
+        supplement,
+      ),
+      2,
+    );
+    await click(supplement);
+    assert.match(await text(".eyebrow"), /自动补编/);
+    assert.equal(
+      await js(
+        'return document.querySelectorAll(".difficulty input:checked").length',
+      ),
+      1,
+    );
+    await click(".difficulty input");
+    assert.match(await text(".eyebrow"), /自动补编/);
+    await screenshot("supplement");
+    const editable = join(folder, "editable.mdc");
+    await chooseFile('.commandbar [aria-label="保存工程"]', editable);
+    await until(
+      async () => existsSync(editable) && !(await present(dirty)),
+      "save supplemented levels",
+    );
+    await chooseFile("button.open", editable);
+    await until(
+      async () => !(await present(".album-origin,.busy")),
+      "reopen editable copy",
+    );
+    assert.ok(!(await present(supplement)));
+    assert.equal(
+      await js(
+        'return document.querySelectorAll(".difficulty input:checked").length',
+      ),
+      2,
+    );
+    console.log(
+      "Single-level source, supplemented tabs, independent export selection and editable copy OK",
+    );
     console.log(
       "Practice with protected holds, preview, compact viewport, picker cancellation, separate album and intact undo OK",
     );

@@ -45,6 +45,8 @@ export type Snapshot = {
   settings?: Settings;
 };
 export type Song = Snapshot & {
+  // Immutable for this import, unrelated to the current export selection.
+  album_levels?: number[];
   settings: Settings;
   estimated?: Grid & { end: number };
   wave: number[];

@@ -286,6 +286,7 @@ function App() {
       show({
         kind,
         initial: { a, b, level, speed: 100, repeats: 3, gapMs: 1000 },
+        supplemented: song.album_levels && !song.album_levels.includes(level),
         async inspect(spec) {
           let report: PracticeReport | string | undefined;
           await run(

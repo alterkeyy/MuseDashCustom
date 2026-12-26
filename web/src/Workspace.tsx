@@ -72,6 +72,8 @@ export function Workspace({
     [zoom, setZoom] = useState<number>(preferences.span);
   useEffect(() => setSnap(preferences.snap), [preferences.snap]);
   useEffect(() => setZoom(preferences.span), [preferences.span]);
+  const filled = (difficulty: number) =>
+    song.album_levels && !song.album_levels.includes(difficulty);
   const cfg = song.settings,
     chart = song.charts[level],
     picked = chart[selected];
@@ -216,8 +218,14 @@ export function Workspace({
           <img src={song.cover} alt="歌曲封面" />
         </button>
         <div className="identity">
-          <div className="eyebrow">
-            {song.source ? "当前曲目" : "内置示例"}
+          <div className="eyebrow" data-supplement={!!filled(level)}>
+            {filled(level)
+              ? "自动补编"
+              : song.album_levels
+                ? "原包已有"
+                : song.source
+                  ? "当前曲目"
+                  : "内置示例"}
             <span>·</span>
             {cfg.bpm} BPM
           </div>
@@ -320,6 +328,17 @@ export function Workspace({
             {levels.map((name, i) => (
               <button
                 key={name}
+                data-supplement={!!filled(i + 1)}
+                title={
+                  filled(i + 1)
+                    ? name + "档由工作室在打开时自动补编"
+                    : undefined
+                }
+                aria-label={
+                  filled(i + 1)
+                    ? name + " " + cfg.stars[i] + " 星，原谱未收录，自动补编"
+                    : undefined
+                }
                 aria-pressed={level === i + 1}
                 onClick={() => setLevel(i + 1)}
               >

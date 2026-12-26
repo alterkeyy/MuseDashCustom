@@ -1502,3 +1502,38 @@ label.density-slider {
     display: none;
   }
 }
+
+.eyebrow[data-supplement="true"] {
+  color: var(--warning);
+}
+.editor-head .seg button[data-supplement="true"] {
+  position: relative;
+}
+.editor-head .seg button[data-supplement="true"]::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.editor-head .seg button[data-supplement="true"][aria-pressed="true"]::after {
+  background: var(--on-accent);
+}
+.album-origin {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 12px;
+  border-radius: 8px;
+}
+.album-origin svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}

@@ -236,6 +236,15 @@ export function Inspector({
           <h2>
             导出难度<span className="muted">星级 1–12</span>
           </h2>
+          {song.album_levels && song.album_levels.length < 3 && (
+            <p className="album-origin">
+              <Sparkles aria-hidden />
+              <span>
+                原包收录{song.album_levels.map((i) => levels[i - 1]).join("、")}
+                档。其余难度在打开时自动补编，勾选后才会导出。
+              </span>
+            </p>
+          )}
           {levels.map((name, i) => (
             <div className="difficulty" key={name}>
               <label className="tick">

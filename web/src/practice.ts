@@ -22,6 +22,7 @@ export type PracticeReport = {
   duration_seconds: number;
 };
 export type PracticeActions = {
+  supplemented?: boolean;
   initial: Practice;
   inspect: (spec: Practice) => Promise<PracticeReport | string | undefined>;
   listen: (spec: Practice) => Promise<ArrayBuffer | undefined>;

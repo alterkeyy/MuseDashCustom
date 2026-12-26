@@ -71,6 +71,7 @@ function Pattern({ report }: { report: PracticeReport }) {
 
 export function PracticePanel({
   initial,
+  supplemented,
   inspect,
   listen,
   write,
@@ -99,7 +100,9 @@ export function PracticePanel({
     <>
       <div className="trial-body practice-body">
         <div className="trial-intro">
-          <strong>{levels[spec.level - 1]} · 练习</strong>
+          <strong>
+            {levels[spec.level - 1]} · {supplemented ? "自动补编" : "练习"}
+          </strong>
           <span>
             {clock(spec.a / 1000)} – {clock(spec.b / 1000)}
           </span>
