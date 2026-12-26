@@ -77,29 +77,47 @@ fn localize(frame: &[f32], base: usize) -> Option<f64> {
     (pos <= 505).then_some((base + pos) as f64 / RATE as f64)
 }
 
-fn autocorrelation_bpm(weights: &[f64]) -> f64 {
+fn autocorrelation_bpm(weights: &[f64], stop: &AtomicBool) -> Result<f64> {
+    // Search only base lags and their doubles, then refine around the
+    // winning period. Memoization preserves the exact original sum order.
+    const MAX_LAG: usize = 85;
+    const HARMONICS: usize = 9;
     let n = weights.len();
-    let mut corr = vec![0.; (n / 2 + 18).clamp(171, 790)];
-    for (lag, c) in corr.iter_mut().enumerate() {
-        *c = weights[..n - lag]
-            .iter()
-            .zip(&weights[lag..])
-            .map(|(a, b)| a * b)
-            .sum()
+    ensure!(n > MAX_LAG * 2, "节拍窗口太短");
+    let mut cache = [None; (MAX_LAG + 1) * HARMONICS + 1];
+    let mut corr = |lag: usize| -> f64 {
+        *cache[lag].get_or_insert_with(|| {
+            weights[..n - lag]
+                .iter()
+                .zip(&weights[lag..])
+                .map(|(a, b)| a * b)
+                .sum()
+        })
+    };
+    let mut lag = 32;
+    let mut best_score = f64::NEG_INFINITY;
+    for k in 32..=MAX_LAG {
+        if k % 8 == 0 {
+            crate::media::checkpoint(stop)?;
+        }
+        let score = corr(k) + 0.35 * corr(k * 2);
+        // max_by selects the last equal score; preserve this tie break.
+        if score.total_cmp(&best_score).is_ge() {
+            lag = k;
+            best_score = score;
+        }
     }
-    let score = |k: usize| corr[k] + 0.35 * corr[k * 2];
-    let lag = (32..86)
-        .max_by(|a, b| score(*a).total_cmp(&score(*b)))
-        .unwrap();
-    let mut periods = vec![];
-    for mult in 1..=9.min(n / (lag * 2)) {
+    let mut periods = Vec::with_capacity(HARMONICS);
+    let threshold = 0.2 * corr(lag);
+    for mult in 1..=HARMONICS.min(n / (lag * 2)) {
+        crate::media::checkpoint(stop)?;
         let center = lag * mult;
         let r = mult.max(2);
         let best = (center - r..=center + r)
-            .max_by(|a, b| corr[*a].total_cmp(&corr[*b]))
+            .max_by(|&a, &b| corr(a).total_cmp(&corr(b)))
             .unwrap();
-        if corr[best] > 0.2 * corr[lag] {
-            periods.push(best as f64 / mult as f64)
+        if corr(best) > threshold {
+            periods.push(best as f64 / mult as f64);
         }
     }
     let period = if periods.is_empty() {
@@ -107,7 +125,7 @@ fn autocorrelation_bpm(weights: &[f64]) -> f64 {
     } else {
         percentile(periods, 0.5)
     };
-    60. * RATE as f64 / HOP as f64 / period
+    Ok(60. * RATE as f64 / HOP as f64 / period)
 }
 
 fn aligned_period(times: &[f64], period: f64, balanced: bool) -> Option<f64> {
@@ -148,7 +166,7 @@ fn aligned_period(times: &[f64], period: f64, balanced: bool) -> Option<f64> {
     Some(fit.iter().map(|v| (v.0 - mean) * v.1).sum::<f64>() / den)
 }
 
-fn tempo(events: &[Event], weights: &[f64]) -> f64 {
+fn tempo(events: &[Event], weights: &[f64], stop: &AtomicBool) -> Result<f64> {
     let times: Vec<_> = events.iter().map(|e| e.0).collect();
     let gaps: Vec<_> = times.windows(2).map(|v| v[1] - v[0]).collect();
     let period = percentile(gaps.clone(), 0.5);
@@ -185,12 +203,12 @@ fn tempo(events: &[Event], weights: &[f64]) -> f64 {
                     }
                 }
             }
-            return bpm;
+            return Ok(bpm);
         }
     }
-    let bpm = autocorrelation_bpm(weights);
+    let bpm = autocorrelation_bpm(weights, stop)?;
     if !(70.0..=94.).contains(&bpm) || events.len() < 24 {
-        return bpm;
+        return Ok(bpm);
     }
     let cutoff = 0.55 * percentile(events.iter().map(|x| x.1).collect(), 0.85);
     let strong: Vec<_> = events
@@ -199,7 +217,7 @@ fn tempo(events: &[Event], weights: &[f64]) -> f64 {
         .map(|x| x.0)
         .collect();
     if strong.len() < 12 {
-        return bpm;
+        return Ok(bpm);
     }
     let range = if strong.last().unwrap() - strong[0] <= 40. {
         41.
@@ -220,9 +238,9 @@ fn tempo(events: &[Event], weights: &[f64]) -> f64 {
         }
     }
     if support * 100 >= 65 * strong.len() {
-        percentile(votes, 0.5)
+        Ok(percentile(votes, 0.5))
     } else {
-        bpm
+        Ok(bpm)
     }
 }
 
@@ -313,7 +331,7 @@ pub fn analyze(pcm: &[f32], stop: &AtomicBool) -> Result<(f64, Vec<Event>)> {
             event.2 = 11;
         }
     }
-    let bpm = tempo(&events, &weights);
+    let bpm = tempo(&events, &weights, stop)?;
     let bpm = if (bpm - bpm.round()).abs() < 0.2 {
         bpm.round()
     } else {
@@ -391,7 +409,102 @@ mod tests {
     #[test]
     fn shortest_clip_has_two_lags() {
         let weights = vec![1.; 296];
-        assert!(autocorrelation_bpm(&weights).is_finite());
+        assert!(autocorrelation_bpm(&weights, &AtomicBool::new(false))
+            .unwrap()
+            .is_finite());
+        assert!(autocorrelation_bpm(&weights, &AtomicBool::new(true)).is_err());
+        assert!(autocorrelation_bpm(&weights[..170], &AtomicBool::new(false)).is_err());
+    }
+    // Frozen eager implementation used for regression and benchmark comparisons.
+    fn reference_bpm(weights: &[f64]) -> f64 {
+        let n = weights.len();
+        let mut corr = vec![0.; (n / 2 + 18).clamp(171, 790)];
+        for (lag, c) in corr.iter_mut().enumerate() {
+            *c = weights[..n - lag]
+                .iter()
+                .zip(&weights[lag..])
+                .map(|(a, b)| a * b)
+                .sum()
+        }
+        let score = |k: usize| corr[k] + 0.35 * corr[k * 2];
+        let lag = (32..86)
+            .max_by(|a, b| score(*a).total_cmp(&score(*b)))
+            .unwrap();
+        let mut periods = vec![];
+        for mult in 1..=9.min(n / (lag * 2)) {
+            let center = lag * mult;
+            let r = mult.max(2);
+            let best = (center - r..=center + r)
+                .max_by(|a, b| corr[*a].total_cmp(&corr[*b]))
+                .unwrap();
+            if corr[best] > 0.2 * corr[lag] {
+                periods.push(best as f64 / mult as f64)
+            }
+        }
+        let period = if periods.is_empty() {
+            lag as f64
+        } else {
+            percentile(periods, 0.5)
+        };
+        60. * RATE as f64 / HOP as f64 / period
+    }
+
+    #[test]
+    fn sparse_correlation_matches_all_lags_for_ties_and_irregular_beats() {
+        let stop = &AtomicBool::new(false);
+        for len in [296, 310, 1023, 1548, 4096] {
+            for period in [0, 32, 54, 85, 97] {
+                let weights = (0..len)
+                    .map(|i| {
+                        if period == 0 {
+                            0.
+                        } else if i % period == 0 {
+                            1.
+                        } else {
+                            (i * i % 193) as f64 / 949.
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                let exact = autocorrelation_bpm(&weights, stop).unwrap();
+                assert_eq!(exact.to_bits(), reference_bpm(&weights).to_bits());
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "release-only timing comparison on a synthetic 17 minute strength envelope"]
+    fn compare_tempo_cost() {
+        use std::{hint::black_box, time::Instant};
+        let stop = &AtomicBool::new(false);
+        let n = 1020 * RATE / HOP;
+        let weights = (0..n)
+            .map(|i| {
+                if i % 49 == 0 {
+                    1.
+                } else {
+                    ((i % 9923).pow(2) % 193) as f64 / 949.
+                }
+            })
+            .collect::<Vec<_>>();
+        let mut old = vec![];
+        let mut new = vec![];
+        for i in 0..=7 {
+            let before = Instant::now();
+            let reference = reference_bpm(black_box(&weights));
+            let middle = Instant::now();
+            let candidate = autocorrelation_bpm(black_box(&weights), stop).unwrap();
+            let end = Instant::now();
+            assert_eq!(candidate.to_bits(), reference.to_bits());
+            if i > 0 {
+                old.push((middle - before).as_secs_f64() * 1000.);
+                new.push((end - middle).as_secs_f64() * 1000.);
+            }
+        }
+        eprintln!(
+            "tempo median (ms) eager {:.3} sparse {:.3}",
+            percentile(old, 0.5),
+            percentile(new, 0.5)
+        );
     }
     #[test]
     fn synthetic() {
