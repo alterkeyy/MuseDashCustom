@@ -407,6 +407,12 @@ impl Session {
                 let mut doc = Document::open(path.as_deref(), member.as_deref(), &options, stop)?;
                 let history = History::default();
                 let mut view = snapshot(&doc, &history, Impact::Rebuilt)?;
+                if path
+                    .as_deref()
+                    .is_some_and(|p| matches!(extension(p).as_str(), "mdm" | "mdp"))
+                {
+                    view["album_levels"] = json!(doc.project.settings.levels);
+                }
                 // Present the saved draft, but make undo and future saves start
                 // from the exact recipe that was active when it was written.
                 if doc.project.applied_generation.is_some() {

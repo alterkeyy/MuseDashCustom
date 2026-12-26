@@ -38,9 +38,11 @@ struct Cli {
 enum Action {
     /// 离线检查 FFmpeg、ffprobe、临时目录与 Vorbis 编解码
     Doctor,
-    /// 将 MDC 或 MDM 的选区重复为独立单档练习谱
+    /// 将工程、单曲或指定曲包成员的选区重复为单档练习谱
     Practice {
         input: PathBuf,
+        #[arg(long, help = "MDP 曲包内的文件名")]
+        member: Option<String>,
         #[arg(short, long, required_unless_present = "dry_run")]
         output: Option<PathBuf>,
         #[arg(
@@ -527,6 +529,7 @@ fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
         }
         Action::Practice {
             input,
+            member,
             output,
             level,
             range,
@@ -536,8 +539,8 @@ fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
             ..
         } => {
             ensure!(
-                matches!(extension(&input).as_str(), "mdc" | "mdm"),
-                "请选择 MDC 工程或 MDM 单曲"
+                matches!(extension(&input).as_str(), "mdc" | "mdm" | "mdp"),
+                "请选择 MDC 工程、MDM 单曲或 MDP 曲包"
             );
             let (a, b) = region_points(&range)?;
             let destination = output
@@ -547,7 +550,7 @@ fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
                     Ok((path, mode))
                 })
                 .transpose()?;
-            let doc = Document::open(Some(&input), None, &Default::default(), stop)?;
+            let doc = Document::for_playback(&input, member.as_deref(), level, stop)?;
             let plan = Practice {
                 level,
                 a,
@@ -656,7 +659,7 @@ fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
             member,
         } => {
             let mode = archive::Publish::plan(&output, cli.overwrite)?;
-            let doc = Document::open(Some(&input), member.as_deref(), &Default::default(), stop)?;
+            let doc = Document::for_playback(&input, member.as_deref(), level, stop)?;
             doc.guide(&output, &doc.project.settings, level, mode, stop)?
         }
         Action::Probe { input } => {

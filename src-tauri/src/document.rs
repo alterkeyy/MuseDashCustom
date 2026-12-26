@@ -203,6 +203,11 @@ pub fn check_album(path: &Path, deep: bool, stop: &AtomicBool) -> Result<Value> 
     Ok(report)
 }
 
+enum Purpose {
+    Editor { preload_holds: bool },
+    AlbumPlayback(u8),
+}
+
 impl Document {
     /// None creates a synthetic local fixture. MDP imports address a single root member.
     pub fn open(
@@ -221,6 +226,42 @@ impl Document {
         member: Option<&str>,
         opt: &media::Import,
         preload_holds: bool,
+        stop: &AtomicBool,
+    ) -> Result<Self> {
+        Self::read(source, member, opt, Purpose::Editor { preload_holds }, stop)
+    }
+
+    /// A guide or practice excerpt must use an existing chart, never a chart
+    /// synthesized for a vacant editor tab. MDC always stores all three tabs.
+    pub fn for_playback(
+        source: &Path,
+        member: Option<&str>,
+        level: u8,
+        stop: &AtomicBool,
+    ) -> Result<Self> {
+        let kind = extension(source);
+        ensure!(
+            member.is_none() || kind == "mdp",
+            "只有 MDP 曲包可以指定成员"
+        );
+        if matches!(kind.as_str(), "mdm" | "mdp") {
+            Self::read(
+                Some(source),
+                member,
+                &Default::default(),
+                Purpose::AlbumPlayback(level),
+                stop,
+            )
+        } else {
+            Self::open(Some(source), None, &Default::default(), stop)
+        }
+    }
+
+    fn read(
+        source: Option<&Path>,
+        member: Option<&str>,
+        opt: &media::Import,
+        purpose: Purpose,
         stop: &AtomicBool,
     ) -> Result<Self> {
         let temp = tempfile::tempdir()?;
@@ -297,8 +338,29 @@ impl Document {
                 grids: BTreeMap::new(),
             }
         };
-        let detect_holds = preload_holds || (!saved && (source.is_none() || opt.manual_bpm == 0.));
-        let signal = media::signal(&music, kind != "mdc" || detect_holds, stop)?;
+        let playback = matches!(purpose, Purpose::AlbumPlayback(_));
+        if let Purpose::AlbumPlayback(level) = purpose {
+            let original = p.charts.get(&level).with_context(|| {
+                format!(
+                    "原谱不含难度 {level}，请用 --level 选择已有难度 {:?}",
+                    p.settings.levels
+                )
+            })?;
+            // The BMS reader already supplied exact grids and timestamps.
+            // Keep the normal project invariants without inventing other charts.
+            p.events = original.iter().map(|n| (n.0, 1., n.1)).collect();
+            for i in 1..=3 {
+                p.charts.entry(i).or_default();
+            }
+        }
+        let detect_holds = matches!(
+            purpose,
+            Purpose::Editor {
+                preload_holds: true
+            }
+        ) || (!saved && (source.is_none() || opt.manual_bpm == 0.));
+        let ready = kind == "mdc" || playback;
+        let signal = media::signal(&music, !ready || detect_holds, stop)?;
         let duration = signal.count as f64 / dsp::RATE as f64;
         let mut spans = None;
         if detect_holds {
@@ -307,7 +369,7 @@ impl Document {
                 stop,
             )?);
         }
-        if kind == "mdc" {
+        if ready {
             p.check(duration)?;
         } else {
             let pcm = signal.samples.as_deref().context("缺少音频样本")?;
