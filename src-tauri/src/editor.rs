@@ -266,6 +266,19 @@ pub struct History {
 }
 
 impl History {
+    pub(crate) fn accept_chart(
+        &mut self,
+        doc: &mut Document,
+        level: u8,
+        chart: Chart,
+    ) -> Result<Impact> {
+        let current = doc.project.charts.get_mut(&level).context("难度不存在")?;
+        let previous = std::mem::replace(current, chart);
+        self.future.clear();
+        self.push(Change::Chart(level, previous));
+        Ok(Impact::Level(level))
+    }
+
     pub fn copy(&mut self, doc: &Document, level: u8, a: u32, b: u32) -> Result<()> {
         let chart = doc.project.charts.get(&level).context("无效难度")?;
         self.clip = Some(crate::phrase::Phrase::copy(chart, a, b, doc.duration)?);

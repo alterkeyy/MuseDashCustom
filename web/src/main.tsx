@@ -18,6 +18,7 @@ import { toast, Toaster } from "sonner";
 import {
   albums,
   basename,
+  bound,
   batch,
   cancel,
   choose,
@@ -36,6 +37,7 @@ import { Dialogs, type Popup } from "./Dialogs";
 import { type Capacity, useTiming, overflowed } from "./useTiming";
 import { Workspace } from "./Workspace";
 import { Inspector } from "./Inspector";
+import type { Choice, Trial, Target } from "./Variation";
 import type { Diagnostics } from "./Diagnostics";
 import "./studio.css";
 
@@ -242,11 +244,43 @@ function App() {
     const path = await pick(() => choose("选择音视频、工程或谱包"));
     if (path) current.current.openFile(path, advanced);
   }
-  async function edit(edit: object) {
+  function edit(edit: object) {
+    return commit({ type: "edit", edit });
+  }
+  function tryChart(target: Target) {
+    if (!song || active.current) return;
+    if (song.settings.unapplied) {
+      onTab("制谱");
+      toast.warning("请先处理待应用的制谱参数，再进行试编");
+      return;
+    }
+    player.pause();
+    show({ kind: "trial", target });
+  }
+  async function previewChart(choice: Choice) {
+    if (!song) return;
+    let report: Trial | undefined;
+    await run("计算试编变化", async () => {
+      report = await rpc<Trial>({
+        type: "previewChart",
+        settings: song.settings,
+        choice,
+      });
+    });
+    return report;
+  }
+  async function acceptChart(ticket: number, at: number) {
+    if (await commit({ type: "acceptChart", ticket })) {
+      close();
+      seek(bound(at, 0, song!.duration));
+      toast.success("已应用到当前难度，可撤销");
+    }
+  }
+  function commit(request: object) {
     return run(
       "更新谱面",
       async () => {
-        const reply = await rpc<EditResult>({ type: "edit", edit });
+        const reply = await rpc<EditResult>(request);
         if (reply.settings) baseline.current = initialRecipe(reply.settings);
         else if (baseline.current && baseline.current.offset !== reply.offset) {
           baseline.current = { ...baseline.current, offset: reply.offset };
@@ -402,6 +436,17 @@ function App() {
     if (id === "keys") return show({ kind: "keys" });
     if (id === "open") return open();
     if (song) {
+      if (id === "trial") return tryChart({ kind: "level" });
+      if (
+        id === "trial-region" &&
+        song.markers.a !== null &&
+        song.markers.b !== null
+      )
+        return tryChart({
+          kind: "region",
+          a: song.markers.a,
+          b: song.markers.b,
+        });
       if (id === "save") return write("mdc");
       if (id === "export") return inspect();
       const tabs: Record<string, string> = {
@@ -601,6 +646,7 @@ function App() {
               cover={() => cover("file")}
             />
             <Inspector
+              tryChart={tryChart}
               level={level}
               selectRegion={selectRegion}
               unprotect={(index) => {
@@ -691,6 +737,8 @@ function App() {
       </div>
       {popup && (
         <Dialogs
+          previewChart={previewChart}
+          acceptChart={acceptChart}
           pickAlbums={() => pick(albums)}
           blocked={picking || !!busy}
           {...{

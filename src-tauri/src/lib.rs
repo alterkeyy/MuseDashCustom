@@ -14,4 +14,5 @@ pub mod model;
 pub mod phrase;
 pub mod protection;
 pub mod session;
+pub mod variation;
 pub mod workload;

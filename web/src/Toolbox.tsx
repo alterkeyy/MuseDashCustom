@@ -7,6 +7,7 @@ import {
   FileAudio,
   FileCheck2,
   FolderOpen,
+  GitCompareArrows,
   Keyboard,
   LibraryBig,
   ListMusic,
@@ -34,11 +35,13 @@ type Entry = {
 export function Toolbox({
   level,
   hasSong,
+  hasRegion,
   recovery,
   run,
 }: {
   level: number;
   hasSong: boolean;
+  hasRegion: boolean;
   recovery: string;
   run: (id: string) => void;
 }) {
@@ -102,7 +105,22 @@ export function Toolbox({
         aliases: "校准 jiaodui ogg",
       },
     );
+    if (hasRegion)
+      file.push({
+        id: "trial-region",
+        name: "试编选区",
+        detail: "仅预览当前难度 A/B 区间的变化",
+        icon: GitCompareArrows,
+        aliases: "局部 重编 试编 variation",
+      });
     file.push(
+      {
+        id: "trial",
+        name: "试编当前难度",
+        detail: levels[level - 1] + " · 先比较，再应用到单档",
+        icon: GitCompareArrows,
+        aliases: "局部 重制 预览 对比 variation",
+      },
       {
         id: "save",
         name: "保存工程",

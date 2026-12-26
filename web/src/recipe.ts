@@ -58,3 +58,21 @@ export function pendingRecipe(
   }
   return { ...next, unapplied: true };
 }
+
+export const styles: Record<string, string> = {
+  phrases: "乐句编排",
+  balanced: "均衡",
+  mirror: "镜像",
+  alternate: "上下交替",
+  treble: "高频优先",
+  bass: "低频优先",
+};
+export const features: Record<string, string> = {
+  holds: "延音长按",
+  cross: "跨轨点按",
+  doubles: "双押",
+  mash: "密集连打",
+  gears: "地面齿轮",
+  items: "爱心与音符",
+  variants: "幽灵与变体",
+};

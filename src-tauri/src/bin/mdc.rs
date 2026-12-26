@@ -11,6 +11,7 @@ use studio::{
     document::{check_album, extension, Document},
     editor::{Edit, History},
     media,
+    variation::{Choice, Target},
 };
 
 #[derive(Parser)]
@@ -33,6 +34,24 @@ struct Cli {
 enum Action {
     /// 离线检查 FFmpeg、ffprobe、临时目录与 Vorbis 编解码
     Doctor,
+    /// 试编 MDC 的一个难度或指定区间，全曲制谱设置不变
+    Vary {
+        input: PathBuf,
+        #[arg(short, long, required_unless_present = "dry_run")]
+        output: Option<PathBuf>,
+        #[arg(long, conflicts_with = "output", help = "预览变化，不写文件")]
+        dry_run: bool,
+        #[arg(long,value_parser=clap::value_parser!(u8).range(1..=3))]
+        level: u8,
+        #[arg(long,num_args=2,value_names=["开始","结束"],value_parser=seconds)]
+        range: Option<Vec<f64>>,
+        #[arg(long)]
+        density: Option<u16>,
+        #[arg(long)]
+        style: Option<String>,
+        #[arg(long, value_delimiter=',',num_args=1..=7)]
+        features: Option<Vec<String>>,
+    },
     /// 在 MDC 内添加或解除单个难度的自动编排保护区
     Protect {
         input: PathBuf,
@@ -196,6 +215,27 @@ fn seconds(value: &str) -> Result<f64, String> {
     Ok(total)
 }
 
+fn region_points(points: &[f64]) -> Result<(u32, u32)> {
+    let [a, b] = points else {
+        anyhow::bail!("请指定开始和结束时间")
+    };
+    ensure!(*a <= 1200. && *b <= 1200., "时间超出工程范围");
+    Ok((
+        (a * 1000.).round_ties_even() as u32,
+        (b * 1000.).round_ties_even() as u32,
+    ))
+}
+
+fn selected_features(features: Vec<String>) -> Vec<String> {
+    if features == ["all"] {
+        studio::model::FEATURES.map(String::from).to_vec()
+    } else if features == ["none"] {
+        vec![]
+    } else {
+        features
+    }
+}
+
 impl Options {
     fn generate(
         &self,
@@ -305,9 +345,7 @@ impl Options {
                 vec![v.parse()?]
             };
         }
-        if cfg.features == ["all"] {
-            cfg.features = studio::model::FEATURES.map(String::from).to_vec();
-        }
+        cfg.features = selected_features(cfg.features);
         cfg.variable |= self.variable;
         if self.features.is_some() {
             cfg.special = false;
@@ -357,6 +395,48 @@ fn main() -> Result<()> {
             }
             serde_json::to_value(report)?
         }
+        Action::Vary {
+            input,
+            output,
+            level,
+            range,
+            density,
+            style,
+            features,
+            ..
+        } => {
+            ensure!(extension(&input) == "mdc", "试编请打开 MDC 工程");
+            let destination = output
+                .map(|path| -> Result<_> {
+                    ensure!(extension(&path) == "mdc", "试编结果请保存为 MDC");
+                    let mode = archive::Publish::plan(&path, cli.overwrite)?;
+                    Ok((path, mode))
+                })
+                .transpose()?;
+            let target = if let Some(points) = range {
+                let (a, b) = region_points(&points)?;
+                Target::Region { a, b }
+            } else {
+                Target::Level
+            };
+            let choice = Choice {
+                level,
+                target,
+                density,
+                style,
+                features: features.map(selected_features),
+            };
+            let mut doc = Document::open(Some(&input), None, &Default::default(), stop)?;
+            let plan = choice.preview(&mut doc, stop)?;
+            let mut result = plan.report;
+            result["changed"] = plan.changed.into();
+            result["saved"] = destination.is_some().into();
+            if let Some((path, mode)) = destination {
+                doc.project.charts.insert(level, plan.chart);
+                doc.write(&path, mode, stop)?;
+            }
+            result
+        }
         Action::Protect {
             input,
             output,
@@ -377,11 +457,8 @@ fn main() -> Result<()> {
                 }
             } else {
                 let points = range.context("请指定 --range 开始 结束")?;
-                Edit::Protect {
-                    level,
-                    a: (points[0] * 1000.).round_ties_even() as u32,
-                    b: (points[1] * 1000.).round_ties_even() as u32,
-                }
+                let (a, b) = region_points(&points)?;
+                Edit::Protect { level, a, b }
             };
             History::default().apply(&mut doc, edit, stop)?;
             let mut report = doc.write(&output, mode, stop)?;

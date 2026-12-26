@@ -1,8 +1,11 @@
+import type { Target } from "./Variation";
+import { styles, features } from "./recipe";
 import { DensityControls } from "./DensityControls";
 import { Protections } from "./Protections";
 import { Bookmarks } from "./Bookmarks";
 import * as Tabs from "@radix-ui/react-tabs";
 import {
+  GitCompareArrows,
   ImagePlus,
   LockKeyhole,
   Music2,
@@ -25,6 +28,7 @@ import {
 } from "./model";
 
 type Props = {
+  tryChart: (target: Target) => void;
   level: number;
   selectRegion: (a: number, b: number) => void;
   unprotect: (index: number) => void;
@@ -88,23 +92,6 @@ export function Numeric({
     </label>
   );
 }
-const styles: Record<string, string> = {
-  phrases: "乐句编排",
-  balanced: "均衡",
-  mirror: "镜像",
-  alternate: "上下交替",
-  treble: "高频优先",
-  bass: "低频优先",
-};
-const features: Record<string, string> = {
-  holds: "延音长按",
-  cross: "跨轨点按",
-  doubles: "双押",
-  mash: "密集连打",
-  gears: "地面齿轮",
-  items: "爱心与音符",
-  variants: "幽灵与变体",
-};
 function Offset({
   value,
   apply,
@@ -146,6 +133,7 @@ function Offset({
 }
 const modes = ["歌曲", "音频", "制谱", "定位"];
 export function Inspector({
+  tryChart,
   level,
   selectRegion,
   unprotect,
@@ -514,6 +502,21 @@ export function Inspector({
               </span>
             )}
           </p>
+          <button
+            type="button"
+            data-action="level-trial"
+            className="wide"
+            disabled={cfg.unapplied}
+            title={
+              cfg.unapplied
+                ? "请先应用或还原待处理的参数"
+                : "只试编当前难度，预览后再决定是否替换"
+            }
+            onClick={() => tryChart({ kind: "level" })}
+          >
+            <GitCompareArrows />
+            试编{levels[level - 1]}档
+          </button>
           <button className="primary wide" onClick={regen}>
             <Sparkles />
             重新生成三档
@@ -574,6 +577,24 @@ export function Inspector({
               : "分别设置 A、B 点，至少间隔 0.25 秒。两点设好后播放会自动循环。"}
           </p>
           <div className="section-tools">
+            <button
+              type="button"
+              data-action="region-trial"
+              disabled={!rangeReady || cfg.unapplied || covered}
+              title={
+                covered
+                  ? "该区间已受保护"
+                  : cfg.unapplied
+                    ? "请先应用或还原待处理的参数"
+                    : "只重做 A/B 之间，保留其余音符"
+              }
+              onClick={() => {
+                if (rangeReady) tryChart({ kind: "region", a: m.a!, b: m.b! });
+              }}
+            >
+              <GitCompareArrows />
+              试编选区
+            </button>
             <button
               disabled={!rangeReady || covered}
               data-action="protect"

@@ -21,6 +21,13 @@ use std::{
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Request {
+    PreviewChart {
+        choice: crate::variation::Choice,
+        settings: Box<Settings>,
+    },
+    AcceptChart {
+        ticket: u64,
+    },
     Doctor,
     Open {
         path: Option<PathBuf>,
@@ -111,8 +118,17 @@ impl OutputPrompt {
     }
 }
 
+struct StagedChart {
+    ticket: u64,
+    level: u8,
+    chart: Chart,
+}
+
 #[derive(Default)]
 pub struct Session {
+    // Only the latest proposal is retained. Never reuse its id after switching songs.
+    sequence: u64,
+    staged: Option<StagedChart>,
     prompt: OutputPrompt,
     document: Option<Document>,
     history: History,
@@ -214,6 +230,9 @@ impl Session {
 
     pub fn run(&mut self, request: Request, stop: &AtomicBool) -> Result<Value> {
         media::checkpoint(stop)?;
+        if !matches!(&request, Request::AcceptChart { .. }) {
+            self.staged = None;
+        }
         // A new request invalidates an abandoned prompt. Read-only background
         // timing queries use timing() directly and do not consume consent.
         if !matches!(
@@ -234,6 +253,38 @@ impl Session {
         }
         let active = self.document.as_mut().context("请先打开歌曲");
         match request {
+            Request::PreviewChart { choice, settings } => {
+                let doc = active?;
+                verify_recipe(doc, &settings, false)?;
+                let plan = choice.preview(doc, stop)?;
+                let mut report = plan.report;
+                report["ticket"] = Value::Null;
+                if plan.changed {
+                    let ticket = self
+                        .sequence
+                        .checked_add(1)
+                        .context("预览已过期，请重新打开工作室")?;
+                    self.sequence = ticket;
+                    self.staged = Some(StagedChart {
+                        ticket,
+                        level: choice.level,
+                        chart: plan.chart,
+                    });
+                    report["ticket"] = ticket.into();
+                }
+                Ok(report)
+            }
+            Request::AcceptChart { ticket } => {
+                let doc = active?;
+                ensure!(
+                    self.staged.as_ref().is_some_and(|s| s.ticket == ticket),
+                    "试编结果已过期，请重新预览"
+                );
+                media::checkpoint(stop)?;
+                let plan = self.staged.take().context("没有待应用的试编")?;
+                let impact = self.history.accept_chart(doc, plan.level, plan.chart)?;
+                snapshot(doc, &self.history, impact)
+            }
             Request::Doctor => Ok(serde_json::to_value(crate::diagnostics::diagnose(stop)?)?),
             Request::Open {
                 path,

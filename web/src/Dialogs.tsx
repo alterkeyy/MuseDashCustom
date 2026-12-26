@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type ReactNode } from "react";
 import { ArrowRight, FileMusic, FolderOpen, X } from "lucide-react";
 import type { Capacity } from "./useTiming";
+import { Variation, type Choice, type Target, type Trial } from "./Variation";
 import { Preflight } from "./Preflight";
 import { Toolbox, Shortcuts } from "./Toolbox";
 import { Numeric } from "./Inspector";
@@ -21,6 +22,7 @@ import {
 } from "./model";
 
 export type Popup =
+  | { kind: "trial"; target: Target }
   | { kind: "import"; path: string; info: Probe }
   | { kind: "check"; report: Report }
   | { kind: "limits"; capacity: Capacity }
@@ -86,6 +88,8 @@ function Sheet({
   );
 }
 export function Dialogs({
+  previewChart,
+  acceptChart,
   popup,
   pickAlbums,
   blocked,
@@ -104,6 +108,8 @@ export function Dialogs({
   tool,
 }: {
   popup: Popup;
+  previewChart: (choice: Choice) => Promise<Trial | undefined>;
+  acceptChart: (ticket: number, time: number) => void;
   pickAlbums: () => Promise<string[] | null>;
   blocked: boolean;
   close: () => void;
@@ -462,6 +468,18 @@ export function Dialogs({
         </>,
       );
     }
+    case "trial":
+      return sheet(
+        popup.target.kind === "region" ? "试编选区" : "试编当前难度",
+        <Variation
+          song={song!}
+          level={level}
+          target={popup.target}
+          preview={previewChart}
+          accept={acceptChart}
+          close={close}
+        />,
+      );
     case "check":
       return sheet(
         "导出前检查",
@@ -519,6 +537,9 @@ export function Dialogs({
         <Toolbox
           level={level}
           hasSong={!!song}
+          hasRegion={
+            !!song && song.markers.a !== null && song.markers.b !== null
+          }
           recovery={recovery}
           run={tool}
         />,
