@@ -1,5 +1,6 @@
 //! Bounded local media processing. Never invoke a shell or stream user paths to a server.
 mod decoder;
+mod probe;
 mod process;
 mod vorbis;
 use crate::model::Settings;
@@ -7,9 +8,10 @@ use anyhow::{ensure, Context, Result};
 pub use decoder::samples;
 pub(crate) use decoder::signal;
 use image::{ImageFormat, ImageReader, Rgb, RgbImage};
+use probe::probe_track;
+pub use probe::{probe, Tags};
 pub(crate) use process::run;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::{
     f64::consts::TAU,
     fs,
@@ -41,12 +43,31 @@ impl Default for Import {
         }
     }
 }
-#[derive(Default, Debug, Clone, Serialize)]
-pub struct Tags {
-    pub title: String,
-    pub artist: String,
-    pub tracks: Vec<String>,
-    pub cover: Option<u64>,
+impl Import {
+    fn check(&self) -> Result<()> {
+        ensure!(self.track > 0, "音轨编号从 1 开始");
+        ensure!(
+            (0.0..1e12).contains(&self.start)
+                && (self.length == 0. || (3.0..=1200.).contains(&self.length)),
+            "导入片段应在 3 秒至 20 分钟内"
+        );
+        ensure!(
+            self.manual_bpm == 0. || (40.0..=300.).contains(&self.manual_bpm),
+            "手动速度应为 40 至 300 BPM，或填 0 自动分析"
+        );
+        ensure!(
+            matches!(self.device.as_str(), "auto" | "cpu" | "cuda"),
+            "无效分轨设备"
+        );
+        if self.stem != "mix" {
+            ensure!(self.manual_bpm == 0., "使用分轨时请关闭手动铺拍");
+            ensure!(
+                matches!(self.stem.as_str(), "drums" | "vocals" | "bass" | "other"),
+                "无效分轨参数"
+            );
+        }
+        Ok(())
+    }
 }
 
 pub fn checkpoint(stop: &AtomicBool) -> Result<()> {
@@ -84,81 +105,26 @@ pub(crate) fn ffmpeg() -> Command {
     ]);
     cmd
 }
-pub fn probe(src: &Path, stop: &AtomicBool) -> Result<Tags> {
-    probe_track(src, 1, stop)
-}
-fn probe_track(src: &Path, track: u16, stop: &AtomicBool) -> Result<Tags> {
-    let src = src.canonicalize().context("找不到本地文件")?;
-    ensure!(src.is_file(), "请选择普通文件");
-    let mut cmd = program("ffprobe");
-    let bytes=run(cmd.args(["-v","error","-protocol_whitelist","file,pipe","-show_entries","format_tags=title,artist:stream_tags=title,artist,language:stream=index,codec_type,codec_name,channels,sample_rate:stream_disposition=attached_pic","-of","json"]).arg(src),12,stop)?;
-    let info: Value = serde_json::from_slice(&bytes)?;
-    let mut tags = Tags::default();
-    let tag = |v: &Value, key: &str| {
-        v.as_object()
-            .and_then(|o| o.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)))
-            .and_then(|(_, v)| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .chars()
-            .take(150)
-            .collect::<String>()
-    };
-    let strings = |v: &Value| {
-        v.as_str()
-            .unwrap_or_default()
-            .chars()
-            .take(150)
-            .collect::<String>()
-    };
-    tags.title = tag(&info["format"]["tags"], "title");
-    tags.artist = tag(&info["format"]["tags"], "artist");
-    if let Some(streams) = info["streams"].as_array() {
-        for stream in streams {
-            if stream["codec_type"] == "audio" {
-                let desc = format!(
-                    "{} · {} {} {}",
-                    tags.tracks.len() + 1,
-                    strings(&stream["codec_name"]),
-                    strings(&stream["tags"]["language"]),
-                    strings(&stream["tags"]["title"])
-                );
-                tags.tracks.push(desc);
-                if tags.tracks.len() == track as usize {
-                    let title = tag(&stream["tags"], "title");
-                    let artist = tag(&stream["tags"], "artist");
-                    if !title.is_empty() {
-                        tags.title = title;
-                    }
-                    if !artist.is_empty() {
-                        tags.artist = artist;
-                    }
-                }
-            } else if stream["disposition"]["attached_pic"] == 1
-                && matches!(
-                    stream["codec_name"].as_str(),
-                    Some("mjpeg" | "png" | "webp")
-                )
-                && tags.cover.is_none()
-            {
-                tags.cover = stream["index"].as_u64();
-            }
-        }
-    }
-    Ok(tags)
-}
 pub fn convert(src: &Path, dir: &Path, opt: &Import, stop: &AtomicBool) -> Result<Tags> {
+    opt.check()?;
+    checkpoint(stop)?;
     let src = src.canonicalize().context("找不到输入文件")?;
-    ensure!(
-        src.is_file() && opt.track > 0,
-        "请选择本地媒体文件与有效音轨"
-    );
-    ensure!(
-        (0.0..1e12).contains(&opt.start)
-            && (opt.length == 0. || (3.0..=1200.).contains(&opt.length)),
-        "导入片段应在 3 秒至 20 分钟内"
-    );
-    let tags = probe_track(&src, opt.track, stop).unwrap_or_default();
+    ensure!(src.is_file(), "请选择本地媒体文件");
+    let tags = match probe_track(&src, opt.track, stop) {
+        Ok(tags) => {
+            ensure!(
+                !tags.tracks.is_empty(),
+                "文件中没有音轨，请选择包含音频的文件"
+            );
+            tags
+        }
+        Err(_) => {
+            // ffprobe is optional. Even if it timed out, FFmpeg may still decode
+            // a manually specified stream. Cancellation must take precedence.
+            checkpoint(stop)?;
+            Tags::default()
+        }
+    };
     ensure!(
         tags.tracks.is_empty() || opt.track as usize <= tags.tracks.len(),
         "音轨序号超出范围"
@@ -205,11 +171,8 @@ pub fn extract_cover(src: &Path, index: u64, dir: &Path, stop: &AtomicBool) -> R
 }
 
 pub fn stem(dir: &Path, opt: &Import, stop: &AtomicBool) -> Result<Vec<f32>> {
-    ensure!(
-        matches!(opt.stem.as_str(), "drums" | "vocals" | "bass" | "other")
-            && matches!(opt.device.as_str(), "auto" | "cpu" | "cuda"),
-        "无效分轨参数"
-    );
+    opt.check()?;
+    ensure!(opt.stem != "mix", "请选择分轨音源");
     let out = tempfile::tempdir_in(dir)?;
     let mut cmd = program("demucs");
     cmd.args(["-n", "htdemucs", "--two-stems", &opt.stem, "-o"])
