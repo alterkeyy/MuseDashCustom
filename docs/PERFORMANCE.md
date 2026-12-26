@@ -19,6 +19,33 @@ cargo build --manifest-path src-tauri/Cargo.toml --locked --release --no-default
 ./src-tauri/target/release/examples/measure_session large.mdc edit --rounds 100
 ```
 
+## 开发版 · 大谱面编辑
+
+从同一份 1,020 秒工程生成三档各一万组的测试谱。每一档都是每 100 毫秒一组、上下交替的普通点按，用来隔离数据传输和编辑成本。Rust 测试每次删除末组再撤销，先预热一次再连续测试 100 轮。本项未开启分段变速，编辑不经过自动速度估计。计时包括状态更新和 JSON 编码，不含实际 IPC 和渲染。
+
+| Rust 编辑协议 | 一轮响应合计字节 | 3 次中位耗时 | 3 次 P95 |
+| --- | ---: | --- | --- |
+| 每次传回三档 | 1,306,928 | 51.39、46.34、46.18 ms | 64.29、56.72、60.17 ms |
+| 按逻辑操作传回删除与插入 | 204 | 2.04、2.23、1.90 ms | 3.13、3.78、3.32 ms |
+
+上述字节数只涵盖一次删除和一次撤销的 JSON 响应。区间编辑传回一整档，整体平移与重新生成仍传回全部难度。
+
+### 重建测试工程并比较桌面响应
+
+测试辅助脚本需要 Python、NumPy 和 FFmpeg。使用任一兼容的 Rust CLI 生成一次工程供所有构建复用。输出目录必须是新目录。大工程仅为性能测量设计，不用于评价游玩性。
+
+```sh
+python3 scripts/native_fixtures.py --binary src-tauri/target/release/mdc --output dist/perf-input
+./src-tauri/target/release/examples/measure_session dist/perf-input/180.mdc inspect
+./src-tauri/target/release/examples/measure_session dist/perf-input/large.mdc edit
+npm run bench:desktop -- src-tauri/target/release/musedash-studio dist/perf-input/large.mdc
+npm run test:desktop -- src-tauri/target/release/musedash-studio dist/perf-input/oversize.mdc
+```
+
+WebKitGTK 测量使用 1280 × 820 窗口和私有 Xvfb 显示器。在真实页面中点击删除与撤销按钮，从发起操作计时至首个显示新组数且无忙碌遮罩的动画回调。预热 10 对，记录 50 对共 100 次，操作间隔不计时。该值包含前端事件、IPC 与界面状态更新，不能推断显示器实际出光或硬件延迟。使用相同测试脚本分别指定对照和候选程序，避免并发编译。
+
+相同的实窗脚本和同一份 large.mdc 各测一轮，v0.5.0 删除与撤销操作的中位耗时 126 ms、P95 149 ms，5760b57 分别为 78 ms 和 124 ms。多次测量会受系统负载影响。单轮结果尚未达到 P95 100 ms 的建议目标。
+
 ## 0.5 本地对照
 
 同一台 Linux x86-64 机器上，FFmpeg 将已有 Orbit WAV 循环到 180 秒。交替执行两套发布路径，每个预热一次后记录三次完整命令的墙钟耗时，包括启动、解码、分析、编码、封面及文件验证。目标目录每次不同。旧版运行 `python3 launch.py generate Long.wav --features all --style phrases -o 目录`，新引擎运行 `mdc generate Long.wav -o 目标.mdm`，使用相同风格和玩法。

@@ -19,8 +19,8 @@
 
 - 新桌面与 CLI 统一走 src-tauri/src 的 Rust 库。保持 CLI 在 --no-default-features 下可构建。运行时不得回调历史 Python 实现。FFmpeg 和可选分轨保留独立进程，避免阻塞界面线程。
 - 更改歌曲字段同步核对 model.rs、document.rs、session.rs、bin/mdc.rs、web/src/model.ts 与 Inspector。草稿、当前编排、恢复副本和已导出文件分别计状态。编辑按整组处理，平移不能丢失手改音符。
-- npm ci 后运行 npm run build、npm run format:check。进入 src-tauri 运行 cargo fmt --check、cargo test --locked --no-default-features、cargo test --locked 和 cargo clippy --locked --all-targets -- -D warnings。只在需要时更新并提交两个锁文件。
-- npm run native:build 编译带内嵌资源的程序。Linux 用 npm run test:desktop 在 Xvfb 里验证实际窗口。scripts/native-smoke.mjs 会向测试窗口输入临时文件路径，只允许在专用虚拟显示器中运行。旧版截图用 scripts/screenshots.py 在独立目录复测。
+- npm ci 后运行 npm run build、npm run format:check、npm run test:web。进入 src-tauri 运行 cargo fmt --check、cargo test --locked --no-default-features、cargo test --locked 和 cargo clippy --locked --all-targets -- -D warnings。只在需要时更新并提交两个锁文件。
+- npm run native:build 编译带内嵌资源的程序。Linux 用 npm run test:desktop 在 Xvfb 里验证实际窗口。scripts/webkit-driver.mjs 驱动的实窗检查会向文件选择器输入测试路径，只允许在专用虚拟显示器中运行。大工程与容量测试见 docs/PERFORMANCE.md 和 scripts/native_fixtures.py。旧版截图用 scripts/screenshots.py 在独立目录复测。
 - 测试音频用项目自带的 Orbit。分析回归参考 docs/PERFORMANCE.md。新增兼容性改动应把 Rust 写出的文件交给旧版与固定上游解析方法复核，保留真实游戏待验收项。
 
 ## Studio 约定

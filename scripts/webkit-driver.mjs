@@ -1,0 +1,190 @@
+// Linux WebKitGTK integration test against the packaged app. Use a private Xvfb display.
+import assert from "node:assert/strict";
+import { spawn, execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+export async function withStudio(run) {
+  assert.ok(
+    process.env.XAUTHORITY?.includes("xvfb-run."),
+    "Only run inside xvfb-run",
+  );
+  const folder = mkdtempSync(join(tmpdir(), "studio-ui-"));
+  const binary = resolve(
+    process.argv[2] || "src-tauri/target/release/musedash-studio",
+  );
+  const cli = join(resolve(binary, ".."), "mdc");
+  const socket = createServer();
+  await new Promise((done) => socket.listen(0, "127.0.0.1", done));
+  const port = socket.address().port;
+  await new Promise((done) => socket.close(done));
+  console.log("Test workspace", folder);
+  const driver = spawn(
+    "WebKitWebDriver",
+    ["--host=127.0.0.1", "--port=" + port],
+    {
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        TAURI_WEBVIEW_AUTOMATION: "true",
+        GDK_BACKEND: "x11",
+        GSETTINGS_BACKEND: "memory",
+        GTK_USE_PORTAL: "0",
+        WEBKIT_DISABLE_DMABUF_RENDERER: "1",
+        GST_AUDIO_SINK: "fakesink",
+        ALSOFT_DRIVERS: "null",
+        XDG_DATA_HOME: folder,
+        XDG_CACHE_HOME: folder,
+        XDG_CONFIG_HOME: folder,
+      },
+    },
+  );
+  let session = "";
+  async function send(
+    path,
+    data,
+    method = data === undefined ? "GET" : "POST",
+  ) {
+    const response = await fetch("http://127.0.0.1:" + port + session + path, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+      signal: AbortSignal.timeout(35000),
+    });
+    const { value } = await response.json();
+    if (!response.ok) throw new Error(JSON.stringify(value));
+    return value;
+  }
+  const js = (script, ...args) => send("/execute/sync", { script, args });
+  async function until(test, label) {
+    const deadline = Date.now() + 25000;
+    while (Date.now() < deadline) {
+      if (await test()) return;
+      await wait(100);
+    }
+    throw new Error("Timeout: " + label);
+  }
+  async function screenshot(file) {
+    const data = await send("/screenshot");
+    writeFileSync(join(folder, file + ".png"), Buffer.from(data, "base64"));
+  }
+  try {
+    await until(
+      () =>
+        send("/status").then(
+          (v) => v.ready,
+          () => false,
+        ),
+      "driver",
+    );
+    const response = await send("/session", {
+      capabilities: {
+        alwaysMatch: { "webkitgtk:browserOptions": { binary, args: [] } },
+      },
+    });
+    session = "/session/" + response.sessionId;
+    console.log("WebKit session", response.capabilities.browserVersion);
+    await until(
+      () =>
+        js(
+          "return !!document.querySelector('.editor')&&!document.querySelector('.busy')",
+        ),
+      "open Orbit",
+    );
+    const click = async (selector) => {
+      const elem = await send("/element", {
+        using: "css selector",
+        value: selector,
+      });
+      return send("/element/" + Object.values(elem)[0] + "/click", {});
+    };
+    const text = (selector) =>
+      js(
+        "return document.querySelector(arguments[0])?.innerText || ''",
+        selector,
+      );
+    const present = (selector) =>
+      js("return !!document.querySelector(arguments[0])", selector);
+    const press = (key, ctrlKey = false) =>
+      js(
+        "window.dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],code:arguments[0],ctrlKey:arguments[1]}))",
+        key,
+        ctrlKey,
+      );
+    const count = async () => parseInt(await text(".count"), 10);
+    const chooseFile = async (selector, path) => {
+      await click(selector);
+      const tool = (...args) =>
+        execFileSync("xdotool", args, {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        }).trim();
+      let id;
+      await until(() => {
+        try {
+          id = tool(
+            "search",
+            "--onlyvisible",
+            "--name",
+            "保存 MD|选择音视频|保存 OGG|选择要打包的谱面",
+          )
+            .split("\n")
+            .pop();
+          return !!id;
+        } catch {
+          return false;
+        }
+      }, "native file dialog");
+      tool("windowfocus", "--sync", id);
+      tool("key", "--clearmodifiers", "ctrl+l");
+      tool("key", "--clearmodifiers", "ctrl+a");
+      tool("type", "--delay", "4", path);
+      await wait(350); // allow GtkFileChooser to finish path completion
+      tool("key", "Return");
+      await wait(420);
+      if (selector === "button.open" || selector === ".modal .wide") {
+        try {
+          if (
+            tool(
+              "search",
+              "--onlyvisible",
+              "--name",
+              "选择音视频|选择要打包的谱面",
+            ).includes(id)
+          ) {
+            tool("key", "Return");
+          }
+        } catch {}
+      }
+    };
+    await run({
+      folder,
+      cli,
+      send,
+      js,
+      until,
+      screenshot,
+      click,
+      text,
+      present,
+      press,
+      count,
+      chooseFile,
+    });
+  } catch (e) {
+    if (session) {
+      console.log(
+        await js(
+          "return [location.href,document.body.innerText.slice(0,1000)]",
+        ).catch(() => null),
+      );
+      await screenshot("failed").catch(() => {});
+    }
+    throw e;
+  } finally {
+    if (session) await send("", undefined, "DELETE").catch(() => {});
+    driver.kill();
+  }
+}
