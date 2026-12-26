@@ -1,5 +1,19 @@
 # 性能基线与复测
 
+## CLI 同机对照
+
+可选的 Python 开发工具 `scripts/bench_native.py` 使用 psutil 采样。应用本身不依赖 Python。先生成一套固定输入，分别执行旧发布包和候选版本的命令。将示例的二进制路径替换为待测文件。不要在两次运行之间重新生成输入，避免与本机编译或其他基准同时运行。
+
+```sh
+python3 scripts/native_fixtures.py --binary src-tauri/target/release/mdc --output dist/perf-input
+python3 scripts/bench_native.py --binary src-tauri/target/release/mdc --fixtures dist/perf-input --cases open-180 open-1020 preflight rebuild full import-180
+```
+
+每项先预热一次，再记录五次的中位数。每一轮都启动新进程，在单独的临时目录内写入输出。`open` 通过 `mdc check` 打开 MDC，`preflight` 在 180 秒工程上检查自动变速，`rebuild` 使用 85% 密度重新编排。两种预检均不生成 MDM。`full` 从 180 秒 WAV 转换到完整 MDM，`import-180` 与 `import-1020` 从 WAV 进行分析与预检。上述数据不含桌面打开时间。
+
+- seconds 包含进程启动和采样等待时间。约每 10 毫秒读取一次 Rust 主进程和子进程的 RSS，单位为 MiB。tree_mib 是同一时刻各进程的 RSS 求和，可能重复统计共享页，也可能错过短峰值。
+- pcm_files_mib 只统计指定临时目录顶层具名 PCM 文件的峰值大小。其他临时文件、文件系统缓存与实际写盘量不包括在内。
+
 ## 开发版 · 已打开工程的预检和编辑
 
 在 Linux x86-64、i5-10300H 与 Rust 1.92 release 构建上，使用同一个 180 秒 MDC（三档谱面、大师 511 个逻辑操作）。由 Orbit 循环生成，未设置手工变速表。每次先预热一次，连续预检 100 次，只计 Rust 处理请求和 JSON 序列化，不包含首次打开、音频解码、WebView 或显示延迟。
