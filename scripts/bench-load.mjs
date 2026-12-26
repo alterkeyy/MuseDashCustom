@@ -6,7 +6,8 @@ import { basename, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { withStudio } from "./webkit-driver.mjs";
 
-const [binary, path, times = "20", seconds = "60"] = process.argv.slice(2);
+const [binary, path, times = "20", seconds = "60", operation = "window"] =
+  process.argv.slice(2);
 const rounds = Number(times),
   duration = Number(seconds);
 assert.ok(
@@ -16,11 +17,20 @@ assert.ok(
 assert.ok(Number.isInteger(rounds) && rounds > 0 && rounds <= 100);
 assert.ok(Number.isInteger(duration) && duration >= 0 && duration <= 120);
 const fixture = resolve(path);
+const isolated = ["picker", "project", "audio", "reload", "probe"].includes(
+  operation,
+);
+assert.ok(
+  operation === "window" || (isolated && duration === 0),
+  "isolated steps need a zero playback duration",
+);
 
 function memory(root) {
   const ids = new Set([root]);
   let rss = 0,
     main = 0,
+    anonymous = 0,
+    shared = 0,
     descriptors = 0,
     total = 0;
   for (const pid of ids) {
@@ -31,6 +41,8 @@ function memory(root) {
       const count = readdirSync(dir + "/fd").length;
       if (pid === root) {
         main = resident;
+        anonymous = Number(status.match(/^RssAnon:\s+(\d+)/m)?.[1] ?? 0);
+        shared = Number(status.match(/^RssShmem:\s+(\d+)/m)?.[1] ?? 0);
         descriptors = count;
       }
       total += count;
@@ -54,6 +66,8 @@ function memory(root) {
   }
   return {
     mainMiB: Math.round(main / 1024),
+    anonMiB: Math.round(anonymous / 1024),
+    sharedMiB: Math.round(shared / 1024),
     treeMiB: Math.round(rss / 1024),
     mainFd: descriptors,
     treeFd: total,
@@ -155,6 +169,88 @@ await withStudio(async ({ js, send, until, click, text, chooseFile }) => {
   assert.ok(Number.isInteger(pid) && pid > 0);
   await js("(" + monitor.toString() + ")()");
   const rows = [];
+  if (isolated) {
+    // These isolated operations intentionally bypass normal UI updates after
+    // the initial open. The test process owns the disposable session.
+    await js("window.probe={}");
+    await chooseFile("button.open", fixture);
+    await until(
+      () => js("return !!(window.probe.ready&&window.probe.canPlay)"),
+      "initial playback",
+    );
+    assert.equal(await text(".filename"), basename(fixture));
+    await wait(250);
+    for (let i = 0; i <= rounds; i++) {
+      let size = 0;
+      const start = performance.now();
+      if (operation === "picker") {
+        await chooseFile("button.open", null);
+        await until(
+          () => js("return !document.querySelector('.shell[inert]')"),
+          "native chooser dismissed",
+        );
+      } else {
+        // Return only a byte count. The song and project never go to the
+        // WebDriver process, and cannot remain in its list of test results.
+        const result = await send("/execute/async", {
+          script: `
+             const [which,path,done]=arguments;
+             const invoke=window.__TAURI_INTERNALS__.invoke;
+             (async()=>{
+               if(which==="audio") {
+                 const bytes=await invoke("audio",{preview:null});
+                 return bytes.byteLength;
+               }
+               if(which==="reload"){
+                 const player=window.probe.audio;
+                 await new Promise((resolve,reject)=>{
+                    const cleanup=()=>{
+                       player.removeEventListener("canplay",ready);
+                       player.removeEventListener("error",failed);
+                    };
+                    const ready=()=>{cleanup();resolve();};
+                    const failed=()=>{cleanup();reject();};
+                    player.addEventListener("canplay",ready);
+                    player.addEventListener("error",failed);
+                    player.load();
+                 });
+                 return 1;
+               }
+               const type=which==="project"?"open":"probe";
+               const doc=await invoke("studio",{request:{type,path}});
+               return which==="project"?doc.wave.length:1;
+             })().then(done,()=>done(-1));
+             `,
+          args: [operation, fixture],
+        });
+        assert.ok(result > 0, "isolated measurement failed at " + operation);
+        size = result;
+      }
+      const elapsed = performance.now() - start;
+      await wait(175);
+      const row = {
+        operation,
+        round: i,
+        size,
+        ms: Math.round(elapsed),
+        ...memory(pid),
+      };
+      if (i) rows.push(row);
+      console.log(JSON.stringify(row));
+    }
+    const delta = (name) => rows.at(-1)[name] - rows[0][name];
+    console.log(
+      JSON.stringify({
+        operation,
+        samples: rounds,
+        mainDelta: delta("mainMiB"),
+        anonDelta: delta("anonMiB"),
+        treeDelta: delta("treeMiB"),
+        fdDelta: delta("mainFd"),
+      }),
+    );
+    return;
+  }
   for (let i = 0; i <= rounds; i++) {
     await js("window.probe={}");
     await chooseFile("button.open", fixture);
