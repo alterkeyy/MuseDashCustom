@@ -127,6 +127,7 @@ struct StagedChart {
 
 #[derive(Default)]
 pub struct Session {
+    batch: crate::batch::Queue,
     // Only the latest proposal is retained. Never reuse its id after switching songs.
     sequence: u64,
     staged: Option<StagedChart>,
@@ -196,6 +197,18 @@ fn verify_recipe(doc: &Document, settings: &Settings, allow_draft: bool) -> Resu
 }
 
 impl Session {
+    pub fn convert_batch(
+        &mut self,
+        request: crate::batch::Action,
+        stop: &AtomicBool,
+        finish_current: &AtomicBool,
+        progress: impl Fn(crate::batch::Progress),
+    ) -> Result<Value> {
+        self.staged = None;
+        self.prompt = OutputPrompt::default();
+        self.batch.execute(request, stop, finish_current, progress)
+    }
+
     /// Read-only, draft-aware query. A failed query must never dirty the document.
     pub fn timing(&self, settings: &Settings, level: u8) -> Result<Timing> {
         ensure!((1..=3).contains(&level), "无效难度");

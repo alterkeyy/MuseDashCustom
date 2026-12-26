@@ -1,6 +1,6 @@
 import type { Audition } from "./TrialAudio";
 import * as Dialog from "@radix-ui/react-dialog";
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { ArrowRight, FileMusic, FolderOpen, X } from "lucide-react";
 import type { Capacity } from "./useTiming";
 import { Variation, type Choice, type Target, type Trial } from "./Variation";
@@ -15,14 +15,21 @@ import {
   currentGrid,
   levels,
   type Grid,
-  type BatchResult,
   type Options,
   type Probe,
   type Report,
   type Song,
 } from "./model";
 
+import type { BatchResult, QueueActions } from "./useBatch";
+const BatchSetup = lazy(() =>
+  import("./BatchPanel").then((m) => ({ default: m.BatchSetup })),
+);
+const BatchResults = lazy(() =>
+  import("./BatchPanel").then((m) => ({ default: m.BatchResults })),
+);
 export type Popup =
+  | { kind: "batchSetup"; files: string[] }
   | { kind: "trial"; target: Target }
   | { kind: "import"; path: string; info: Probe }
   | { kind: "check"; report: Report }
@@ -89,6 +96,7 @@ function Sheet({
   );
 }
 export function Dialogs({
+  queue,
   playTrial,
   previewChart,
   acceptChart,
@@ -110,6 +118,7 @@ export function Dialogs({
   tool,
 }: {
   popup: Popup;
+  queue: QueueActions;
   playTrial: Audition;
   previewChart: (choice: Choice) => Promise<Trial | undefined>;
   acceptChart: (ticket: number, time: number) => void;
@@ -497,37 +506,30 @@ export function Dialogs({
           save={() => write("mdm")}
         />,
       );
-    case "batch": {
-      const { completed, failed, skipped, results } = popup.result;
-      const included = results.flatMap((r) => (r.path ? [r.path] : []));
+    case "batchSetup":
+      return sheet(
+        "批量制谱",
+        <Suspense fallback={<p>加载队列…</p>}>
+          <BatchSetup
+            inputs={popup.files}
+            song={song}
+            queue={queue}
+            close={close}
+          />
+        </Suspense>,
+      );
+    case "batch":
       return sheet(
         "批量制谱结果",
-        <>
-          <h2>
-            完成 {completed} 首　失败 {failed} 首　未处理 {skipped} 首
-          </h2>
-          <div className="list">
-            {results.map((row, i) => (
-              <p key={i} title={row.path ?? row.input}>
-                {row.path
-                  ? "✓ " + basename(row.path)
-                  : "× " + basename(row.input) + " · " + row.error}
-              </p>
-            ))}
-          </div>
-          <footer>
-            <button onClick={close}>关闭</button>
-            <button
-              className="primary"
-              disabled={!completed}
-              onClick={() => collect(included)}
-            >
-              将成功曲目打包为 MDP
-            </button>
-          </footer>
-        </>,
+        <Suspense fallback={<p>读取结果…</p>}>
+          <BatchResults
+            key={popup.result.id}
+            result={popup.result}
+            queue={queue}
+            pack={collect}
+          />
+        </Suspense>,
       );
-    }
     case "doctor":
       return sheet(
         "运行环境检查",
@@ -542,6 +544,7 @@ export function Dialogs({
         <Toolbox
           level={level}
           hasSong={!!song}
+          previous={queue.last}
           hasRegion={
             !!song && song.markers.a !== null && song.markers.b !== null
           }

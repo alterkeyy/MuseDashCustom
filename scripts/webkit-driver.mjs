@@ -29,6 +29,7 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
       stdio: "inherit",
       env: {
         ...process.env,
+        HOME: folder,
         TAURI_WEBVIEW_AUTOMATION: "true",
         GDK_BACKEND: "x11",
         GSETTINGS_BACKEND: "memory",
@@ -129,6 +130,9 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
         ctrlKey,
       );
     const count = async () => parseInt(await text(".count"), 10);
+    const openChoosers =
+      "选择音视频|选择要打包的谱面|批量选择媒体或工程|选择批量输出目录";
+    const pickerTitles = "保存 MD|保存 OGG|" + openChoosers;
     const chooseFile = async (selector, path, beforeSubmit) => {
       await click(selector);
       const tool = (...args) =>
@@ -139,12 +143,7 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
       let id;
       await until(() => {
         try {
-          id = tool(
-            "search",
-            "--onlyvisible",
-            "--name",
-            "保存 MD|选择音视频|保存 OGG|选择要打包的谱面",
-          )
+          id = tool("search", "--onlyvisible", "--name", pickerTitles)
             .split("\n")
             .pop();
           return !!id;
@@ -158,12 +157,7 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
         tool("key", "Escape");
         await until(() => {
           try {
-            return !tool(
-              "search",
-              "--onlyvisible",
-              "--name",
-              "保存 MD|选择音视频|保存 OGG|选择要打包的谱面",
-            )
+            return !tool("search", "--onlyvisible", "--name", pickerTitles)
               .split("\n")
               .includes(id);
           } catch {
@@ -171,6 +165,12 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
           }
         }, "cancel native picker");
         return;
+      }
+      // On the GTK Recent page the folder accept button can stay disabled,
+      // even for a valid absolute path. First enter the isolated test home.
+      if (selector === '[data-action="folder"]') {
+        tool("key", "--delay", "160", "alt+Home");
+        await wait(200);
       }
       // GTK changes focus to a newly realized location entry on Ctrl+L.
       // Separate keydown and keyup; delaying only the first key is unreliable.
@@ -180,15 +180,17 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
       await wait(350); // allow GtkFileChooser to finish path completion
       tool("key", "Return");
       await wait(420);
-      if (selector === "button.open" || selector === ".modal .wide") {
+      if (
+        [
+          "button.open",
+          ".modal .wide",
+          '[data-action="batch-add"]',
+          '[data-action="folder"]',
+        ].includes(selector)
+      ) {
         try {
           if (
-            tool(
-              "search",
-              "--onlyvisible",
-              "--name",
-              "选择音视频|选择要打包的谱面",
-            ).includes(id)
+            tool("search", "--onlyvisible", "--name", openChoosers).includes(id)
           ) {
             tool("key", "Return");
           }

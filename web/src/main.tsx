@@ -10,7 +10,6 @@ import {
   Download,
   FolderOpen,
   HardDrive,
-  LoaderCircle,
   Save,
   Wrench,
 } from "lucide-react";
@@ -20,8 +19,6 @@ import {
   audition as trialSound,
   basename,
   bound,
-  batch,
-  cancel,
   choose,
   destination,
   rpc,
@@ -36,6 +33,8 @@ import {
 import { mergeEdit, type EditResult } from "./edits";
 import { Dialogs, type Popup } from "./Dialogs";
 import { type Capacity, useTiming, overflowed } from "./useTiming";
+import { Busy } from "./Busy";
+import { useBatch } from "./useBatch";
 import { Workspace } from "./Workspace";
 import { Inspector } from "./Inspector";
 import type { Choice, Trial, Target } from "./Variation";
@@ -118,6 +117,7 @@ function App() {
       if (indicatorShown) label("");
     }
   }
+  const { queue, progress } = useBatch(run, pick, show);
   const { view, capacity } = useTiming(song, level, !!busy);
   function limits() {
     if (capacity && overflowed(capacity)) show({ kind: "limits", capacity });
@@ -500,14 +500,9 @@ function App() {
         settings: song.settings,
         level,
       });
-    if (id === "batch") {
-      await run("选择批量转换文件", async () => {
-        const result = await batch((n, total) => {
-          if (active.current) label("批量制谱 · " + n + " / " + total);
-        });
-        if (result) show({ kind: "batch", result });
-      });
-    }
+    if (id === "batch") show({ kind: "batchSetup", files: [] });
+    if (id === "previous" && queue.last)
+      show({ kind: "batch", result: queue.last });
     if (id === "pack") show({ kind: "pack", files: [] });
     if (id === "verify") {
       const path = await pick(() => choose("选择要校验的谱包", ["mdm", "mdp"]));
@@ -556,7 +551,7 @@ function App() {
         if (paths.length > 1 && paths.every((p) => /\.mdm$/i.test(p)))
           show({ kind: "pack", files: paths });
         else if (paths.length === 1) current.current.openFile(paths[0]);
-        else toast.info("每次请拖入一个文件，或拖入多首 MDM 打包");
+        else if (paths.length > 1) show({ kind: "batchSetup", files: paths });
       }
     });
     void load(null);
@@ -749,6 +744,7 @@ function App() {
       </div>
       {popup && (
         <Dialogs
+          queue={queue}
           playTrial={playTrial}
           previewChart={previewChart}
           acceptChart={acceptChart}
@@ -780,16 +776,8 @@ function App() {
           }}
         />
       )}
-      {busy && (
-        <div className="busy" role="status">
-          <div>
-            <LoaderCircle />
-            {busy}
-            <button onClick={() => cancel()}>取消</button>
-          </div>
-        </div>
-      )}
-      {dragging && <div className="drop">松开以打开音频、视频或谱包</div>}
+      {busy && <Busy name={busy} progress={progress} />}
+      {dragging && <div className="drop">松开以打开文件或建立批量队列</div>}
       <Toaster theme="dark" position="bottom-center" closeButton richColors />
     </>
   );

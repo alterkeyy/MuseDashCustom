@@ -111,6 +111,14 @@ Linux x86-64 试用包解压后在目录中执行 `./start.sh`。Windows 版使�
 - 将生成的 MDM 或 MDP 原样放在游戏安装目录的 `Custom_Albums` 中。Linux 注意大小写。导入支持工作室的 192 格 BMS 子集，暂不支持任意第三方 BMS 扩展、隐藏难度、Boss 和场景切换。
 - 检查结构、解码成功和上游解析器验证不能保证游戏能加载所有场景和玩法。当前尚缺 Windows 本机、游戏内判定、真实扬声器输出及 Demucs 真模型验收。
 
+### 批量处理与失败重试（开发版）
+
+1. 打开「工具 → 批量制谱」，或把多份媒体和工程一起拖进工作室。若一次拖入的全是 MDM，会直接进入曲包打包。可在批量页继续添加或移除文件，再选择输出目录。
+2. 新音视频默认分析第一条音轨。勾选「新媒体采用当前编排和难度」会复制当前已生效的风格、密度、玩法、变速模式、难度、星级、场景和谱师。每首仍单独分析速度和起音，保留自己的歌名与作者。不会套用当前工程的剪裁、偏移、首拍或分轨。输入 MDC 和 MDM 时保留其原有谱面。
+3. 同名文件默认保留，冲突项列入未完成。启用自动编号后，新文件使用 `歌曲 (2).mdm` 等未占用的名称。可选择「完成本首后停止」或「立即停止」。若当前文件已经完成写入，会记为成功。
+4. 在结果中单独重试某一首，或点「重试未完成」。可以先修复同一位置的源文件、更换输出目录或启用编号。重试沿用本批次最初的编排选项，成功项保持原顺序与原位置。可以把成功项直接打包。
+5. 关闭结果窗口后可从「工具 → 上次批量结果」返回。列表只存在于这次工作室会话中，开始新批次、清除列表或退出程序会忘记列表，已生成的文件保留。发生中断后请重新选择尚未完成的输入。不会自动扫描文件夹。
+
 ## 命令行
 
 在二进制所在目录执行。Windows PowerShell 将 `./mdc` 改成 `.\mdc.exe`。输出文件默认禁止覆盖，明确传入 `--overwrite` 或 `--force` 才可替换。生成支持输出目录、MDM 或 MDC 文件。命令行的 `--dry-run` 仍会在私有临时目录中执行解码和编译。
@@ -124,6 +132,7 @@ Linux x86-64 试用包解压后在目录中执行 `./start.sh`。Windows 版使�
 ./mdc generate video.mkv --track 2 --extract 0:30 90 --stars 2 6 9 --features all -o charts
 ./mdc generate song.flac --bpm 150 --pulse 2 --first 0.4 --dry-run
 ./mdc batch song.flac video.mkv -o charts
+./mdc batch a/song.wav b/song.flac -o charts --numbered --json
 ./mdc pack example.mdm second.mdm --title "My Set" -o set.mdp
 ./mdc probe set.mdp
 ./mdc generate set.mdp --member example.mdm -o restored.mdc

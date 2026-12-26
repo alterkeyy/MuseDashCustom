@@ -14,6 +14,7 @@ use tauri::{ipc::Response, State};
 struct Engine {
     session: Mutex<Session>,
     current: Mutex<Option<Arc<AtomicBool>>>,
+    finish_current: AtomicBool,
 }
 type Shared = Arc<Engine>;
 
@@ -103,16 +104,22 @@ fn cancel(state: State<'_, Shared>) {
 #[tauri::command]
 async fn batch(
     state: State<'_, Shared>,
-    files: Vec<std::path::PathBuf>,
-    directory: std::path::PathBuf,
-    progress: tauri::ipc::Channel<usize>,
+    request: studio::batch::Action,
+    progress: tauri::ipc::Channel<studio::batch::Progress>,
 ) -> Result<serde_json::Value, String> {
-    dispatch(state.inner().clone(), move |_, stop| {
-        studio::batch::desktop(&files, &directory, stop, |i| {
+    let engine = state.inner().clone();
+    dispatch(engine.clone(), move |session, stop| {
+        engine.finish_current.store(false, Ordering::Relaxed);
+        session.convert_batch(request, stop, &engine.finish_current, |i| {
             let _ = progress.send(i);
         })
     })
     .await
+}
+
+#[tauri::command]
+fn finish_batch(state: State<'_, Shared>) {
+    state.finish_current.store(true, Ordering::Relaxed);
 }
 
 fn main() {
@@ -125,7 +132,8 @@ fn main() {
             audio,
             trial_audio,
             cancel,
-            batch
+            batch,
+            finish_batch
         ])
         .run(tauri::generate_context!())
         .expect("无法启动 MuseDashCustom");

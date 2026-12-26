@@ -1,0 +1,156 @@
+.modal:is([data-panel="batchSetup"], [data-panel="batch"]) {
+  width: min(642px, 94vw);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.modal:is([data-panel="batchSetup"], [data-panel="batch"]) header {
+  padding: 16px 18px 8px 24px;
+}
+.modal:is([data-panel="batchSetup"], [data-panel="batch"]) footer {
+  padding: 14px 24px;
+  border-top: 1px solid var(--line);
+}
+.modal[data-panel="batch"] footer button.text {
+  margin-right: auto;
+}
+.batch-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: auto;
+  padding: 6px 24px 18px;
+  min-width: 0;
+  gap: 13px;
+}
+.batch-summary,
+.batch-options,
+.batch-summary > strong {
+  display: flex;
+  gap: 10px;
+  color: var(--ink);
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+.batch-summary > strong svg {
+  color: var(--accent);
+}
+.batch-options,
+.batch-summary > span {
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.batch-list {
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 113px;
+  max-height: 38vh;
+}
+.batch-list:has(.batch-empty) {
+  display: grid;
+}
+.batch-empty {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  padding: 22px;
+  font-size: 13px;
+}
+.batch-empty svg {
+  color: var(--air);
+  width: 25px;
+  height: 25px;
+}
+.batch-row {
+  display: flex;
+  align-items: center;
+  padding: 9px 14px;
+  gap: 12px;
+}
+.batch-row + .batch-row {
+  border-top: 1px solid var(--soft);
+}
+.batch-row > div,
+.batch-row > strong {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.batch-body p {
+  font-size: 12px;
+}
+.batch-row :is(strong, small),
+.batch-folder span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.batch-row strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.batch-row small {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.batch-row > svg {
+  width: 17px;
+  height: 17px;
+}
+.batch-row[data-result="done"] > svg {
+  color: var(--air);
+}
+.batch-row[data-result="failed"] > svg,
+.batch-row[data-result="failed"] p,
+.batch-warning {
+  color: #ffb092;
+}
+.batch-row[data-result="pending"] > svg {
+  color: var(--muted);
+}
+.batch-row button {
+  flex: none;
+  font-size: 12px;
+}
+button.batch-folder {
+  min-height: 38px;
+  justify-content: flex-start;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+}
+button.batch-folder span {
+  direction: rtl;
+  unicode-bidi: plaintext;
+}
+.batch-folder svg {
+  color: var(--accent);
+}
+.batch-folder small {
+  color: var(--muted);
+  margin-left: auto;
+}
+.batch-summary .seg button {
+  font-size: 13px;
+  padding: 4px 10px;
+}
+@media (max-height: 650px) {
+  .batch-body {
+    gap: 9px;
+    padding-bottom: 10px;
+  }
+  .batch-list {
+    max-height: 32vh;
+  }
+  .modal:is([data-panel="batchSetup"], [data-panel="batch"]) footer {
+    padding-block: 10px;
+  }
+}

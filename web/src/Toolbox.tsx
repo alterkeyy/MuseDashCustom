@@ -1,3 +1,4 @@
+import type { BatchResult } from "./useBatch";
 import "./Toolbox.css";
 import { Command } from "cmdk";
 import { useState } from "react";
@@ -35,12 +36,14 @@ type Entry = {
 export function Toolbox({
   level,
   hasSong,
+  previous,
   hasRegion,
   recovery,
   run,
 }: {
   level: number;
   hasSong: boolean;
+  previous: BatchResult | null;
   hasRegion: boolean;
   recovery: string;
   run: (id: string) => void;
@@ -76,6 +79,18 @@ export function Toolbox({
       aliases: "检查 验证 校验 jiaoyan check",
     },
   ];
+  if (previous)
+    actions.unshift({
+      id: "previous",
+      name: "上次批量结果",
+      detail:
+        previous.completed +
+        " 首已生成，" +
+        (previous.failed + previous.skipped) +
+        " 首未完成",
+      icon: ListMusic,
+      aliases: "继续 重试 上次批次 恢复 batch retry",
+    });
   const file: Entry[] = [
     {
       id: "open",

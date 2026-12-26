@@ -20,6 +20,10 @@ Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用
 
 用 `npm run test:variation` 验证单档和选区试编、无变化提示、取消、过期预览、确认和一次撤销。Rust 的 `variation.rs` 在原曲上计算候选，`protection.rs` 以原组优先处理保护区和选区边界。桌面只传回预览摘要和局部缩略图，完整候选由当前会话持有。应用时按预览序号消费一次，其他前台请求取消旧候选。后台时间网格计算不影响预览。
 
+用 `npm run test:batch` 在私有目录测试三项批次、停止、重试、同名保护及打包。GTK 驱动只在 Xvfb 会话中运行，测试窗口的 HOME 和 XDG 各目录指向独立临时目录。Rust `Queue` 持有上次任务及参数，重试必须引用最新批次编号，不能指定已完成的行。
+
+额外的 50 项离线矩阵耗时较长，单独执行 `cargo test --manifest-path src-tauri/Cargo.toml --release --locked --no-default-features --test queue -- --ignored --nocapture`。用生成的工程、重复名称、损坏工程和无音轨文件验证暂停与恢复。修复输入后检查所有单曲和组合曲包，逐字节比较先完成的文件及其文件系统版本信息。
+
 对比试听请求只接受当前预览序号与版本选择。Rust 根据本机会话保留的起止时间混合至多八秒的原曲和提示音。测试检查最短 250 毫秒区间、跨界释放、过期请求、取消、混音后解码内容差别、窗口切换与两条临时 URL 的回收。实窗使用虚拟音频输出。
 
 Linux 下可用 `npm run bench:load -- src-tauri/target/release/musedash-studio dist/perf-input/180.mdc 20 60` 记录重新打开与连续播放。最后两个数字指定预热后的打开次数和播放秒数，播放设为 0 时只测打开。输入来自 `scripts/native_fixtures.py`。测试使用专用 Xvfb、WebKitWebDriver 与 xdotool。仅在测试窗口里观察页面解锁、音频可播放事件和动画回调，使用 /proc 读取这个窗口所属进程树的 RSS 和描述符数量。口径与限制见[性能说明](PERFORMANCE.md)。
