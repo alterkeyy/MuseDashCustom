@@ -12,7 +12,7 @@ use std::{
 };
 use studio::{
     archive,
-    document::{check_album, extension, practice::Practice, Document},
+    document::{extension, practice::Practice, Document},
     editor::{Edit, History},
     media,
     variation::{Choice, Plan, Target},
@@ -647,9 +647,8 @@ fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
             report
         }
         Action::Check { input, deep } => match extension(&input).as_str() {
-            "mdp" => archive::check_pack(&input, deep, stop)?,
+            "mdp" | "mdm" => studio::verification::inspect(&input, deep, stop)?,
             "mdc" => check_project(&input, stop)?,
-            "mdm" => check_album(&input, deep, stop)?,
             _ => anyhow::bail!("请选择 MDC、MDM 或 MDP"),
         },
         Action::Guide {

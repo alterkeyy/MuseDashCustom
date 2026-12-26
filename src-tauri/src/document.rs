@@ -199,6 +199,10 @@ pub fn check_album(path: &Path, deep: bool, stop: &AtomicBool) -> Result<Value> 
     if deep {
         report["duration_seconds"] = lengths[0].into();
         report["preview_seconds"] = lengths[1].into();
+        report["demo_sha256"] =
+            crate::verification::digest_file(&dir.path().join("demo.ogg"), stop)?
+                .1
+                .into();
     }
     Ok(report)
 }
@@ -276,17 +280,8 @@ impl Document {
                 path
             }
             Some(src) if extension(src) == "mdp" => {
-                let mut pack = zipio::open(src, true)?;
-                let manifest = zipio::pack_index(&mut pack)?;
                 let key = member.context("请选择曲包中的一首曲目")?;
-                ensure!(
-                    manifest["members"]
-                        .as_array()
-                        .is_some_and(|m| m.iter().any(|v| v == key)),
-                    "曲包中找不到所选曲目"
-                );
-                let path = dir.join("track.mdm");
-                zipio::extract(&mut pack, key, &mut File::create(&path)?, stop)?;
+                let path = zipio::unpack_member(src, key, dir, stop)?;
                 logical = Some(src.with_file_name(key));
                 path
             }

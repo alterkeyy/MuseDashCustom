@@ -83,6 +83,19 @@ async fn audio(state: State<'_, Shared>, preview: Option<Settings>) -> Result<Re
 }
 
 #[tauri::command]
+async fn album_audio(
+    state: State<'_, Shared>,
+    path: std::path::PathBuf,
+    member: Option<String>,
+    expected: String,
+) -> Result<Response, String> {
+    dispatch(state.inner().clone(), move |_, stop| {
+        studio::verification::preview(&path, member.as_deref(), &expected, stop).map(Response::new)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn input_audio(
     state: State<'_, Shared>,
     path: std::path::PathBuf,
@@ -160,6 +173,7 @@ fn main() {
             audio,
             trial_audio,
             input_audio,
+            album_audio,
             practice_audio,
             cancel,
             batch,

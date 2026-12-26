@@ -29,7 +29,7 @@ pub struct Stamp {
 pub fn stamp(path: &Path) -> Result<Option<Stamp>> {
     match fs::symlink_metadata(path) {
         Ok(m) => {
-            ensure!(m.is_file(), "只能保存到普通文件");
+            ensure!(m.is_file(), "只支持普通文件");
             Ok(Some(Stamp {
                 bytes: m.len(),
                 modified: m.modified()?,
@@ -110,6 +110,11 @@ pub fn atomic<T>(
     Ok(result)
 }
 pub fn open(path: &Path, pack: bool) -> Result<Archive> {
+    // Reject directories, FIFOs and devices before attempting a blocking open.
+    ensure!(
+        fs::metadata(path).context("无法打开归档")?.is_file(),
+        "请选择普通归档文件"
+    );
     let f = File::open(path).context("无法打开归档")?;
     let max = if pack { MAX_PACK + 65536 } else { MAX_SONG };
     ensure!(f.metadata()?.len() <= max + MIB, "文件过大");
@@ -231,6 +236,26 @@ pub fn add_file<W: Write + Seek>(
         "输入在打包时被修改"
     );
     Ok(())
+}
+
+/// Materialize a single validated member at a fixed private filename.
+pub(crate) fn unpack_member(
+    pack_path: &Path,
+    key: &str,
+    dir: &Path,
+    stop: &AtomicBool,
+) -> Result<PathBuf> {
+    let mut pack = open(pack_path, true)?;
+    let manifest = pack_index(&mut pack)?;
+    ensure!(
+        manifest["members"]
+            .as_array()
+            .is_some_and(|m| m.iter().any(|v| v == key)),
+        "曲包中找不到所选曲目"
+    );
+    let path = dir.join("track.mdm");
+    extract(&mut pack, key, &mut File::create_new(&path)?, stop)?;
+    Ok(path)
 }
 
 pub fn pack_index(zip: &mut Archive) -> Result<Value> {

@@ -18,4 +18,5 @@ pub mod recording;
 pub mod session;
 mod snap;
 pub mod variation;
+pub mod verification;
 pub mod workload;

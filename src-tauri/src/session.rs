@@ -3,7 +3,7 @@
 use crate::{
     archive,
     capacity::{Capacity, Overflow},
-    document::{check_album, extension, practice::Practice, Document},
+    document::{extension, practice::Practice, Document},
     editor::{gestures, Edit, History, Impact},
     media,
     model::*,
@@ -441,11 +441,7 @@ impl Session {
                 "mdm" | "mdc" => Ok(json!({})),
                 _ => Ok(serde_json::to_value(media::probe(&path, stop)?)?),
             },
-            Request::Check { path } => match extension(&path).as_str() {
-                "mdp" => archive::check_pack(&path, true, stop),
-                "mdm" => check_album(&path, true, stop),
-                _ => anyhow::bail!("请选择 MDM 或 MDP"),
-            },
+            Request::Check { path } => crate::verification::inspect(&path, true, stop),
             Request::Pack {
                 files,
                 path,
