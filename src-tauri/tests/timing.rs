@@ -14,15 +14,7 @@ fn compare_sheets(doc: &Document, cfg: &Settings) -> Result<()> {
         let (decoded, _) = bms::decode(data.as_bytes(), cfg, level)?;
         let preview = &report["charts"][level.to_string()];
         let delivered = profile(&decoded)?;
-        for key in [
-            "objects",
-            "events",
-            "types",
-            "peak_groups",
-            "peak_at",
-            "gap_seconds",
-            "gap_at",
-        ] {
+        for key in delivered.as_object().unwrap().keys() {
             assert_eq!(
                 preview[key], delivered[key],
                 "density={} level={level} key={key}",

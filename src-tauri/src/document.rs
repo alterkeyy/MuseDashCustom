@@ -1,3 +1,4 @@
+pub use crate::workload::profile;
 use crate::{archive as zipio, arrange, bms, dsp, media, model::*};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
@@ -198,34 +199,6 @@ pub fn check_album(path: &Path, deep: bool, stop: &AtomicBool) -> Result<Value> 
         report["preview_seconds"] = lengths[1].into();
     }
     Ok(report)
-}
-
-pub fn profile(chart: &[Note]) -> Result<Value> {
-    let logical = groups(chart)?;
-    let mut count = BTreeMap::new();
-    let (mut first, mut peak, mut peak_at, mut gap, mut gap_at) = (0, 0, 0., 0., 0.);
-    let mut last = None::<f64>;
-    for (i, &(a, b)) in logical.iter().enumerate() {
-        *count.entry(&chart[a].2).or_insert(0) += 1;
-        let t = chart[a].0;
-        while chart[logical[first].0].0 <= t - 2. + 1e-10 {
-            first += 1;
-        }
-        if i + 1 - first > peak {
-            peak = i + 1 - first;
-            peak_at = chart[logical[first].0].0;
-        }
-        if let Some(prev) = last {
-            if t - prev > gap {
-                gap = t - prev;
-                gap_at = prev;
-            }
-        }
-        last = Some(last.unwrap_or(0.).max(chart[b].0));
-    }
-    Ok(
-        json!({"events":chart.len(),"objects":logical.len(),"types":count,"peak_groups":peak,"peak_at":peak_at,"gap_seconds":gap,"gap_at":gap_at}),
-    )
 }
 
 impl Document {

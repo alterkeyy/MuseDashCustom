@@ -13,3 +13,4 @@ pub mod media;
 pub mod model;
 pub mod phrase;
 pub mod session;
+pub mod workload;
