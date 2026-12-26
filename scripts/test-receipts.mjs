@@ -106,6 +106,14 @@ await withStudio(
     await chooseFile('[data-tool="verify"]', pack);
     await state("verified");
     assert.equal(await sha(), packDigest);
+    await click(".hash-check summary");
+    await value(".hash-check input", packDigest.toUpperCase());
+    assert.match(await text(".hash-check p"), /一致/);
+    await value(".hash-check input", digest(path));
+    assert.match(await text(".hash-check p"), /不同/);
+    await value(".hash-check input", "0000");
+    assert.match(await text(".hash-check p"), /64/);
+    await click(".hash-check summary");
     const select = '[aria-label="曲包内曲目"]';
     await value(select, 1);
     assert.match(await text(".archive-meta"), /90 BPM/);
@@ -139,6 +147,8 @@ await withStudio(
       () => js('return document.body.innerText.includes("选曲试听已变化")'),
       "refuse mismatched preview",
     );
+    await state("error");
+    assert.ok(!(await present('[aria-label="SHA-256"]')));
     await click(run);
     await until(
       async () => (await sha()) === digest(other),

@@ -46,6 +46,7 @@ export type Receipt = {
   size?: number;
   checksum?: string;
   changed?: boolean;
+  lastVerified?: string;
   error?: string;
 };
 
@@ -103,13 +104,21 @@ export function summarize(
 
 export function remember(entries: Receipt[], next: Receipt): Receipt[] {
   const before = entries.find((x) => x.path === next.path);
-  const changed = !!(
-    next.checksum &&
-    before?.checksum &&
-    before.checksum !== next.checksum
-  );
+  const previous = before?.checksum ?? before?.lastVerified;
+  const changed = !!(next.checksum && previous && previous !== next.checksum);
+  const lastVerified = next.state === "error" ? previous : undefined;
   return [
-    { ...next, changed },
+    { ...next, changed, lastVerified },
     ...entries.filter((x) => x.path !== next.path),
   ].slice(0, 8);
+}
+
+// Compare one value only, even if the clipboard contains several lines.
+export function compareChecksum(actual: string, typed: string) {
+  const expected = typed.trim();
+  if (!expected) return "empty";
+  if (!/^[a-f0-9]{64}$/i.test(expected)) return "invalid";
+  return actual.toLowerCase() === expected.toLowerCase()
+    ? "match"
+    : "different";
 }

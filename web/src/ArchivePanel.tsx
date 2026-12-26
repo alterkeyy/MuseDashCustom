@@ -13,7 +13,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { ArchiveActions } from "./useArchiveReports";
-import type { Receipt, SongResult } from "./archiveReport";
+import {
+  compareChecksum,
+  type Receipt,
+  type SongResult,
+} from "./archiveReport";
 import { basename, clock, levels } from "./model";
 import { TrialAudio } from "./TrialAudio";
 import "./ArchivePanel.css";
@@ -63,6 +67,34 @@ function CopyField({ name, value }: { name: string; value: string }) {
         <Copy />
       </button>
     </div>
+  );
+}
+
+function HashCheck({ digest }: { digest: string }) {
+  const [value, set] = useState("");
+  const status = compareChecksum(digest, value);
+  const description = {
+    empty: "粘贴要比对的 64 位 SHA-256",
+    invalid: "需填写 64 个十六进制字符",
+    match: "与当前校验值一致",
+    different: "校验值不同，请核对文件",
+  }[status];
+  return (
+    <details className="hash-check">
+      <summary>比对另一份校验值</summary>
+      <input
+        autoComplete="off"
+        spellCheck={false}
+        aria-label="待比对的 SHA-256"
+        placeholder="粘贴 SHA-256"
+        value={value}
+        maxLength={256}
+        onChange={(e) => set(e.currentTarget.value)}
+      />
+      <p role="status" data-match={status}>
+        {description}
+      </p>
+    </details>
   );
 }
 
@@ -154,6 +186,7 @@ function Details({
             <CopyField name="SHA-256" value={entry.checksum} />
           )}
         </div>
+        {entry.checksum && <HashCheck digest={entry.checksum} />}
         {entry.error && (
           <div role="alert" className="archive-issue">
             {entry.error}
@@ -285,7 +318,7 @@ export function ArchivePanel({
             );
           })}
         </nav>
-        <p>仅在本次运行中保留最近 8 份记录。</p>
+        <p>最近 8 份 · 退出后清空</p>
         <button
           type="button"
           className="text"

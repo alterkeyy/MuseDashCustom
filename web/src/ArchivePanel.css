@@ -255,3 +255,23 @@
     padding-block: 5px;
   }
 }
+.hash-check {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: -4px;
+}
+.hash-check summary {
+  width: fit-content;
+  color: var(--accent);
+}
+.hash-check input {
+  width: 100%;
+  margin-block: 6px 4px;
+  font: 12px var(--mono);
+}
+.hash-check p[data-match="match"] {
+  color: var(--air);
+}
+.hash-check p:is([data-match="invalid"], [data-match="different"]) {
+  color: var(--warning);
+}

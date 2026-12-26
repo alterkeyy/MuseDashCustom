@@ -23,6 +23,17 @@ type Run = (
   onFailure?: (error: string) => void,
 ) => Promise<boolean>;
 
+function failed(path: string, error: string): Receipt {
+  return {
+    path,
+    at: Date.now(),
+    title: basename(path),
+    state: "error",
+    tracks: [],
+    error,
+  };
+}
+
 export function useArchiveReports(
   run: Run,
   pick: <T>(work: () => Promise<T | null>) => Promise<T | null>,
@@ -45,14 +56,7 @@ export function useArchiveReports(
       },
       0,
       (message) => {
-        result = {
-          path,
-          at: Date.now(),
-          title: basename(path),
-          state: "error",
-          tracks: [],
-          error: message,
-        };
+        result = failed(path, message);
       },
     );
     if (result) {
@@ -71,6 +75,7 @@ export function useArchiveReports(
         bytes = await albumSound(path, track.member, expected);
       },
       100,
+      (message) => record(failed(path, message)),
     );
     return bytes;
   }

@@ -765,3 +765,28 @@ test("only current archive checks display verified state and retain compact per-
   assert.equal(failed[0].checksum, undefined);
   assert.equal(failed[0].tracks.length, 0);
 });
+
+import { compareChecksum } from "../web/src/archiveReport.ts";
+
+test("a checksum comparison needs one complete hexadecimal digest", () => {
+  const digest = "a1".repeat(32);
+  assert.equal(compareChecksum(digest, ""), "empty");
+  assert.equal(
+    compareChecksum(digest, " " + digest.toUpperCase() + "\n"),
+    "match",
+  );
+  assert.equal(compareChecksum(digest, "f".repeat(64)), "different");
+  for (const invalid of [
+    digest.slice(1),
+    digest + "!",
+    digest + "\n" + digest,
+    "G".repeat(64),
+  ])
+    assert.equal(compareChecksum(digest, invalid), "invalid");
+  const prior = { path: "album", state: "verified", checksum: digest };
+  const unavailable = remember([prior], { path: "album", state: "error" });
+  assert.equal(unavailable[0].checksum, undefined);
+  assert.ok(
+    remember(unavailable, { ...prior, checksum: "e".repeat(64) })[0].changed,
+  );
+});
