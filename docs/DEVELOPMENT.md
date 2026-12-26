@@ -16,6 +16,8 @@ Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用
 
 用 `npm run test:timeline` 验证键盘移焦、波形定位、长按预览、拖动冲突和 Esc 取消，以及反向拖动选择 A/B。时间轴输入处理见 `Timeline.tsx`，画布绘制见 `timelineCanvas.ts`，编辑有效性最终由 Rust 校验。
 
+用 `npm run test:review` 验证导出检查中的密度图、同轨间隔、密集段、可用间歇与裁剪换算。统计统一由 `workload.rs` 从量化事件生成。界面只做显示、缩略和原曲定位。
+
 Linux 下可用 `npm run bench:load -- src-tauri/target/release/musedash-studio dist/perf-input/180.mdc 20 60` 记录重新打开与连续播放。最后两个数字指定预热后的打开次数和播放秒数，播放设为 0 时只测打开。输入来自 `scripts/native_fixtures.py`。测试使用专用 Xvfb、WebKitWebDriver 与 xdotool。仅在测试窗口里观察页面解锁、音频可播放事件和动画回调，使用 /proc 读取这个窗口所属进程树的 RSS 和描述符数量。口径与限制见[性能说明](PERFORMANCE.md)。
 
 ## 0.4.1 回归环境

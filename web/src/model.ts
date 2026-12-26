@@ -84,6 +84,20 @@ export type Report = {
       peak_at: number;
       gap_seconds: number;
       gap_at: number;
+      bucket_seconds: number;
+      buckets: number[];
+      air_groups: number;
+      ground_groups: number;
+      hold_seconds: number;
+      mash_seconds: number;
+      cross_taps: number;
+      min_lane_gap: {
+        lane: number;
+        at: number;
+        next: number;
+        seconds: number;
+      } | null;
+      dense: { groups: number; at: number; seconds: number } | null;
     }
   >;
 };

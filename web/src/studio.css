@@ -255,7 +255,6 @@ kbd {
 .tools,
 .selection,
 .mark,
-.report,
 .difficulty,
 .modal header,
 .modal footer {
@@ -793,25 +792,6 @@ label.tick {
 }
 .modal audio {
   width: 100%;
-}
-.modal .report {
-  flex-wrap: wrap;
-  gap: 7px;
-  justify-content: space-between;
-  padding: 7px 0 11px;
-}
-.report h2 {
-  width: 100%;
-  justify-content: space-between;
-}
-.report h2 span,
-.report button,
-.report p {
-  font-size: 12px;
-  font-weight: 400;
-}
-.report button {
-  color: var(--accent);
 }
 .list {
   display: grid;

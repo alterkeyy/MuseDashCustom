@@ -699,6 +699,7 @@ function App() {
           recovery={recovery}
           volume={player.volume}
           go={(time, level) => {
+            player.pause();
             close();
             setLevel(level);
             seek(time);

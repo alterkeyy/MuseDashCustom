@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type ReactNode } from "react";
 import { ArrowRight, FileMusic, FolderOpen, X } from "lucide-react";
 import type { Capacity } from "./useTiming";
+import { Preflight } from "./Preflight";
 import { Toolbox, Shortcuts } from "./Toolbox";
 import { Numeric } from "./Inspector";
 import { DiagnosticReport, type Diagnostics } from "./Diagnostics";
@@ -461,46 +462,18 @@ export function Dialogs({
         </>,
       );
     }
-    case "check": {
-      const report = popup.report;
+    case "check":
       return sheet(
         "导出前检查",
-        <>
-          <p>
-            {report.title} · {clock(report.duration_seconds)} · CustomAlbums /
-            MDM
-          </p>
-          {Object.entries(report.charts).map(([level, stats]) => (
-            <section key={level} className="report">
-              <h2>
-                {levels[+level - 1]} · {stats.objects} 组{" "}
-                <span>
-                  {stats.types["0F"] || 0} 长按　{stats.types["0E"] || 0} 双押　
-                  {stats.types["0G"] || 0} 连打
-                </span>
-              </h2>
-              <p>
-                第 {stats.last_bar} 小节结束 · 裁掉 {stats.trimmed} 个事件 ·{" "}
-                {stats.tempo_changes} 次变速
-              </p>
-              <button
-                className="text"
-                onClick={() => go(stats.peak_at + song!.settings.start, +level)}
-              >
-                最密 2 秒有 {stats.peak_groups} 组，跳到{" "}
-                {clock(stats.peak_at + song!.settings.start, false)}
-              </button>
-            </section>
-          ))}
-          <footer>
-            <button onClick={close}>继续编辑</button>
-            <button className="primary" onClick={() => write("mdm")}>
-              导出 MDM <ArrowRight />
-            </button>
-          </footer>
-        </>,
+        <Preflight
+          report={popup.report}
+          start={song!.settings.start}
+          stars={song!.settings.stars}
+          go={go}
+          close={close}
+          save={() => write("mdm")}
+        />,
       );
-    }
     case "batch": {
       const { completed, failed, skipped, results } = popup.result;
       const included = results.flatMap((r) => (r.path ? [r.path] : []));

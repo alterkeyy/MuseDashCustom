@@ -1,0 +1,227 @@
+.modal[data-panel="check"] {
+  width: min(724px, 94vw);
+  overflow: hidden;
+  gap: 0;
+  padding: 0;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.modal[data-panel="check"] > header {
+  padding: 16px 18px 2px 24px;
+}
+.review-intro {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 14px;
+  padding: 3px 24px 17px;
+  font-size: 13px;
+  color: var(--muted);
+  align-items: center;
+  white-space: nowrap;
+  min-width: 0;
+}
+.review-intro strong {
+  min-width: 0;
+  max-width: 60%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--ink);
+}
+.review-intro span:first-of-type {
+  font: 13px var(--mono);
+}
+.review-intro span:last-child {
+  margin-left: auto;
+}
+.review-charts {
+  border-block: 1px solid var(--line);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #15192d;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 12px;
+  min-width: 0;
+}
+.report {
+  --series: var(--air);
+  display: grid;
+  gap: 10px;
+  padding: 15px 22px 12px 24px;
+  font-variant-numeric: tabular-nums;
+}
+.report + .report {
+  border-top: 1px solid #303550;
+}
+.report[data-level="2"] {
+  --series: #ffb478;
+}
+.report[data-level="3"] {
+  --series: var(--accent);
+}
+.summary-row,
+.measure-row,
+.lane-counts {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+.summary-row {
+  row-gap: 6px;
+}
+.summary-row h2 {
+  color: var(--series);
+  gap: 9px;
+}
+.summary-row h2 span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 13px var(--mono);
+}
+.summary-row h2 svg {
+  width: 12px;
+  color: inherit;
+}
+.summary-row strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.chart-end {
+  margin-left: auto;
+}
+button.density {
+  position: relative;
+  height: 44px;
+  width: 100%;
+  background: #0f1222;
+  border: 0;
+  border-radius: 6px;
+  color: var(--series);
+  cursor: crosshair;
+  overflow: hidden;
+  padding: 0;
+}
+button.density:not(:disabled):hover {
+  background: #0c1020;
+}
+.density svg {
+  height: 38px;
+  width: 100%;
+  align-self: center;
+}
+.density-cue {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  background: #f4f3ff;
+  box-shadow: 0 0 6px #0a0d1d;
+  pointer-events: none;
+}
+.density-tip {
+  position: absolute;
+  top: 8px;
+  transform: translateX(-50%);
+  font: 13px var(--mono);
+  background: #101525f0;
+  border: 1px solid var(--series);
+  border-radius: 6px;
+  color: var(--ink);
+  padding: 5px 8px;
+  pointer-events: none;
+}
+.measure-row {
+  gap: 8px;
+  margin: -4px -6px 0;
+  font-size: 12px;
+}
+.report button.text {
+  font-size: 12px;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 6px;
+}
+.report button.text strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.report button.measure:hover strong,
+.report .measure svg {
+  color: var(--series);
+}
+.report .measure svg,
+.report .expand svg {
+  width: 13px;
+  height: 13px;
+}
+.measure-row .expand {
+  margin-left: auto;
+}
+.measure-row .expand[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.trim-count {
+  color: #ffb984;
+}
+.chart-details:not([hidden]) {
+  display: grid;
+  gap: 7px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  justify-items: start;
+  background: var(--panel);
+}
+.chart-details p {
+  font-size: 12px;
+}
+.lane-counts {
+  width: 100%;
+  font-size: 12px;
+}
+.lane-counts > div {
+  flex: 1;
+  background: var(--ground);
+  border-radius: 4px;
+  height: 5px;
+  overflow: hidden;
+}
+.lane-counts i {
+  display: block;
+  background: var(--air);
+  height: 100%;
+}
+.lane-counts span:first-child {
+  color: var(--air);
+}
+.lane-counts span:last-child {
+  color: var(--ground);
+}
+.modal[data-panel="check"] > footer {
+  padding: 14px 20px;
+}
+.modal[data-panel="check"] > footer > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-height: 690px) {
+  .report {
+    gap: 6px;
+    padding-block: 10px 7px;
+  }
+  .modal[data-panel="check"] > header {
+    padding-top: 9px;
+  }
+  .modal[data-panel="check"] > footer {
+    padding-block: 10px;
+  }
+  .review-intro {
+    padding-bottom: 10px;
+  }
+}

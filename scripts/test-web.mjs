@@ -1,3 +1,4 @@
+import { densityColumns } from "../web/src/density.ts";
 import {
   crossingRange,
   gestureWarning,
@@ -317,4 +318,20 @@ test("drag hints check both endpoints without counting the moving note itself", 
   assert.equal(hint([1.04, 12, "01", 1.04]), "间隔不足 60 毫秒");
   assert.equal(hint([1.06, 12, "01", 1.06]), "");
   assert.equal(hint([1.2, 11, "0F", 1.54]), "间隔不足 60 毫秒");
+});
+
+test("density view preserves silence, partial end time and a peak in a long track", () => {
+  assert.deepEqual(densityColumns([0, 4], 5.4, 2), [
+    { from: 0, to: 2, height: 0 },
+    { from: 2, to: 4, height: 4 },
+    { from: 4, to: 5.4, height: 0 },
+  ]);
+  const bins = Array(600).fill(2);
+  bins[7] = 11;
+  bins[599] = 19;
+  const compressed = densityColumns(bins, 1200, 2);
+  assert.ok(compressed.length <= 80);
+  assert.equal(compressed[0].height, 11);
+  assert.equal(compressed.at(-1).height, 19);
+  assert.equal(compressed.at(-1).to, 1200);
 });

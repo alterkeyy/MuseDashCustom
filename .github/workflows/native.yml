@@ -56,6 +56,7 @@ jobs:
           npm run test:files
           npm run test:layout
           npm run test:timeline
+          npm run test:review
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: studio-native-${{ runner.os }}
