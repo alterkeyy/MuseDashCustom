@@ -139,6 +139,16 @@ export function clock(t: number, decimals = true) {
 }
 export const basename = (path: string) => path.split(/[\\/]/).pop() ?? "";
 export const rpc = <T>(request: object) => invoke<T>("studio", { request });
+export async function probeForImport(path: string): Promise<Probe> {
+  try {
+    return await rpc<Probe>({ type: "probe", path });
+  } catch (e) {
+    // An MDP requires its member list, but a raw file can still be opened by
+    // audio stream number when ffprobe is unavailable.
+    if (/\.mdp$/i.test(path) || String(e).endsWith("任务已取消")) throw e;
+    return {};
+  }
+}
 export const sound = (preview: Settings | null = null) =>
   invoke<ArrayBuffer>("audio", { preview });
 export const audition = (ticket: number, alternate: boolean) =>

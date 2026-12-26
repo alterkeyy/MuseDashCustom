@@ -30,6 +30,7 @@
     "test:alignment": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-alignment.mjs",
     "test:recording": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-recording.mjs",
     "test:batch": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-batch.mjs",
+    "test:batch-import": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-batch-import.mjs",
     "test:drop": "xvfb-run -a -s \"-screen 0 1440x960x24 -nolisten tcp\" node scripts/test-drop.mjs",
     "check:version": "node scripts/native-info.mjs",
     "test:release": "node --test scripts/test-release.mjs"

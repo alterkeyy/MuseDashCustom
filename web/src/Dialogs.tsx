@@ -523,7 +523,7 @@ export function Dialogs({
       );
     case "batch":
       return sheet(
-        "批量制谱结果",
+        "批量制谱 · 结果与重试",
         <Suspense fallback={<p>读取结果…</p>}>
           <BatchResults
             key={popup.result.id}

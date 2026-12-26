@@ -9,17 +9,29 @@ export function ImportForm({
   path,
   info,
   issue,
+  initial = defaults,
+  batch = false,
   submit,
   close,
 }: {
   path: string;
   info: Probe;
   issue?: string;
+  initial?: Options;
+  batch?: boolean;
   submit: (options: Options) => void;
   close: () => void;
 }) {
-  const [options, set] = useState(defaults);
-  const { clip, tooShort, tooLong, error } = importPlan(options, info.duration);
+  const [options, set] = useState(initial);
+  const {
+    clip,
+    tooShort,
+    tooLong,
+    error: invalid,
+  } = importPlan(options, info.duration);
+  const unavailable =
+    !!info.tracks?.length && options.track > info.tracks.length;
+  const error = unavailable ? "原音轨已不可用，请重新选择。" : invalid;
   const warning = useRef<HTMLDivElement>(null);
   const setFields = (patch: Partial<Options>) =>
     set((current) => ({ ...current, ...patch }));
@@ -63,6 +75,11 @@ export function ImportForm({
               value={options.track}
               onChange={(e) => setFields({ track: +e.target.value })}
             >
+              {unavailable && (
+                <option value={options.track} disabled>
+                  第 {options.track} 轨已不存在
+                </option>
+              )}
               {tracks.map((name, i) => (
                 <option value={i + 1} key={i}>
                   {name}
@@ -130,26 +147,33 @@ export function ImportForm({
           )}
         </div>
         <div className="pair">
-          <label>
-            分析音源
-            <select
-              value={options.stem}
-              aria-label="分析音源"
-              onChange={(e) =>
-                setFields({
-                  stem: e.target.value,
-                  manual_bpm: 0,
-                  device: e.target.value === "mix" ? "auto" : options.device,
-                })
-              }
-            >
-              <option value="mix">原曲 · 本地分析</option>
-              <option value="drums">Demucs · 鼓组</option>
-              <option value="bass">Demucs · 贝斯</option>
-              <option value="vocals">Demucs · 人声</option>
-              <option value="other">Demucs · 其他</option>
-            </select>
-          </label>
+          {batch ? (
+            <div className="batch-local">
+              <strong>原曲 · 本地分析</strong>
+              <p>只改当前曲目，不启用分轨。</p>
+            </div>
+          ) : (
+            <label>
+              分析音源
+              <select
+                value={options.stem}
+                aria-label="分析音源"
+                onChange={(e) =>
+                  setFields({
+                    stem: e.target.value,
+                    manual_bpm: 0,
+                    device: e.target.value === "mix" ? "auto" : options.device,
+                  })
+                }
+              >
+                <option value="mix">原曲 · 本地分析</option>
+                <option value="drums">Demucs · 鼓组</option>
+                <option value="bass">Demucs · 贝斯</option>
+                <option value="vocals">Demucs · 人声</option>
+                <option value="other">Demucs · 其他</option>
+              </select>
+            </label>
+          )}
           {stem ? (
             <label>
               分轨设备
@@ -193,14 +217,14 @@ export function ImportForm({
         )}
       </div>
       <footer>
-        <button onClick={close}>取消</button>
+        <button onClick={close}>{batch ? "返回列表" : "取消"}</button>
         <button
           className="primary"
           disabled={!!error}
           data-action="import"
           onClick={() => submit(options)}
         >
-          {issue ? "重新导入" : "分析并制谱"}
+          {batch ? "仅重试本曲" : issue ? "重新导入" : "分析并制谱"}
           <ArrowRight />
         </button>
       </footer>

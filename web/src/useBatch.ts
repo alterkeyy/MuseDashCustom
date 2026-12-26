@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { choose, chooseMany, type Settings } from "./model";
+import {
+  choose,
+  chooseMany,
+  probeForImport,
+  type Probe,
+  type Options,
+  type Settings,
+} from "./model";
+import type { MixReport } from "./loudness";
 import type { Popup } from "./Dialogs";
 
 export type BatchResult = {
@@ -8,13 +16,14 @@ export type BatchResult = {
   directory: string;
   numbered: boolean;
   preset: boolean;
+  target_lufs?: number;
   completed: number;
   failed: number;
   skipped: number;
   results: Array<
-    { index: number; input: string } & (
+    { index: number; input: string; options?: Options } & (
       | { status: "pending" }
-      | { status: "done"; path: string }
+      | { status: "done"; path: string; gain?: MixReport["choices"][number] }
       | { status: "failed"; error: string }
     )
   >;
@@ -27,11 +36,13 @@ type Action =
       directory: string;
       numbered: boolean;
       preset?: Settings;
+      targetLufs?: number;
     }
   | {
       type: "retry";
       id: number;
       index?: number;
+      options?: Options;
       directory?: string;
       numbered?: boolean;
     }
@@ -40,6 +51,7 @@ export type QueueActions = {
   last: BatchResult | null;
   files: () => Promise<string[] | null>;
   folder: () => Promise<string | null>;
+  probe: (path: string) => Promise<Probe | undefined>;
   execute: (request: Action) => void;
 };
 
@@ -58,6 +70,13 @@ export function useBatch(
     last,
     files: () => pick(() => chooseMany("batch")),
     folder: () => pick(() => choose("folder")),
+    async probe(path) {
+      let info: Probe | undefined;
+      await run("读取音轨信息", async () => {
+        info = await probeForImport(path);
+      });
+      return info;
+    },
     async execute(request) {
       const forget = request.type === "forget";
       await run(

@@ -154,3 +154,34 @@ button.batch-folder span {
     padding-block: 10px;
   }
 }
+.batch-match,
+.batch-match label:not(.tick) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.batch-match {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.batch-match input[type="number"] {
+  width: 98px;
+}
+.batch-row small.batch-gain {
+  color: var(--air);
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.batch-local {
+  align-self: center;
+}
+.batch-local strong {
+  font-size: 13px;
+  color: var(--air);
+}
+.batch-local p {
+  margin-top: 4px;
+}

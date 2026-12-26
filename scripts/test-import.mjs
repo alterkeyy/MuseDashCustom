@@ -4,10 +4,12 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { withStudio } from "./webkit-driver.mjs";
+import { multiTrack } from "./media-fixtures.mjs";
 
 await withStudio(
   async ({
     folder,
+    value: edit,
     cli,
     js,
     text,
@@ -18,59 +20,8 @@ await withStudio(
     screenshot,
     count,
   }) => {
-    const demo = join(folder, "base.mdc");
-    const orbit = join(folder, "orbit.ogg");
-    const movie = join(folder, "Two audio tracks.mkv");
+    const { movie } = multiTrack(folder, cli);
     const exported = join(folder, "second.mdm");
-    execFileSync(cli, ["demo", "-o", demo]);
-    execFileSync("python3", [
-      "-c",
-      "import pathlib,sys,zipfile;pathlib.Path(sys.argv[2]).write_bytes(zipfile.ZipFile(sys.argv[1]).read('music.ogg'))",
-      demo,
-      orbit,
-    ]);
-    execFileSync("ffmpeg", [
-      "-nostdin",
-      "-v",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      "anullsrc=r=44100:cl=stereo",
-      "-i",
-      orbit,
-      "-map",
-      "0:a",
-      "-map",
-      "1:a",
-      "-t",
-      "12",
-      "-c:a",
-      "flac",
-      "-metadata",
-      "artist=Studio",
-      "-metadata:s:a:0",
-      "title=Silent",
-      "-metadata:s:a:1",
-      "title=Orbit Two",
-      "-metadata:s:a:1",
-      "language=zho",
-      movie,
-    ]);
-    const edit = (selector, value) =>
-      js(
-        `
- const el=document.querySelector(arguments[0]);
- if(el.tagName==="SELECT"){
- el.value=arguments[1];
- el.dispatchEvent(new Event("change",{bubbles:true}));
- }else{
- Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,arguments[1]);
- el.dispatchEvent(new Event("input",{bubbles:true}));
- }`,
-        selector,
-        String(value),
-      );
     const panel = ".modal[data-panel=import]:not([inert])";
     const send = "[data-action=import]";
     const track = "[aria-label=导入音轨]";

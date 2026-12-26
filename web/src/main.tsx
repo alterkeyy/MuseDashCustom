@@ -31,7 +31,7 @@ import {
   sound,
   type Grid,
   type Options,
-  type Probe,
+  probeForImport,
   type Report,
   type Settings,
   type Song,
@@ -121,7 +121,7 @@ function App() {
       return true;
     } catch (e) {
       const message = String(e);
-      if (message.includes("任务已取消")) toast.info("任务已取消");
+      if (message.endsWith("任务已取消")) toast.info("任务已取消");
       else if (onFailure) onFailure(message);
       else if (!song) setFailure(message);
       else toast.error(message, { duration: 6500 });
@@ -236,13 +236,7 @@ function App() {
   }
   async function showImport(path: string, issue?: string) {
     await run("读取文件信息", async () => {
-      let info: Probe;
-      try {
-        info = await rpc<Probe>({ type: "probe", path });
-      } catch (e) {
-        if (/\.mdp$/i.test(path) || String(e).includes("任务已取消")) throw e;
-        info = {};
-      }
+      const info = await probeForImport(path);
       show({ kind: "import", path, info, issue });
     });
   }

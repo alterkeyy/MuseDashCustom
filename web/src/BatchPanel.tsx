@@ -11,7 +11,9 @@ import {
   RefreshCcw,
   X,
 } from "lucide-react";
-import { basename, type Song } from "./model";
+import { basename, type Song, type Probe, type Options } from "./model";
+import { ImportForm } from "./ImportForm";
+import { Numeric } from "./Numeric";
 import { HintButton } from "./HintButton";
 import type { BatchResult, QueueActions } from "./useBatch";
 import "./BatchPanel.css";
@@ -78,6 +80,9 @@ export function BatchSetup({
   const [folder, setFolder] = useState("");
   const [numbered, number] = useState(false);
   const [custom, customize] = useState(false);
+  const [matched, setMatched] = useState(false);
+  const [target, setTarget] = useState(-16);
+  const badTarget = matched && !(target >= -24 && target <= -10);
   const cfg = song?.settings;
   const valid = !!cfg && !cfg.unapplied && !!cfg.levels.length;
   const duplicate =
@@ -142,6 +147,37 @@ export function BatchSetup({
             新媒体采用当前编排和难度
           </label>
         </div>
+        <div className="batch-match">
+          <label className="tick">
+            <input
+              type="checkbox"
+              aria-label="批量匹配响度"
+              checked={matched}
+              onChange={(e) => setMatched(e.target.checked)}
+            />
+            统一目标响度
+          </label>
+          {matched ? (
+            <Numeric
+              strict
+              name="目标 · LUFS"
+              value={target}
+              min={-24}
+              max={-10}
+              step={0.5}
+              onChange={setTarget}
+            />
+          ) : (
+            <span>沿用各曲原增益</span>
+          )}
+        </div>
+        {matched && (
+          <p>
+            {badTarget
+              ? "目标响度应为 −24 至 −10 LUFS。"
+              : "逐首测量所选片段，包含已有工程与单曲。将替换输出增益，受峰值限制时保留余量。重试沿用本批目标。"}
+          </p>
+        )}
         {!!duplicate && !numbered && (
           <p className="batch-warning">
             有 {duplicate} 首输出同名。可启用自动编号，或稍后逐首重试。
@@ -162,7 +198,7 @@ export function BatchSetup({
         <button
           className="primary"
           data-action="batch-start"
-          disabled={!files.length || !folder}
+          disabled={!files.length || !folder || badTarget}
           onClick={() =>
             queue.execute({
               type: "start",
@@ -170,6 +206,7 @@ export function BatchSetup({
               directory: folder,
               numbered,
               preset: custom && valid ? cfg : undefined,
+              targetLufs: matched ? target : undefined,
             })
           }
         >
@@ -194,8 +231,28 @@ export function BatchResults({
   const [numbered, number] = useState(result.numbered);
   const { id, completed, failed, skipped, results } = result;
   const open = failed + skipped;
-  const retry = (index?: number) =>
-    queue.execute({ type: "retry", id, index, directory, numbered });
+  const retry = (index?: number, options?: Options) =>
+    queue.execute({ type: "retry", id, index, directory, numbered, options });
+  type Row = BatchResult["results"][number];
+  const [editing, edit] = useState<{ row: Row; info: Probe }>();
+  async function adjust(row: Row) {
+    const info = await queue.probe(row.input);
+    if (info) edit({ row, info });
+  }
+  if (editing) {
+    const { row, info } = editing;
+    return (
+      <ImportForm
+        batch
+        path={row.input}
+        info={info}
+        issue={row.status === "failed" ? row.error : undefined}
+        initial={row.options}
+        close={() => edit(undefined)}
+        submit={(options) => retry(row.index, options)}
+      />
+    );
+  }
   const shown = results.filter(
     (row) =>
       filter === "all" || (filter === "done") === (row.status === "done"),
@@ -230,6 +287,9 @@ export function BatchResults({
             </button>
           </div>
           <span>
+            {result.target_lufs !== undefined && (
+              <>目标 {result.target_lufs} LUFS　</>
+            )}
             {failed} 失败　{skipped} 未处理
           </span>
         </div>
@@ -252,13 +312,38 @@ export function BatchResults({
                 <div>
                   <strong title={row.input}>{basename(row.input)}</strong>
                   {done ? (
-                    <small title={row.path}>{basename(row.path)}</small>
+                    <>
+                      <small title={row.path}>{basename(row.path)}</small>
+                      {row.gain && (
+                        <small className="batch-gain">
+                          增益 {row.gain.gain_db > 0 ? "+" : ""}
+                          {row.gain.gain_db.toFixed(1)} dB · 预计{" "}
+                          {row.gain.estimated_lufs.toFixed(1)} LUFS
+                          {row.gain.limited_by === "peak"
+                            ? " · 峰值受限"
+                            : row.gain.limited_by
+                              ? " · 增益受限"
+                              : ""}
+                        </small>
+                      )}
+                    </>
                   ) : row.status === "failed" ? (
                     <p>{row.error}</p>
                   ) : (
                     <small>未处理</small>
                   )}
                 </div>
+                {!done && !/\.md[cmp]$/i.test(row.input) && (
+                  <button
+                    type="button"
+                    data-adjust={row.index}
+                    onClick={() => adjust(row)}
+                    aria-label={"调整导入 " + basename(row.input)}
+                    className="text"
+                  >
+                    调整导入
+                  </button>
+                )}
                 {!done && (
                   <button
                     type="button"

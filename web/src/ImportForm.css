@@ -87,3 +87,24 @@
 .clip-hint button.text {
   color: var(--warning);
 }
+@media (max-height: 680px) {
+  .modal:is([data-panel="batch"], [data-panel="import"]):has(.import-fields)
+    header {
+    padding-block: 6px 3px;
+  }
+  .modal:is([data-panel="batch"], [data-panel="import"]):has(.import-fields)
+    footer {
+    padding-block: 9px;
+  }
+  .import-fields {
+    gap: 8px;
+    padding-block: 2px 9px;
+  }
+  .import-fields .file-info,
+  .import-fields .import-problem {
+    padding: 7px 10px;
+  }
+  .import-fields .clip-hint {
+    margin-top: -4px;
+  }
+}
