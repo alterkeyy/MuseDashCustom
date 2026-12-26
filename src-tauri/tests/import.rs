@@ -80,3 +80,64 @@ fn silent_first_track_can_be_replaced_and_clipped_using_the_second_track() -> Re
     assert!(doc.project.charts.values().all(|n| !n.is_empty()));
     Ok(())
 }
+
+#[test]
+fn delayed_video_track_uses_requested_audio_length_and_file_seek_time() -> Result<()> {
+    // Video covers [0, 12], the second audio track only [2.5, 7.5].
+    // Requesting the first three seconds of actual sound should not cut the
+    // selection to the 500ms left before the video's three-second mark.
+    let dir = tempfile::tempdir()?;
+    let video = dir.path().join("延迟第二轨 影音.mov");
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-nostdin",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=black:s=64x64:r=5:d=12",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=44100:cl=stereo:d=12",
+            "-itsoffset",
+            "2.5",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=5:sample_rate=44100",
+            "-map",
+            "0:v",
+            "-map",
+            "1:a",
+            "-map",
+            "2:a",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "pcm_s16le",
+            "-metadata:s:a:1",
+            "language=zho",
+        ])
+        .arg(&video)
+        .status()?;
+    assert!(status.success());
+    let stop = &AtomicBool::new(false);
+    for (start, length, expected) in [(0., 3., 3.), (1., 3., 3.), (0., 0., 5.), (4., 0., 3.5)] {
+        let temp = tempfile::tempdir()?;
+        let options = Import {
+            track: 2,
+            start,
+            length,
+            ..Default::default()
+        };
+        media::convert(&video, temp.path(), &options, stop)?;
+        let seconds = media::decode_duration(&temp.path().join("music.ogg"), stop)?;
+        assert!(
+            (seconds - expected).abs() < 0.02,
+            "file seek {start}, length {length}, decoded {seconds}"
+        );
+    }
+    Ok(())
+}

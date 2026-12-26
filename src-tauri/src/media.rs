@@ -130,7 +130,9 @@ pub fn convert(src: &Path, dir: &Path, opt: &Import, stop: &AtomicBool) -> Resul
         .arg(src)
         .arg("-map")
         .arg(format!("0:a:{}", opt.track - 1))
-        .args(["-map_metadata", "-1", "-t"])
+        // Seek on the input timeline, but count the requested duration in
+        // decoded audio. A video can start seconds before this audio stream.
+        .args(["-map_metadata", "-1", "-af", "asetpts=N/SR/TB", "-t"])
         .arg(if opt.length > 0. { opt.length } else { 1201. }.to_string())
         .args(["-ac", "2", "-ar", "44100", "-c:a", "libvorbis", "-q:a", "5"])
         .arg(dir.join("music.ogg"));
