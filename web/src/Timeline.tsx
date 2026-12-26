@@ -4,6 +4,7 @@ import {
   useState,
   useMemo,
   type PointerEvent,
+  type RefObject,
 } from "react";
 import {
   bound,
@@ -22,7 +23,8 @@ import { crossingRange, hitNote, lowerBound, rangeIndices } from "./noteIndex";
 type Props = {
   song: Song;
   level: number;
-  time: number;
+  player: HTMLAudioElement;
+  draw: RefObject<((time: number) => void) | null>;
   zoom: number;
   selected: number;
   brush: string;
@@ -141,7 +143,6 @@ function sizeCanvas(canvas: HTMLCanvasElement) {
   }
   const ctx = canvas.getContext("2d")!;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, width, height);
   return { ctx, width, height };
 }
 
@@ -172,7 +173,8 @@ function renderWave(canvas: HTMLCanvasElement, wave: number[]) {
 export function Timeline({
   song,
   level,
-  time,
+  player,
+  draw: paintRef,
   zoom,
   selected,
   brush,
@@ -199,7 +201,7 @@ export function Timeline({
     [cfg, song.grids, song.estimated, level],
   );
   const span = Math.min(max, zoom);
-  const origin = drag?.origin ?? bound(time - span * 0.28, 0, max - span);
+  const viewport = useRef(0);
   useLayoutEffect(() => {
     const resize = new ResizeObserver(() => paint((v) => v + 1));
     resize.observe(canvas.current!);
@@ -219,151 +221,180 @@ export function Timeline({
     setDrag(null);
   }, [notes, span]);
   useLayoutEffect(() => {
-    const { ctx, width, height } = sizeCanvas(overview.current!);
-    const px = width / max;
-    if (layer.current) ctx.drawImage(layer.current, 0, 0, width, height);
-    ctx.save();
-    ctx.globalCompositeOperation = "source-atop";
-    line(ctx, origin * px, 0, span * px, height, "#b29be8");
-    line(ctx, 0, 0, time * px, height, lavender);
-    ctx.globalCompositeOperation = "destination-over";
-    line(ctx, origin * px, 0, span * px, height, "#b29af525");
-    ctx.restore();
-    for (const t of [origin, origin + span])
-      line(ctx, bound(t * px, 0, width - 1), 0, 1, height, lavender);
-    const { a, b, bookmarks } = song.markers;
-    if (a !== null && b !== null)
-      line(ctx, (a / 1000) * px, 0, ((b - a) / 1000) * px, 3, air);
-    for (const [ms] of bookmarks)
-      line(ctx, ms * 0.001 * px, 0, 2, height, "#ffdc87");
-    for (const t of [cfg.start, cfg.end || max])
-      if (t > 0 && t < max) line(ctx, t * px, 0, 2, height, ground);
-    line(ctx, time * px, 0, 2, height, "white");
-  }, [
-    rev,
-    song.wave,
-    song.markers,
-    cfg.start,
-    cfg.end,
-    time,
-    max,
-    origin,
-    span,
-  ]);
-
-  useLayoutEffect(() => {
-    const { ctx, width, height } = sizeCanvas(canvas.current!);
-    if (height <= ruler || width < 100) return;
-    const h = (height - ruler) / 2;
-    const pad = 24,
-      scale = (width - pad * 2) / span;
-    const x = (t: number) => pad + (t - origin) * scale;
-    const y = (lane: number) => ruler + (lane - 10.5) * h;
-    const r = bound(Math.min(scale * 0.09, h * 0.132), 5, 13);
-    for (const lane of [11, 12]) {
-      const c = lane === 11 ? air : ground;
-      line(ctx, 0, y(lane) - h / 2, width, h, c + "07");
-      line(ctx, 0, y(lane), width, 1, c + "60");
-      line(ctx, 0, y(lane) - h / 2, width, 1, "#ffffff15");
+    const scope = sizeCanvas(overview.current!);
+    const track = sizeCanvas(canvas.current!);
+    // On a long song the overview advances just a few pixels per second.
+    // Redraw only when a visible pixel changes. A resize, trim or marker
+    // change creates a new renderer, so it always refreshes immediately.
+    let overviewTime = -1;
+    let overviewStart = -1;
+    let overviewEnd = -1;
+    function drawOverview(time: number, origin: number) {
+      const { ctx, width, height } = scope;
+      const px = width / max;
+      const cursor = Math.floor(time * px);
+      const start = Math.floor(origin * px);
+      const end = Math.floor((origin + span) * px);
+      if (
+        cursor === overviewTime &&
+        start === overviewStart &&
+        end === overviewEnd
+      )
+        return;
+      overviewTime = cursor;
+      overviewStart = start;
+      overviewEnd = end;
+      ctx.clearRect(0, 0, width, height);
+      if (layer.current) ctx.drawImage(layer.current, 0, 0, width, height);
+      ctx.save();
+      ctx.globalCompositeOperation = "source-atop";
+      line(ctx, origin * px, 0, span * px, height, "#b29be8");
+      line(ctx, 0, 0, cursor, height, lavender);
+      ctx.globalCompositeOperation = "destination-over";
+      line(ctx, origin * px, 0, span * px, height, "#b29af525");
+      ctx.restore();
+      for (const t of [origin, origin + span])
+        line(ctx, bound(t * px, 0, width - 1), 0, 1, height, lavender);
+      const { a, b, bookmarks } = song.markers;
+      if (a !== null && b !== null)
+        line(ctx, (a / 1000) * px, 0, ((b - a) / 1000) * px, 3, air);
+      for (const [ms] of bookmarks)
+        line(ctx, ms * 0.001 * px, 0, 2, height, "#ffdc87");
+      for (const t of [cfg.start, cfg.end || max])
+        if (t > 0 && t < max) line(ctx, t * px, 0, 2, height, ground);
+      line(ctx, bound(cursor, 0, width - 2), 0, 2, height, "white");
     }
-    const tick = scale < 46 ? 2 : scale > 185 ? 0.5 : 1;
-    ctx.font = "11px ui-monospace, monospace";
-    ctx.textAlign = "center";
-    for (
-      let t = Math.floor(origin / tick) * tick;
-      t <= origin + span + tick;
-      t += tick
-    ) {
-      ctx.fillStyle = "#adafc9";
-      ctx.fillText(clock(t, false) + (tick < 1 && t % 1 ? ".5" : ""), x(t), 17);
-      line(ctx, x(t), 23, 1, 6, "#757695");
-    }
-    for (let i = 0; i < map.length; i++) {
-      const s = map[i],
-        step = 60 / bound(s.bpm, 40, 300);
-      const end = Math.min(
-        origin + span + pad / scale,
-        map[i + 1]?.time ?? max,
-      );
-      for (
-        let beat = Math.max(
-          0,
-          Math.floor((origin - pad / scale - s.time) / step),
-        );
-        s.time + beat * step < end;
-        beat++
-      ) {
-        const left = x(s.time + beat * step);
-        line(
-          ctx,
-          left,
-          ruler,
-          1,
-          height - ruler,
-          beat % 4 ? "#ffffff0e" : "#d7ccff29",
-        );
-        if (beat % 4 === 0) line(ctx, left, ruler, 1, 6, lavender);
+    function drawChart(time: number, origin: number) {
+      const { ctx, width, height } = track;
+      ctx.clearRect(0, 0, width, height);
+      if (height <= ruler || width < 100) return;
+      const h = (height - ruler) / 2;
+      const pad = 24,
+        scale = (width - pad * 2) / span;
+      const x = (t: number) => pad + (t - origin) * scale;
+      const y = (lane: number) => ruler + (lane - 10.5) * h;
+      const r = bound(Math.min(scale * 0.09, h * 0.132), 5, 13);
+      for (const lane of [11, 12]) {
+        const c = lane === 11 ? air : ground;
+        line(ctx, 0, y(lane) - h / 2, width, h, c + "07");
+        line(ctx, 0, y(lane), width, 1, c + "60");
+        line(ctx, 0, y(lane) - h / 2, width, 1, "#ffffff15");
       }
-      if (i) line(ctx, x(s.time), ruler, 1, height - ruler, "#ffd788");
-    }
-    const from = origin - (pad + 20) / scale;
-    const first = lowerBound(notes, from);
-    const draw = ([t, l, code, end]: Note, index: number) => {
-      const alpha =
-        t < cfg.start || end >= (cfg.end || max)
-          ? 0.24
-          : end < time - 0.015
-            ? 0.57
-            : 1;
-      ctx.globalAlpha = alpha;
-      const rad = code === "04" || code === "0A" ? r + 2 : r;
-      if (code === "0E") {
-        line(ctx, x(t) - 1, y(11), 2, h, lavender + "8f");
-        for (const lane of [11, 12])
+      const tick = scale < 46 ? 2 : scale > 185 ? 0.5 : 1;
+      ctx.font = "11px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      for (
+        let t = Math.floor(origin / tick) * tick;
+        t <= origin + span + tick;
+        t += tick
+      ) {
+        ctx.fillStyle = "#adafc9";
+        ctx.fillText(
+          clock(t, false) + (tick < 1 && t % 1 ? ".5" : ""),
+          x(t),
+          17,
+        );
+        line(ctx, x(t), 23, 1, 6, "#757695");
+      }
+      for (let i = 0; i < map.length; i++) {
+        const s = map[i],
+          step = 60 / bound(s.bpm, 40, 300);
+        const end = Math.min(
+          origin + span + pad / scale,
+          map[i + 1]?.time ?? max,
+        );
+        for (
+          let beat = Math.max(
+            0,
+            Math.floor((origin - pad / scale - s.time) / step),
+          );
+          s.time + beat * step < end;
+          beat++
+        ) {
+          const left = x(s.time + beat * step);
+          line(
+            ctx,
+            left,
+            ruler,
+            1,
+            height - ruler,
+            beat % 4 ? "#ffffff0e" : "#d7ccff29",
+          );
+          if (beat % 4 === 0) line(ctx, left, ruler, 1, 6, lavender);
+        }
+        if (i) line(ctx, x(s.time), ruler, 1, height - ruler, "#ffd788");
+      }
+      const from = origin - (pad + 20) / scale;
+      const first = lowerBound(notes, from);
+      const draw = ([t, l, code, end]: Note, index: number) => {
+        const alpha =
+          t < cfg.start || end >= (cfg.end || max)
+            ? 0.24
+            : end < time - 0.015
+              ? 0.57
+              : 1;
+        ctx.globalAlpha = alpha;
+        const rad = code === "04" || code === "0A" ? r + 2 : r;
+        if (code === "0E") {
+          line(ctx, x(t) - 1, y(11), 2, h, lavender + "8f");
+          for (const lane of [11, 12])
+            glyph(
+              ctx,
+              x(t),
+              y(lane),
+              0,
+              lavender,
+              code,
+              r,
+              selected === index,
+              width,
+            );
+        } else
           glyph(
             ctx,
             x(t),
-            y(lane),
-            0,
-            lavender,
+            y(l),
+            Math.max(0, x(end) - x(t)),
+            l === 11 ? air : ground,
             code,
-            r,
+            rad,
             selected === index,
             width,
           );
-      } else
-        glyph(
-          ctx,
-          x(t),
-          y(l),
-          Math.max(0, x(end) - x(t)),
-          l === 11 ? air : ground,
-          code,
-          rad,
-          selected === index,
-          width,
-        );
-      ctx.globalAlpha = 1;
+        ctx.globalAlpha = 1;
+      };
+      const crossing = crossingRange(notes, holds, first, from);
+      if (crossing >= 0) draw(notes[crossing], crossing);
+      for (let i = first; i < notes.length && x(notes[i][0]) <= width + 16; i++)
+        draw(notes[i], i);
+      if (ghost && drag) draw(ghost, -2);
+      for (const [ms] of song.markers.bookmarks)
+        line(ctx, x(ms * 0.001), ruler, 1, height - ruler, "#ffe08080");
+      const cursor = x(time);
+      line(ctx, cursor, 22, 1.5, height - 22, "#faf8ff");
+      ctx.beginPath();
+      ctx.moveTo(cursor - 5, 22);
+      ctx.lineTo(cursor + 5, 22);
+      ctx.lineTo(cursor, 30);
+      ctx.fillStyle = "#faf8ff";
+      ctx.fill();
+    }
+    function redraw(time: number) {
+      const origin = drag?.origin ?? bound(time - span * 0.28, 0, max - span);
+      viewport.current = origin;
+      drawOverview(time, origin);
+      drawChart(time, origin);
+    }
+    paintRef.current = redraw;
+    redraw(player.currentTime);
+    return () => {
+      paintRef.current = null;
     };
-    const crossing = crossingRange(notes, holds, first, from);
-    if (crossing >= 0) draw(notes[crossing], crossing);
-    for (let i = first; i < notes.length && x(notes[i][0]) <= width + 16; i++)
-      draw(notes[i], i);
-    if (ghost && drag) draw(ghost, -2);
-    for (const [ms] of song.markers.bookmarks)
-      line(ctx, x(ms * 0.001), ruler, 1, height - ruler, "#ffe08080");
-    const cursor = x(time);
-    line(ctx, cursor, 22, 1.5, height - 22, "#faf8ff");
-    ctx.beginPath();
-    ctx.moveTo(cursor - 5, 22);
-    ctx.lineTo(cursor + 5, 22);
-    ctx.lineTo(cursor, 30);
-    ctx.fillStyle = "#faf8ff";
-    ctx.fill();
   }, [
     rev,
-    time,
-    origin,
+    player,
+    paintRef,
+    song.wave,
     span,
     notes,
     holds,
@@ -380,6 +411,7 @@ export function Timeline({
       x = event.clientX - rect.left,
       y = event.clientY - rect.top;
     const scale = Math.max(1, rect.width - 48) / span;
+    const origin = viewport.current;
     const cursor = origin + (x - 24) / scale;
     const t = bound(cursor, 0, max);
     const lane =
@@ -476,7 +508,11 @@ export function Timeline({
         className="timeline"
         onWheel={(e) => {
           if (e.ctrlKey || e.metaKey) onZoom(e.deltaY < 0);
-          else seek(time + Math.sign(e.deltaY || e.deltaX) * span * 0.075);
+          else
+            seek(
+              player.currentTime +
+                Math.sign(e.deltaY || e.deltaX) * span * 0.075,
+            );
         }}
       >
         <div className="lanes">

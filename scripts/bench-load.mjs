@@ -103,6 +103,13 @@ function monitor() {
 
 function playback(seconds) {
   const dt = [];
+  const canvas = document.querySelector(".timeline canvas").getContext("2d");
+  const clear = canvas.clearRect;
+  const draws = [];
+  canvas.clearRect = function (...args) {
+    draws.push(performance.now());
+    return clear.apply(this, args);
+  };
   const audio = window.probe.audio;
   let first, last;
   const initial = audio.currentTime;
@@ -113,6 +120,11 @@ function playback(seconds) {
     last = now;
     if (now - first < seconds * 1000) requestAnimationFrame(frame);
     else {
+      canvas.clearRect = clear;
+      const paints = draws
+        .slice(1)
+        .map((t, i) => t - draws[i])
+        .sort((a, b) => a - b);
       dt.sort((a, b) => a - b);
       const percentile = (n) => dt[Math.ceil(dt.length * n) - 1];
       window.framesReport = {
@@ -123,13 +135,17 @@ function playback(seconds) {
         over33: dt.filter((t) => t > 33.4).length,
         elapsed: (now - first) / 1000,
         musicSeconds: audio.currentTime - initial,
+        paints: paints.length,
+        paintMedian: paints[Math.ceil(paints.length * 0.5) - 1],
+        paintP95: paints[Math.ceil(paints.length * 0.95) - 1],
+        paintOver33: paints.filter((t) => t > 33.4).length,
       };
     }
   }
   requestAnimationFrame(frame);
 }
 
-await withStudio(async ({ js, until, click, text, chooseFile }) => {
+await withStudio(async ({ js, send, until, click, text, chooseFile }) => {
   const tool = (...args) =>
     execFileSync("xdotool", args, { encoding: "utf8" }).trim();
   const id = tool("search", "--onlyvisible", "--name", "MuseDashCustom Studio")
@@ -181,9 +197,25 @@ await withStudio(async ({ js, until, click, text, chooseFile }) => {
     const frames = await js("return window.framesReport");
     await click(".play");
     console.log(JSON.stringify({ playback: frames }));
+    assert.ok(frames.paints > 0, "timeline did not paint during playback");
     assert.ok(
       Math.abs(frames.elapsed - frames.musicSeconds) < 1.5,
       "playback stalled",
     );
+    await until(() => js("return window.probe.audio.paused"), "pause");
+    await wait(300); // allow a final seek, "pause" and "timeupdate" to settle
+    const idle = await send("/execute/async", {
+      script: `
+       const done=arguments[0];
+       const canvas=document.querySelector(".timeline canvas").getContext("2d");
+       const clear=canvas.clearRect;
+       let paints=0;
+       canvas.clearRect=function(...args){paints++;return clear.apply(this,args)};
+       setTimeout(()=>{canvas.clearRect=clear;done(paints)},1000);
+      `,
+      args: [],
+    });
+    console.log(JSON.stringify({ idlePaints: idle }));
+    assert.ok(idle <= 1, "timeline kept painting while paused");
   }
 });

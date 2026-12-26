@@ -198,3 +198,85 @@ test("returning to the original recipe preserves draft metadata and feature orde
     true,
   );
 });
+
+import { observePlayback } from "../web/src/playback.ts";
+
+function mockTransport(a = null, b = null) {
+  const player = Object.assign(new EventTarget(), {
+    currentTime: 0,
+    paused: true,
+    ended: false,
+    async play() {
+      this.paused = false;
+      this.ended = false;
+      this.dispatchEvent(new Event("play"));
+    },
+    pause() {
+      this.paused = true;
+      this.dispatchEvent(new Event("pause"));
+    },
+  });
+  const frames = new Map(),
+    times = [],
+    playing = [];
+  let id = 0;
+  const stop = observePlayback(
+    player,
+    { a, b },
+    (t) => times.push(t),
+    (p) => playing.push(p),
+    () => assert.fail("play failed"),
+    {
+      requestAnimationFrame(fn) {
+        frames.set(++id, fn);
+        return id;
+      },
+      cancelAnimationFrame(n) {
+        frames.delete(n);
+      },
+    },
+  );
+  const tick = () => {
+    assert.equal(frames.size, 1);
+    const [key, fn] = frames.entries().next().value;
+    frames.delete(key);
+    fn();
+  };
+  return { player, times, playing, tick, frames, stop };
+}
+test("audio clock draws once per position and schedules nothing after pause or cleanup", async () => {
+  const { player, times, playing, tick, frames, stop } = mockTransport();
+  assert.equal(frames.size, 0);
+  await player.play();
+  player.currentTime = 0.52;
+  player.dispatchEvent(new Event("timeupdate"));
+  tick();
+  player.currentTime = 1.1;
+  tick();
+  player.pause();
+  assert.deepEqual(times, [0, 0.52, 1.1]);
+  assert.deepEqual(playing, [false, true, false]);
+  assert.equal(frames.size, 0);
+  player.currentTime = 5;
+  player.dispatchEvent(new Event("seeked"));
+  assert.equal(times.at(-1), 5);
+  await player.play();
+  stop();
+  player.dispatchEvent(new Event("timeupdate"));
+  assert.equal(frames.size, 0);
+});
+test("loop boundaries survive a skipped frame and an ended audio event", async () => {
+  const { player, tick, frames, stop } = mockTransport(1250, 2250);
+  await player.play();
+  player.currentTime = 2.36;
+  tick();
+  assert.equal(player.currentTime, 1.25);
+  player.currentTime = 2.36;
+  player.ended = true;
+  player.paused = true;
+  player.dispatchEvent(new Event("ended"));
+  assert.equal(player.currentTime, 1.25);
+  assert.ok(!player.paused);
+  assert.equal(frames.size, 1);
+  stop();
+});

@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 import { type Capacity, overflowed } from "./useTiming";
 import { lowerBound, neighbor } from "./noteIndex";
+import { observePlayback } from "./playback";
 import { Timeline } from "./Timeline";
 import { bound, clock, labels, levels, type Song, type Note } from "./model";
 
@@ -45,8 +46,9 @@ export function Workspace({
   capacity,
   limits,
 }: Props) {
-  const [time, setTime] = useState(player.currentTime),
-    [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const display = useRef<HTMLTimeElement>(null);
+  const draw = useRef<((time: number) => void) | null>(null);
   const [rate, setRate] = useState(player.defaultPlaybackRate),
     [volume, setVolume] = useState(player.volume);
   const [selected, select] = useState(-1),
@@ -58,48 +60,17 @@ export function Workspace({
     chart = song.charts[level],
     picked = chart[selected];
   const { a, b } = song.markers;
-  useEffect(() => {
-    let frame = 0;
-    const update = () => {
-      if (
-        !player.paused &&
-        a !== null &&
-        b !== null &&
-        player.currentTime * 1000 >= b
-      )
-        player.currentTime = a / 1000;
-      setTime(player.currentTime);
-      setPlaying(!player.paused);
-      cancelAnimationFrame(frame);
-      if (!player.paused) frame = requestAnimationFrame(update);
-    };
-    const loopEnd = () => {
-      if (
-        a !== null &&
-        b !== null &&
-        Math.abs(song.duration - b / 1000) < 0.05
-      ) {
-        player.currentTime = a / 1000;
-        void player.play().catch(() => toast.error("无法开始区间循环"));
-      }
-    };
-    player.addEventListener("ended", loopEnd);
-    const events = [
-      "play",
-      "pause",
-      "seeked",
-      "loadedmetadata",
-      "ended",
-      "timeupdate",
-    ];
-    events.forEach((e) => player.addEventListener(e, update));
-    update();
-    return () => {
-      cancelAnimationFrame(frame);
-      player.removeEventListener("ended", loopEnd);
-      events.forEach((e) => player.removeEventListener(e, update));
-    };
-  }, [player, a, b, song.duration]);
+  function renderPosition(time: number) {
+    draw.current?.(time);
+    if (display.current) display.current.textContent = clock(time);
+  }
+  useEffect(
+    () =>
+      observePlayback(player, { a, b }, renderPosition, setPlaying, () =>
+        toast.error("无法开始区间循环"),
+      ),
+    [player, a, b, song.duration],
+  );
   const selectedAfterEdit = useRef<number | null>(null);
   useLayoutEffect(() => {
     const next = selectedAfterEdit.current;
@@ -113,7 +84,7 @@ export function Workspace({
   }, [level, chart]);
   const seek = (t: number) => {
     player.currentTime = bound(t, 0, song.duration);
-    setTime(player.currentTime);
+    renderPosition(player.currentTime);
   };
   const play = () => {
     if (!player.paused) {
@@ -235,7 +206,7 @@ export function Workspace({
             </button>
           </div>
           <div className="clock">
-            {clock(time)} <span>/ {clock(song.duration, false)}</span>
+            <time ref={display} /> <span>/ {clock(song.duration, false)}</span>
           </div>
         </div>
         <div className="sound">
@@ -327,7 +298,8 @@ export function Workspace({
         <Timeline
           {...{
             song,
-            time,
+            draw,
+            player,
             level,
             zoom,
             selected,
