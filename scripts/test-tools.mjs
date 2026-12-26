@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { withStudio } from "./webkit-driver.mjs";
 
 await withStudio(
@@ -96,5 +99,50 @@ await withStudio(
     console.log(
       "Search, keyboard navigation, compact tools and focus hints OK",
     );
+  },
+);
+
+// Simulate a missing deferred stylesheet only inside this disposable window.
+// The user must still be able to save a draft even if the tool bundle fails.
+await withStudio(
+  async ({ folder, cli, chooseFile, js, click, present, until, text }) => {
+    await js(`
+   const input=document.querySelector('[role=tabpanel]:not([hidden]) input');
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Preserved");
+   input.dispatchEvent(new Event("input",{bubbles:true}));
+   const head=document.head;
+   const original=head.appendChild;
+   window.blockedStyle=false;
+   head.appendChild=function(node){
+      if(node.tagName==="LINK"&&node.rel==="stylesheet"&&!window.blockedStyle){
+         head.appendChild=original;
+         window.blockedStyle=true;
+         setTimeout(()=>node.dispatchEvent(new Event('error')),0);
+         return node;
+      }
+      return original.call(this,node);
+   };
+  `);
+    await until(() => present(".commandbar .dot"), "draft before opening tool");
+    await click(".commandbar .text");
+    await until(
+      async () =>
+        (await text("[data-sonner-toast]")).includes("无法打开此工具"),
+      "recover from unavailable styles",
+    );
+    assert.ok(await js("return window.blockedStyle"));
+    assert.ok(!(await present(".modal,.shade")));
+    assert.equal(await text("h1"), "Preserved");
+    const path = join(folder, "kept.mdc");
+    await chooseFile('.commandbar [aria-label="保存工程"]', path);
+    await until(
+      async () => existsSync(path) && !(await present(".commandbar .dot")),
+      "save despite missing tools",
+    );
+    assert.equal(
+      JSON.parse(execFileSync(cli, ["check", path, "--json"])).title,
+      "Preserved",
+    );
+    console.log("Deferred tool failure keeps the editor and allows saving OK");
   },
 );

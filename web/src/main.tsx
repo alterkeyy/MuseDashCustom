@@ -34,7 +34,7 @@ import {
   type Song,
 } from "./model";
 import { mergeEdit, type EditResult } from "./edits";
-import { Dialogs, type Popup } from "./Dialogs";
+import type { Popup } from "./Dialogs";
 import { type Capacity, useTiming, overflowed } from "./useTiming";
 import { DropOverlay, routeDrop, type DropAction } from "./DropOverlay";
 import { Busy } from "./Busy";
@@ -46,6 +46,8 @@ import type { Diagnostics } from "./Diagnostics";
 import "./studio.css";
 
 import { generation, initialRecipe, pendingRecipe } from "./recipe";
+
+import { DialogHost } from "./DialogHost";
 
 function App() {
   const [song, setSong] = useState<Song | null>(null),
@@ -856,7 +858,7 @@ function App() {
         </footer>
       </div>
       {popup && (
-        <Dialogs
+        <DialogHost
           queue={queue}
           playTrial={playTrial}
           previewChart={previewChart}
