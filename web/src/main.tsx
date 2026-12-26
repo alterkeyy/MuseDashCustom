@@ -328,14 +328,14 @@ function App() {
     const save = async (overwrite: boolean) => {
       let saved = false;
       await run("写入并回读 " + extension.toUpperCase(), async () => {
-        try {
-          await rpc({ ...request, path, overwrite });
-        } catch (err) {
-          if (!overwrite && String(err).includes("目标已存在")) {
-            show({ kind: "overwrite", path, next: () => save(true) });
-            return;
-          }
-          throw err;
+        const result = await rpc<{ confirm_overwrite?: boolean }>({
+          ...request,
+          path,
+          overwrite,
+        });
+        if (result.confirm_overwrite) {
+          show({ kind: "overwrite", path, next: () => save(true) });
+          return;
         }
         saved = true;
         show(null);

@@ -183,6 +183,11 @@ impl Options {
         overwrite: bool,
         stop: &AtomicBool,
     ) -> Result<Value> {
+        let mode = if self.dry_run {
+            archive::Publish::New
+        } else {
+            archive::Publish::plan(output, overwrite)?
+        };
         let saved = matches!(extension(input).as_str(), "mdc" | "mdm" | "mdp");
         ensure!(
             !saved
@@ -258,7 +263,7 @@ impl Options {
             let (_, _, report) = doc.compile(&doc.project.settings)?;
             return Ok(report);
         }
-        doc.write(output, overwrite, stop)
+        doc.write(output, mode, stop)
     }
 }
 
@@ -293,8 +298,9 @@ fn main() -> Result<()> {
             level,
             member,
         } => {
+            let mode = archive::Publish::plan(&output, cli.overwrite)?;
             let doc = Document::open(Some(&input), member.as_deref(), &Default::default(), stop)?;
-            doc.guide(&output, &doc.project.settings, level, cli.overwrite, stop)?
+            doc.guide(&output, &doc.project.settings, level, mode, stop)?
         }
         Action::Probe { input } => {
             if extension(&input) == "mdp" {
@@ -308,10 +314,14 @@ fn main() -> Result<()> {
             output,
             title,
             color,
-        } => archive::pack(&inputs, &output, &title, &color, cli.overwrite, stop)?,
+        } => {
+            let mode = archive::Publish::plan(&output, cli.overwrite)?;
+            archive::pack(&inputs, &output, &title, &color, mode, stop)?
+        }
         Action::Demo { output } => {
+            let mode = archive::Publish::plan(&output, cli.overwrite)?;
             let doc = Document::open(None, None, &Default::default(), stop)?;
-            doc.write(&output, cli.overwrite, stop)?
+            doc.write(&output, mode, stop)?
         }
         Action::Generate {
             input,

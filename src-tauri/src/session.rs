@@ -12,7 +12,11 @@ use anyhow::{ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{fs, path::PathBuf, sync::atomic::AtomicBool};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
+};
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -78,8 +82,37 @@ pub struct Timing {
     pub grid: Option<Grid>,
 }
 
+/// A prompt can authorize one attempt on a single target in this session.
+/// Neither a stale UI flag nor a confirmation for another path is sufficient.
+#[derive(Default)]
+struct OutputPrompt(Option<(PathBuf, archive::Stamp)>);
+
+impl OutputPrompt {
+    fn write(
+        &mut self,
+        path: &Path,
+        confirmed: bool,
+        save: impl FnOnce(archive::Publish) -> Result<Value>,
+    ) -> Result<Value> {
+        let pending = self.0.take();
+        let mode = if confirmed {
+            let (_, expected) = pending
+                .filter(|(old, _)| old == path)
+                .context("覆盖确认已失效，请重新选择文件")?;
+            archive::Publish::Revision(expected)
+        } else if let Some(revision) = archive::stamp(path)? {
+            self.0 = Some((path.to_owned(), revision));
+            return Ok(json!({"confirm_overwrite":true}));
+        } else {
+            archive::Publish::New
+        };
+        save(mode)
+    }
+}
+
 #[derive(Default)]
 pub struct Session {
+    prompt: OutputPrompt,
     document: Option<Document>,
     history: History,
     recovery: Option<(PathBuf, archive::Stamp)>,
@@ -155,6 +188,24 @@ impl Session {
 
     pub fn run(&mut self, request: Request, stop: &AtomicBool) -> Result<Value> {
         media::checkpoint(stop)?;
+        // A new request invalidates an abandoned prompt. Read-only background
+        // timing queries use timing() directly and do not consume consent.
+        if !matches!(
+            &request,
+            Request::Write {
+                overwrite: true,
+                recovery: false,
+                ..
+            } | Request::Guide {
+                overwrite: true,
+                ..
+            } | Request::Pack {
+                overwrite: true,
+                ..
+            }
+        ) {
+            self.prompt = OutputPrompt::default();
+        }
         let active = self.document.as_mut().context("请先打开歌曲");
         match request {
             Request::Open {
@@ -198,7 +249,9 @@ impl Session {
                 title,
                 color,
                 overwrite,
-            } => archive::pack(&files, &path, &title, &color, overwrite, stop),
+            } => self.prompt.write(&path, overwrite, |mode| {
+                archive::pack(&files, &path, &title, &color, mode, stop)
+            }),
             Request::Copy { level, a, b } => {
                 self.history.copy(active?, level, a, b)?;
                 Ok(Value::Null)
@@ -232,7 +285,12 @@ impl Session {
                 settings,
                 level,
                 overwrite,
-            } => active?.guide(&path, &settings, level, overwrite, stop),
+            } => {
+                let doc = active?;
+                self.prompt.write(&path, overwrite, |mode| {
+                    doc.guide(&path, &settings, level, mode, stop)
+                })
+            }
             Request::Inspect { settings } => {
                 ensure!(
                     !settings.unapplied,
@@ -258,34 +316,35 @@ impl Session {
                     extension(&path) == "mdc" || !settings.unapplied,
                     "制谱设置有变动，请先重新生成或还原设置"
                 );
-                let mode = if recovery {
-                    ensure!(extension(&path) == "mdc", "恢复副本必须是工程文件");
-                    if overwrite {
-                        let (_, last) = self
-                            .recovery
-                            .as_ref()
-                            .filter(|(old, _)| old == &path)
-                            .context("恢复文件与当前工程不匹配")?;
-                        archive::Publish::Revision(last.clone())
-                    } else {
-                        archive::Publish::New
-                    }
-                } else {
-                    overwrite.into()
-                };
                 let doc = active?;
-                // Saving a draft with pending generation options must not make those
-                // options the current chart's undo baseline.
-                let original = std::mem::replace(&mut doc.project.settings, *settings);
-                let annotations = std::mem::replace(&mut doc.project.markers, markers);
-                let result = doc.write(&path, mode, stop);
-                doc.project.settings = original;
-                doc.project.markers = annotations;
-                if result.is_ok() && recovery {
-                    let revision = archive::stamp(&path)?.context("恢复文件已被移除")?;
-                    self.recovery = Some((path, revision));
+                let save = |mode| {
+                    // Keep the applied controls as the undo baseline even if the
+                    // user saves a draft with unapplied generation settings.
+                    let original = std::mem::replace(&mut doc.project.settings, *settings);
+                    let annotations = std::mem::replace(&mut doc.project.markers, markers);
+                    let result = doc.write(&path, mode, stop);
+                    doc.project.settings = original;
+                    doc.project.markers = annotations;
+                    result
+                };
+                if !recovery {
+                    return self.prompt.write(&path, overwrite, save);
                 }
-                result
+                ensure!(extension(&path) == "mdc", "恢复副本必须是工程文件");
+                let mode = if overwrite {
+                    let (_, last) = self
+                        .recovery
+                        .as_ref()
+                        .filter(|(old, _)| old == &path)
+                        .context("恢复文件与当前工程不匹配")?;
+                    archive::Publish::Revision(last.clone())
+                } else {
+                    archive::Publish::New
+                };
+                let result = save(mode)?;
+                let revision = archive::stamp(&path)?.context("恢复文件已被移除")?;
+                self.recovery = Some((path, revision));
+                Ok(result)
             }
         }
     }
@@ -294,6 +353,44 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn desktop_overwrite_requires_the_same_target_and_revision() -> Result<()> {
+        let mut session = Session::default();
+        let stop = &AtomicBool::new(false);
+        let opened = session.run(
+            Request::Open {
+                path: None,
+                member: None,
+                options: Default::default(),
+            },
+            stop,
+        )?;
+        let temp = tempfile::tempdir()?;
+        let file = temp.path().join("chosen.mdc");
+        let other = temp.path().join("other.mdc");
+        fs::write(&file, b"original")?;
+        fs::write(&other, b"unrelated")?;
+        let save = |s: &mut Session, path: &PathBuf, overwrite: bool| {
+            let request = json!({"type":"write","path":path,"overwrite":overwrite,
+                "settings":opened["settings"],"markers":opened["markers"]});
+            s.run(serde_json::from_value(request).unwrap(), stop)
+        };
+        let _ = save(&mut session, &file, false);
+        fs::write(&file, b"external edit while dialog open")?;
+        assert!(save(&mut session, &file, true).is_err());
+        assert_eq!(fs::read(&file)?, b"external edit while dialog open");
+        assert_eq!(save(&mut session, &file, false)?["confirm_overwrite"], true);
+        assert!(save(&mut session, &other, true).is_err());
+        assert_eq!(fs::read(&other)?, b"unrelated");
+        assert!(save(&mut session, &file, true).is_err());
+        assert_eq!(save(&mut session, &file, false)?["confirm_overwrite"], true);
+        session.run(Request::Tap { taps: vec![0.] }, stop)?;
+        assert!(save(&mut session, &file, true).is_err());
+        assert_eq!(save(&mut session, &file, false)?["confirm_overwrite"], true);
+        assert_eq!(save(&mut session, &file, true)?["ok"], true);
+        assert!(save(&mut session, &file, true).is_err());
+        Ok(())
+    }
     #[test]
     fn inspection_reports_overflow_without_a_prior_background_query() -> Result<()> {
         let stop = &AtomicBool::new(false);

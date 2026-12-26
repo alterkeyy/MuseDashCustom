@@ -19,24 +19,49 @@ const MAX_PACK: u64 = 4096 * MIB;
 type Archive = ZipArchive<File>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Stamp(u64, SystemTime);
+pub struct Stamp {
+    bytes: u64,
+    modified: SystemTime,
+    created: Option<SystemTime>,
+    #[cfg(unix)]
+    identity: (u64, u64, i64, i64),
+}
 pub fn stamp(path: &Path) -> Result<Option<Stamp>> {
     match fs::symlink_metadata(path) {
         Ok(m) => {
             ensure!(m.is_file(), "只能保存到普通文件");
-            Ok(Some(Stamp(m.len(), m.modified()?)))
+            Ok(Some(Stamp {
+                bytes: m.len(),
+                modified: m.modified()?,
+                created: m.created().ok(),
+                #[cfg(unix)]
+                identity: {
+                    use std::os::unix::fs::MetadataExt;
+                    (m.dev(), m.ino(), m.ctime(), m.ctime_nsec())
+                },
+            }))
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
     }
 }
 
-/// A recovery file may only replace the exact revision previously written
-/// by this session. Ordinary outputs still require explicit confirmation.
+/// A confirmed overwrite is bound to the revision present when the user
+/// selected a target, not the one that happens to exist when encoding ends.
 pub enum Publish {
     New,
     Overwrite,
     Revision(Stamp),
+}
+impl Publish {
+    /// CLI confirmation happens before conversion, which can take minutes.
+    pub fn plan(path: &Path, overwrite: bool) -> Result<Self> {
+        match stamp(path)? {
+            None => Ok(Self::New),
+            Some(current) if overwrite => Ok(Self::Revision(current)),
+            Some(_) => bail!("目标已存在，请选择其他名称或明确允许覆盖"),
+        }
+    }
 }
 impl From<bool> for Publish {
     fn from(overwrite: bool) -> Self {
@@ -61,7 +86,7 @@ pub fn atomic<T>(
         Publish::New => ensure!(before.is_none(), "目标已存在，请选择其他名称或明确允许覆盖"),
         Publish::Revision(expected) => ensure!(
             before.as_ref() == Some(&expected),
-            "恢复副本已被移动或外部修改，未覆盖"
+            "目标文件已被移动或外部修改，未覆盖"
         ),
         Publish::Overwrite => {}
     }
@@ -240,7 +265,7 @@ pub fn pack(
     out: &Path,
     title: &str,
     color: &str,
-    overwrite: bool,
+    overwrite: impl Into<Publish>,
     stop: &AtomicBool,
 ) -> Result<Value> {
     validate_pack_meta(title, color)?;

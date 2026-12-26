@@ -150,3 +150,53 @@ fn reject_duplicate_names_and_mismatched_archive_headers() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn output_planning_refuses_replaced_or_late_files() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let target = dir.path().join("result.mdm");
+    let mode = archive::Publish::plan(&target, true)?;
+    fs::write(&target, b"created after selecting the filename")?;
+    let attempt = |mode| {
+        archive::atomic(
+            &target,
+            mode,
+            &AtomicBool::new(false),
+            |_| Ok(()),
+            |_| Ok(()),
+        )
+    };
+    assert!(attempt(mode).is_err());
+    assert!(archive::Publish::plan(&target, false).is_err());
+    let expected = archive::Publish::plan(&target, true)?;
+    fs::write(&target, b"another revision")?;
+    assert!(attempt(expected).is_err());
+    assert_eq!(fs::read(target)?, b"another revision");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn replaced_file_with_matching_length_and_mtime_keeps_its_contents() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let target = dir.path().join("export.mdm");
+    let replacement = dir.path().join("replacement");
+    fs::write(&target, b"before")?;
+    fs::write(&replacement, b"extern")?;
+    let expected = archive::Publish::plan(&target, true)?;
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&replacement)?
+        .set_modified(fs::metadata(&target)?.modified()?)?;
+    fs::rename(replacement, &target)?;
+    assert!(archive::atomic(
+        &target,
+        expected,
+        &AtomicBool::new(false),
+        |_| Ok(()),
+        |_| Ok(())
+    )
+    .is_err());
+    assert_eq!(fs::read(target)?, b"extern");
+    Ok(())
+}

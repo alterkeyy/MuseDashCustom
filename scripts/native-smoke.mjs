@@ -1,7 +1,7 @@
 // Integration test against a real Tauri window using the OS file chooser.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { withStudio } from "./webkit-driver.mjs";
 
@@ -248,6 +248,25 @@ await withStudio(
       JSON.parse(execFileSync(cli, ["check", target, "--deep", "--json"]))
         .title,
     );
+    // The system picker is given a fresh stem. Studio supplies the suffix.
+    // Only our own fixture in this private test workspace is modified here.
+    const stem = join(folder, "conflict");
+    const conflict = stem + ".mdc";
+    writeFileSync(conflict, "before");
+    await chooseFile(".commandbar button:nth-child(3)", stem);
+    await until(() => present(".modal .warn"), "app confirms existing project");
+    writeFileSync(conflict, "external edit");
+    await click(".modal .warn");
+    await until(
+      () => js('return document.body.innerText.includes("外部修改")'),
+      "external change prevented",
+    );
+    assert.equal(readFileSync(conflict, "utf8"), "external edit");
+    assert.ok(
+      await present(".commandbar .dot"),
+      "failed save must retain unsaved edits",
+    );
+    console.log("Stale overwrite refused, draft and external changes retained");
     const project = join(folder, "sample.mdc");
     await chooseFile(".commandbar button:nth-child(3)", project);
     await until(() => existsSync(project), "save project");
@@ -259,7 +278,7 @@ await withStudio(
     writeFileSync(bad, "bad");
     await chooseFile("button.open", bad);
     await until(
-      () => js('return document.querySelector("[data-type=error]")!==null'),
+      () => js('return document.body.innerText.includes("损坏")'),
       "recover from failed open",
     );
     console.log("Bad file", await text("[data-type=error]"));

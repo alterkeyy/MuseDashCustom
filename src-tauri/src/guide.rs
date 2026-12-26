@@ -94,7 +94,7 @@ impl Document {
         target: &Path,
         cfg: &Settings,
         level: u8,
-        overwrite: bool,
+        overwrite: impl Into<archive::Publish>,
         stop: &AtomicBool,
     ) -> Result<Value> {
         ensure!(extension(target) == "ogg", "校对音频请使用 .ogg 后缀");
