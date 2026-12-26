@@ -94,6 +94,12 @@ enum Action {
     Batch {
         #[arg(required = true)]
         inputs: Vec<PathBuf>,
+        #[arg(
+            long,
+            conflicts_with = "overwrite",
+            help = "同名输出自动添加编号，不覆盖已有文件"
+        )]
+        numbered: bool,
         #[arg(short, long)]
         output: PathBuf,
         #[command(flatten)]
@@ -521,10 +527,15 @@ fn main() -> Result<()> {
             inputs,
             output,
             options,
+            numbered,
         } => {
-            let report = studio::batch::process(&inputs, &output, stop, |_, input, target| {
-                options.generate(input, None, target, cli.overwrite, stop)
-            })?;
+            let report = studio::batch::process_named(
+                &inputs,
+                &output,
+                numbered,
+                stop,
+                |_, input, target| options.generate(input, None, target, cli.overwrite, stop),
+            )?;
             if report["ok"] != true {
                 failure = Some("部分曲目未生成，详见结果");
             }
