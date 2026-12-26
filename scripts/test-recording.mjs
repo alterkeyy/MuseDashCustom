@@ -206,6 +206,14 @@ await withStudio(
         (await count()) === original,
       "undo take",
     );
+    assert.ok(
+      await js(`
+       const node=document.querySelector('[aria-label="重做"]');
+       const box=node.getBoundingClientRect();
+       return node.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+    `),
+      "confirmation blocks redo in the compact window",
+    );
     await click('[aria-label="重做"]');
     await until(
       async () =>

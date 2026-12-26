@@ -855,7 +855,7 @@ function App() {
       <Toaster
         theme="dark"
         position="bottom-center"
-        offset={48}
+        offset={36}
         closeButton
         richColors
       />

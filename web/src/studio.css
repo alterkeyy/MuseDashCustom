@@ -1480,3 +1480,10 @@ label.density-slider {
   color: var(--air);
   margin-left: 3px;
 }
+
+/* Keep short notifications between the timeline controls and the status bar. */
+@media (max-height: 700px) {
+  [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+    padding-block: 8px;
+  }
+}
