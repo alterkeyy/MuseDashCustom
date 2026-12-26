@@ -6,7 +6,21 @@
 - 媒体命令不用 Shell。FFmpeg 输入协议限制为 file、pipe，导入路径必须指向普通文件。命令带超时和取消处理。文件对话框与拖放都允许本机路径，请只打开可信媒体和工程。FFmpeg、ffprobe 及可选 Demucs 优先从程序同目录查找，发布目录应可信。
 - 导入按固定文件名写入私有临时目录，不以 ZIP 成员名拼接提取路径。禁止加密归档、符号链接条目、嵌套路径和不支持的压缩方式。单曲、曲包、封面、音轨、谱面、工程 JSON 分别限制大小。手动覆盖需明确同意，恢复副本校验大小与修改时间。
 - 对分轨素材只在用户明确选择时启动 Demucs。模型下载由该工具管理。工程和恢复副本含整首音频，建议放在私有目录。日志和报错可能包含本机路径，分享前请检查。
-- 本轮执行了 `npm audit --omit=dev`。未运行 RustSec 完整扫描。依赖审计不会替代对系统 WebView、音视频解码器和第三方程序的更新。
+- 开发分支已执行包含开发依赖的 `npm audit`，此次结果未报告漏洞。依赖审计不能替代对系统 WebView、音视频解码器和第三方程序的更新。
+
+### 2026 年 12 月 26 日开发版归档审计
+
+使用 cargo-audit 0.23.0 和同一份 [RustSec 数据库 bc59f0e](https://github.com/RustSec/advisory-db/tree/bc59f0e1a3b483937cc168f612e1fee83e0216ec)。v0.5.0 锁定的 zip 6.0.0 命中 7 条公告。程序没有调用直接解包至用户目录的 extract 接口，锁文件匹配数量不能作为应用可被利用的证明。开发分支升级到 zip 9.10.1，只启用本项目所需的 Deflate 后端，同时接受未压缩条目。详情见 [RustSec 公告](https://rustsec.org/advisories/RUSTSEC-2026-0548.html)。
+
+升级后扫描 479 个锁文件条目，漏洞匹配为 0，另有三条警告。Linux 桌面传递依赖 glib 0.18.5 命中 [RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429.html) 的健全性警告，由 GTK 和 WebKitGTK 依赖链引入。另有 proc-macro-error 和 chrono 两条停止维护警告。后者在当前 Linux 与 Windows 构建的活动依赖树中均未查到。后续跟进兼容的上游版本，不通过忽略公告或强行拼接不匹配的 GTK 版本消除警告。
+
+```sh
+cargo audit --file src-tauri/Cargo.lock
+cargo tree --manifest-path src-tauri/Cargo.toml --locked -i glib
+npm audit
+```
+
+读取时先拒绝归档中的原名重复，再验证本地文件头与中央目录一致性，随后检查大小写冲突、路径和各条目上限。损坏包应在替换当前工程前报错。0.4.0 与 0.4.1 的工程和单曲、0.4.1 双曲包、0.5.0 工程和单曲均完成回读。用旧工程重打包的双曲包经固定 C# 方法验证，六档最大解析差 0.0040 毫秒。已发布的 v0.5.0 二进制不包含本次更新。
 
 ## 0.4.1 依赖
 

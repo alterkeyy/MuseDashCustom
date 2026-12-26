@@ -125,3 +125,28 @@ fn reject_traversal_and_case_aliases() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn reject_duplicate_names_and_mismatched_archive_headers() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("aliases.mdm");
+    let mut z = zip::ZipWriter::new(fs::File::create(&path)?);
+    archive::put(&mut z, "first.bin", b"A")?;
+    archive::put(&mut z, "other.bin", b"B")?;
+    drop(z.finish()?);
+    assert!(archive::open(&path, false).is_ok());
+    let mut contents = fs::read(&path)?;
+    // Break just the local name, then also create a repeated directory key.
+    let positions: Vec<_> = contents
+        .windows(9)
+        .enumerate()
+        .filter_map(|(i, s)| (s == b"other.bin").then_some(i))
+        .collect();
+    assert_eq!(positions.len(), 2);
+    for at in positions {
+        contents[at..at + 9].copy_from_slice(b"first.bin");
+        fs::write(&path, &contents)?;
+        assert!(archive::open(&path, false).is_err());
+    }
+    Ok(())
+}

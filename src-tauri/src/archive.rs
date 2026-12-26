@@ -89,14 +89,21 @@ pub fn open(path: &Path, pack: bool) -> Result<Archive> {
     let max = if pack { MAX_PACK + 65536 } else { MAX_SONG };
     ensure!(f.metadata()?.len() <= max + MIB, "文件过大");
     let mut zip = ZipArchive::new(f).context("压缩包损坏或格式不正确")?;
+    // len() counts unique file names. Reject duplicates before using it as
+    // the number of entries, and reject conflicting local/central headers.
+    ensure!(!zip.has_duplicate_names(), "归档中存在同名条目");
     ensure!(zip.len() <= if pack { 257 } else { 32 }, "条目过多");
+    zip.validate_header_consistency()
+        .context("归档条目与目录索引不一致")?;
     let mut size = 0;
     let mut names = HashSet::new();
     for i in 0..zip.len() {
         let file = zip.by_index(i)?;
-        let name = file.name();
+        let name = file.name().context("无法读取归档文件名")?;
+        let name = name.as_ref();
         ensure!(
-            !name.contains(['/', '\\', ':'])
+            !matches!(name, "" | "." | "..")
+                && !name.contains(['/', '\\', ':'])
                 && !name.chars().any(char::is_control)
                 && name.len() <= 255
                 && names.insert(name.to_lowercase()),
@@ -206,7 +213,10 @@ pub fn pack_index(zip: &mut Archive) -> Result<Value> {
     let title = info["title"].as_str().context("曲包缺少标题")?;
     let color = info["titleColorHex"].as_str().unwrap_or("#ffffff");
     validate_pack_meta(title, color)?;
-    let members: Vec<_> = zip.file_names().filter(|n| n.ends_with(".mdm")).collect();
+    let mut members = zip
+        .file_names()
+        .collect::<zip::result::ZipResult<Vec<_>>>()?;
+    members.retain(|n| n.ends_with(".mdm"));
     ensure!(!members.is_empty(), "曲包为空");
     Ok(json!({"title":title,"color":color,"members":members}))
 }
