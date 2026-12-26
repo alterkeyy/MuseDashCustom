@@ -6,6 +6,7 @@ import {
   Music2,
   Play,
   RotateCcw,
+  Repeat2,
   Sparkles,
   Trash2,
   Wind,
@@ -29,6 +30,8 @@ type Props = {
   patch: (change: Partial<Settings>, generation?: boolean) => void;
   cover: (mode: string) => void;
   regen: () => void;
+  looping: boolean;
+  toggleLoop: () => void;
   canRestore: boolean;
   reset: () => void;
   time: () => number;
@@ -146,6 +149,8 @@ export function Inspector({
   cover,
   regen,
   canRestore,
+  looping,
+  toggleLoop,
   reset,
   time,
   seek,
@@ -537,18 +542,38 @@ export function Inspector({
             {(["a", "b"] as const).map((k) => (
               <button key={k} onClick={() => mark(k)}>
                 {k.toUpperCase()} ·{" "}
-                {m[k] === null ? "设为当前" : clock(m[k] / 1000, false)}
+                {m[k] === null ? "设为当前" : clock(m[k] / 1000)}
               </button>
             ))}
           </div>
-          <button
-            className="text"
-            onClick={() => markers({ ...m, a: null, b: null })}
-          >
-            <RotateCcw />
-            清除循环点
-          </button>
-          <p>定位到 A 点后播放，到达 B 点会自动循环。两点至少间隔 0.25 秒。</p>
+          <div className="range-tools">
+            <button
+              disabled={!rangeReady}
+              aria-pressed={looping && rangeReady}
+              className="loop-toggle"
+              onClick={toggleLoop}
+              aria-keyshortcuts="L"
+              aria-label="区间循环"
+            >
+              <Repeat2 /> {rangeReady && looping ? "循环中" : "循环"}
+            </button>
+            <button
+              className="text"
+              disabled={m.a === null && m.b === null}
+              onClick={() => markers({ ...m, a: null, b: null })}
+            >
+              <RotateCcw /> 清除标记
+            </button>
+          </div>
+          <p>
+            {rangeReady
+              ? "选中 " +
+                ((m.b! - m.a!) / 1000).toFixed(3) +
+                " 秒。按 L " +
+                (looping ? "暂停" : "恢复") +
+                "循环，保留区间。"
+              : "分别设置 A、B 点，至少间隔 0.25 秒。两点设好后播放会自动循环。"}
+          </p>
           <div className="pair">
             <button disabled={!rangeReady} onClick={() => section("copy")}>
               复制区间
@@ -578,7 +603,7 @@ export function Inspector({
               maxLength={48}
               onChange={(e) => setLabel(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") bookmark();
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) bookmark();
               }}
             />
             <button onClick={bookmark}>
@@ -589,7 +614,7 @@ export function Inspector({
           {m.bookmarks.map(([ms, name]) => (
             <div className="mark" key={ms}>
               <button className="text" onClick={() => seek(ms / 1000)}>
-                {clock(ms / 1000, false)} · {name}
+                {clock(ms / 1000)} · {name}
               </button>
               <button
                 className="icon"

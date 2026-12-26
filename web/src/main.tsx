@@ -52,6 +52,8 @@ function App() {
   const [player] = useState(() => new Audio());
   const [tab, onTab] = useState("歌曲");
   const [revision, setRevision] = useState(0);
+  const [looping, setLooping] = useState(true);
+  const toggleLoop = () => setLooping((prev) => !prev);
   const [clipboard, setClipboard] = useState(false);
   const [recovery, setRecovery] = useState("");
   const lastSnapshot = useRef<Song | null>(null);
@@ -194,6 +196,7 @@ function App() {
         setRecovery("");
         lastSnapshot.current = null;
         setClipboard(false);
+        setLooping(true);
         onTab(next.settings.unapplied ? "制谱" : "歌曲");
         setRevision((r) => r + 1);
         baseline.current = initialRecipe(next.settings, applied);
@@ -579,6 +582,9 @@ function App() {
                 capacity,
                 limits,
               }}
+              openMedia={() => open()}
+              looping={looping}
+              toggleLoop={toggleLoop}
               cover={() => cover("file")}
             />
             <Inspector
@@ -592,7 +598,12 @@ function App() {
               {...{ song: view, patch, cover, seek, section, clipboard }}
               time={() => player.currentTime}
               preview={audition}
-              markers={(markers) => update({ markers })}
+              looping={looping}
+              toggleLoop={toggleLoop}
+              markers={(markers) => {
+                if (markers.a === null || markers.b === null) setLooping(true);
+                update({ markers });
+              }}
               regen={() => {
                 player.pause();
                 edit({ op: "regenerate", settings: song.settings });

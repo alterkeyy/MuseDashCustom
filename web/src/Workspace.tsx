@@ -13,6 +13,8 @@ import {
   Trash2,
   Undo2,
   Volume2,
+  VolumeX,
+  FolderOpen,
   ZoomIn,
   ZoomOut,
   TriangleAlert,
@@ -21,6 +23,7 @@ import { toast } from "sonner";
 import { type Capacity, overflowed } from "./useTiming";
 import { lowerBound, neighbor } from "./noteIndex";
 import { observePlayback } from "./playback";
+import { HintButton } from "./HintButton";
 import { Timeline } from "./Timeline";
 import { bound, clock, labels, levels, type Song, type Note } from "./model";
 
@@ -31,6 +34,9 @@ type Props = {
   setLevel: (n: number) => void;
   edit: (data: object) => Promise<boolean>;
   cover: () => void;
+  openMedia: () => void;
+  looping: boolean;
+  toggleLoop: () => void;
   locked: boolean;
   capacity?: Capacity;
   limits: () => void;
@@ -42,6 +48,9 @@ export function Workspace({
   setLevel,
   edit,
   cover,
+  openMedia,
+  looping,
+  toggleLoop,
   locked,
   capacity,
   limits,
@@ -59,7 +68,17 @@ export function Workspace({
   const cfg = song.settings,
     chart = song.charts[level],
     picked = chart[selected];
-  const { a, b } = song.markers;
+  const { a, b } = looping ? song.markers : { a: null, b: null };
+  const loopReady = song.markers.a !== null && song.markers.b !== null;
+  const previousVolume = useRef(player.volume || 1);
+  function adjustVolume(value: number) {
+    if (value > 0) previousVolume.current = value;
+    player.volume = value;
+    setVolume(value);
+  }
+  function mute() {
+    adjustVolume(player.volume ? 0 : previousVolume.current);
+  }
   function renderPosition(time: number) {
     draw.current?.(time);
     if (display.current) display.current.textContent = clock(time);
@@ -135,13 +154,36 @@ export function Workspace({
     function key(e: KeyboardEvent) {
       if (
         locked ||
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.altKey ||
+        (e.target instanceof HTMLElement && e.target.isContentEditable) ||
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLSelectElement ||
         e.target instanceof HTMLTextAreaElement
       )
         return;
       const mod = e.ctrlKey || e.metaKey;
-      if (e.code === "Space") play();
+      if (mod && !["KeyZ", "KeyY"].includes(e.code)) return;
+      if (
+        e.target instanceof Element &&
+        e.target.closest('[role="tablist"]') &&
+        ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)
+      )
+        return;
+      if (
+        e.code === "Space" &&
+        e.target instanceof Element &&
+        e.target.closest("button,summary")
+      )
+        return;
+      if (e.repeat && ["Space", "KeyL", "KeyM", "Delete"].includes(e.code)) {
+        e.preventDefault();
+        return;
+      }
+      if (e.code === "KeyM") mute();
+      else if (e.code === "KeyL" && loopReady) toggleLoop();
+      else if (e.code === "Space") play();
       else if (mod && e.code === "KeyZ") history(e.shiftKey ? "redo" : "undo");
       else if (mod && e.code === "KeyY") history("redo");
       else if (e.key === "Delete" && picked) change(selected, null);
@@ -159,7 +201,7 @@ export function Workspace({
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [locked, song, selected, level]);
+  }, [locked, song, selected, level, looping]);
   return (
     <main className="workspace">
       <div className="transport">
@@ -173,19 +215,35 @@ export function Workspace({
             {cfg.bpm} BPM
           </div>
           <h1 title={cfg.title}>{cfg.title || "未命名歌曲"}</h1>
-          <div className="artist">{cfg.author || "未知艺术家"}</div>
+          {!song.source && cfg.author === "MuseDashCustom" ? (
+            <button
+              className="text source-link"
+              onClick={openMedia}
+              aria-label="打开本地歌曲"
+            >
+              <FolderOpen />
+              <span>拖入歌曲或打开文件</span>
+            </button>
+          ) : (
+            <div className="artist" title={cfg.author}>
+              {cfg.author || "未知艺术家"}
+            </div>
+          )}
         </div>
         <div className="player">
           <div className="group">
-            <button
+            <HintButton
+              shortcut="Home"
+              aria-keyshortcuts="Home"
               className="icon"
-              title="回到开头"
               aria-label="回到开头"
               onClick={() => seek(0)}
             >
               <SkipBack fill="currentColor" />
-            </button>
-            <button
+            </HintButton>
+            <HintButton
+              shortcut="空格"
+              aria-keyshortcuts="Space"
               className="play"
               aria-label={playing ? "暂停" : "播放"}
               onClick={play}
@@ -195,15 +253,16 @@ export function Workspace({
               ) : (
                 <Play fill="currentColor" />
               )}
-            </button>
-            <button
+            </HintButton>
+            <HintButton
+              shortcut="→"
+              aria-keyshortcuts="ArrowRight"
               className="icon"
-              title="下一个音符"
               aria-label="下一个音符"
               onClick={() => next(1)}
             >
               <SkipForward fill="currentColor" />
-            </button>
+            </HintButton>
           </div>
           <div className="clock">
             <time ref={display} /> <span>/ {clock(song.duration, false)}</span>
@@ -226,7 +285,16 @@ export function Workspace({
             ))}
           </select>
           <div className="group">
-            <Volume2 />
+            <HintButton
+              className="icon mute"
+              aria-label={volume ? "静音" : "取消静音"}
+              aria-pressed={volume === 0}
+              aria-keyshortcuts="M"
+              shortcut="M"
+              onClick={mute}
+            >
+              {volume ? <Volume2 /> : <VolumeX />}
+            </HintButton>
             <input
               type="range"
               min={0}
@@ -234,10 +302,7 @@ export function Workspace({
               step={0.01}
               value={volume}
               aria-label="音量"
-              onChange={(e) => {
-                setVolume(+e.target.value);
-                player.volume = +e.target.value;
-              }}
+              onChange={(e) => adjustVolume(+e.target.value)}
             />
           </div>
         </div>
@@ -276,23 +341,27 @@ export function Workspace({
               </span>
             ) : null)}
           <div className="group zoom">
-            <button
+            <HintButton
+              shortcut="−"
+              aria-keyshortcuts="-"
               className="icon"
               aria-label="缩小"
               disabled={zoom >= 32}
               onClick={() => resize(false)}
             >
               <ZoomOut />
-            </button>
+            </HintButton>
             <span>{zoom} 秒</span>
-            <button
+            <HintButton
+              shortcut="="
+              aria-keyshortcuts="="
               className="icon"
               disabled={zoom <= 2}
               aria-label="放大"
               onClick={() => resize(true)}
             >
               <ZoomIn />
-            </button>
+            </HintButton>
           </div>
         </div>
         <Timeline
@@ -300,6 +369,7 @@ export function Workspace({
             song,
             draw,
             player,
+            looping,
             level,
             zoom,
             selected,
@@ -365,24 +435,26 @@ export function Workspace({
             ))}
           </select>
           <div className="group undo">
-            <button
+            <HintButton
+              shortcut="Ctrl Z"
+              aria-keyshortcuts="Control+z"
               className="icon"
-              title="撤销 · Ctrl Z"
               aria-label="撤销"
               disabled={!song.history[0]}
               onClick={() => history("undo")}
             >
               <Undo2 />
-            </button>
-            <button
+            </HintButton>
+            <HintButton
+              shortcut="Ctrl Y"
+              aria-keyshortcuts="Control+y"
               className="icon"
-              title="重做 · Ctrl Y"
               aria-label="重做"
               disabled={!song.history[1]}
               onClick={() => history("redo")}
             >
               <Redo2 />
-            </button>
+            </HintButton>
           </div>
         </div>
         <div className="selection">
@@ -393,25 +465,28 @@ export function Workspace({
                 {picked[3] > picked[0] ? " — " + clock(picked[3]) : ""}
               </span>
               <div className="group">
-                <button
+                <HintButton
+                  shortcut="Shift ←"
+                  aria-keyshortcuts="Shift+ArrowLeft"
+                  hint="提前 10 毫秒"
                   className="icon"
-                  title="提前 10 毫秒"
                   aria-label="提前"
                   onClick={() => nudge(-0.01)}
                 >
                   <ChevronsLeft />
-                </button>
-                <button
+                </HintButton>
+                <HintButton
+                  shortcut="Shift →"
+                  aria-keyshortcuts="Shift+ArrowRight"
+                  hint="推后 10 毫秒"
                   className="icon"
-                  title="推后 10 毫秒"
                   aria-label="推后"
                   onClick={() => nudge(0.01)}
                 >
                   <ChevronsRight />
-                </button>
-                <button
+                </HintButton>
+                <HintButton
                   className="icon"
-                  title="换轨"
                   aria-label="换轨"
                   disabled={picked[2] === "0E"}
                   onClick={() =>
@@ -424,15 +499,17 @@ export function Workspace({
                   }
                 >
                   <ArrowDownUp />
-                </button>
-                <button
+                </HintButton>
+                <HintButton
+                  shortcut="Delete"
+                  aria-keyshortcuts="Delete"
+                  hint="删除整组"
                   className="icon"
-                  title="删除 · Delete"
                   aria-label="删除"
                   onClick={() => change(selected, null)}
                 >
                   <Trash2 />
-                </button>
+                </HintButton>
               </div>
             </>
           ) : (

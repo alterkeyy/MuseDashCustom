@@ -59,6 +59,16 @@ await withStudio(
     );
     await click('[data-tool="arrange"]');
     await until(() => present(".checks"), "open arrangement from search");
+    await js("document.querySelector('.tabbar [aria-selected=true]').focus()");
+    await key("\uE014");
+    await until(
+      async () => (await text(".tabbar [aria-selected=true]")).includes("定位"),
+      "arrow moves tab focus",
+    );
+    assert.ok(
+      !(await present('[aria-label="删除"]')),
+      "tab navigation also selected a note",
+    );
     await tools();
     await search("ffmpeg");
     await until(

@@ -23,6 +23,7 @@ import { crossingRange, hitNote, lowerBound, rangeIndices } from "./noteIndex";
 type Props = {
   song: Song;
   level: number;
+  looping: boolean;
   player: HTMLAudioElement;
   draw: RefObject<((time: number) => void) | null>;
   zoom: number;
@@ -174,6 +175,7 @@ export function Timeline({
   song,
   level,
   player,
+  looping,
   draw: paintRef,
   zoom,
   selected,
@@ -257,7 +259,14 @@ export function Timeline({
         line(ctx, bound(t * px, 0, width - 1), 0, 1, height, lavender);
       const { a, b, bookmarks } = song.markers;
       if (a !== null && b !== null)
-        line(ctx, (a / 1000) * px, 0, ((b - a) / 1000) * px, 3, air);
+        line(
+          ctx,
+          (a / 1000) * px,
+          0,
+          ((b - a) / 1000) * px,
+          3,
+          looping ? air : lavender,
+        );
       for (const [ms] of bookmarks)
         line(ctx, ms * 0.001 * px, 0, 2, height, "#ffdc87");
       for (const t of [cfg.start, cfg.end || max])
@@ -394,6 +403,7 @@ export function Timeline({
     rev,
     player,
     paintRef,
+    looping,
     song.wave,
     span,
     notes,

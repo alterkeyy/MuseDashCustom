@@ -32,6 +32,25 @@ await withStudio(
       "background measurement marked a clean project dirty",
     );
     await screenshot("editor");
+    assert.ok(await present('[aria-label="打开本地歌曲"]'));
+    const volume = () =>
+      js('return document.querySelector("[aria-label=音量]").valueAsNumber');
+    await js(`
+      const slider=document.querySelector("[aria-label=音量]");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(slider,"0.42");
+      slider.dispatchEvent(new Event("input",{bubbles:true}));
+    `);
+    await click(".mute");
+    await until(async () => (await volume()) === 0, "mute");
+    await press("KeyM");
+    await until(
+      async () => (await volume()) === 0.42,
+      "unmute to previous volume",
+    );
+    assert.ok(
+      !(await present(".commandbar .dot")),
+      "monitor volume marked the project dirty",
+    );
 
     assert.equal(
       await js('return document.querySelector("h1").innerText'),
@@ -160,6 +179,45 @@ await withStudio(
       "move to B",
     );
     await click(region + " .actions button:nth-child(2)");
+    await until(
+      () => present('.loop-toggle[aria-pressed="true"]'),
+      "enable loop",
+    );
+    const marks = await text(region + " .actions");
+    assert.match(marks, /00:00\.510/);
+    await click(".play");
+    const wrap = await send("/execute/async", {
+      script: `
+        const done=arguments[0],caption=document.querySelector(".clock time");
+        const start=performance.now();
+        let high=false;
+        function tick(){
+          const t=Number(caption.textContent.slice(3));
+          if(high&&t<0.18)return done(true);
+          if(t>0.25&&t<0.55)high=true;
+          if(performance.now()-start>4500||t>0.8)return done(false);
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      `,
+      args: [],
+    });
+    assert.ok(wrap, "A/B loop did not return to its start");
+    await press("KeyL");
+    await until(
+      async () => (await text(".clock")).startsWith("00:01"),
+      "play past B",
+    );
+    await click(".play");
+    assert.equal(await text(region + " .actions"), marks);
+    await click(".loop-toggle");
+    await until(
+      () => present('.loop-toggle[aria-pressed="true"]'),
+      "restore loop",
+    );
+    console.log(
+      "Volume, loop, and playback past B without clearing markers OK",
+    );
     await click(region + " .pair button:first-child");
     await until(
       () => present(region + " .pair button:nth-child(2):enabled"),
