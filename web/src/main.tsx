@@ -25,6 +25,7 @@ import {
   chooseMany,
   audition as trialSound,
   practiceSound,
+  inputSound,
   basename,
   bound,
   choose,
@@ -377,6 +378,18 @@ function App() {
       });
     });
     return report;
+  }
+  async function playInput(path: string, options: Options) {
+    player.pause();
+    let clip: ArrayBuffer | undefined;
+    await run(
+      "截取所选音轨",
+      async () => {
+        clip = await inputSound(path, options);
+      },
+      120,
+    );
+    return clip;
   }
   async function playTrial(ticket: number, alternate: boolean) {
     let audio: ArrayBuffer | undefined;
@@ -937,6 +950,7 @@ function App() {
         <DialogHost
           queue={queue}
           playTrial={playTrial}
+          inputAudio={{ volume: player.volume, listen: playInput }}
           previewChart={previewChart}
           previewRecording={previewRecording}
           acceptChart={acceptChart}

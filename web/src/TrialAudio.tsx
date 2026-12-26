@@ -14,12 +14,14 @@ export type Audition = (
 export function TrialAudio({
   name,
   first = "原谱",
+  disabled = false,
   follow,
   volume,
   length,
   load,
 }: {
-  name: "录入" | "试编" | "建议" | "校准" | "练习片段";
+  name: "录入" | "试编" | "建议" | "校准" | "练习片段" | "所选音轨";
+  disabled?: boolean;
   first?: string | null;
   follow?: (fraction: number) => void;
   volume: number;
@@ -31,12 +33,15 @@ export function TrialAudio({
   const clock = useRef<HTMLTimeElement>(null);
   const [side, select] = useState<boolean | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [duration, measure] = useState<number>();
   const cache = useRef(new Map<boolean, string>());
 
   useEffect(() => {
+    if (audio.current) audio.current.volume = volume;
+  }, [volume]);
+  useEffect(() => {
     const player = audio.current!;
     const urls = cache.current;
-    player.volume = volume;
     const stop = observePlayback(
       player,
       { a: null, b: null },
@@ -45,7 +50,13 @@ export function TrialAudio({
         if (position.current) position.current.value = String(time);
         if (clock.current)
           clock.current.textContent =
-            time.toFixed(1) + " / " + length.toFixed(1) + "s";
+            time.toFixed(1) +
+            " / " +
+            (Number.isFinite(player.duration)
+              ? player.duration
+              : length
+            ).toFixed(1) +
+            "s";
       },
       setPlaying,
       () => {},
@@ -58,7 +69,7 @@ export function TrialAudio({
       for (const url of urls.values()) URL.revokeObjectURL(url);
       urls.clear();
     };
-  }, [length, volume, follow]);
+  }, [length, follow]);
 
   async function toggle(alternate: boolean) {
     const player = audio.current;
@@ -113,6 +124,7 @@ export function TrialAudio({
             key={title}
             type="button"
             aria-label={(active ? "暂停" : "试听") + title}
+            disabled={disabled}
             data-side={alt ? "after" : "before"}
             aria-pressed={active}
             onClick={() => toggle(alt)}
@@ -129,10 +141,10 @@ export function TrialAudio({
       <input
         ref={position}
         type="range"
-        disabled={side === null}
-        aria-label={first === null ? "练习试听位置" : "对比试听位置"}
+        disabled={disabled || side === null}
+        aria-label={first === null ? name + "试听位置" : "对比试听位置"}
         min={0}
-        max={length}
+        max={duration ?? length}
         step={0.01}
         defaultValue={0}
         onChange={(e) => {
@@ -140,12 +152,21 @@ export function TrialAudio({
             audio.current.currentTime = bound(
               e.target.valueAsNumber,
               0,
-              length,
+              duration ?? length,
             );
         }}
       />
       <time ref={clock} />
-      <audio ref={audio} hidden />
+      <audio
+        ref={audio}
+        hidden
+        onLoadedMetadata={(event) => {
+          const seconds = event.currentTarget.duration;
+          measure(
+            Number.isFinite(seconds) && seconds > 0 ? seconds : undefined,
+          );
+        }}
+      />
     </div>
   );
 }

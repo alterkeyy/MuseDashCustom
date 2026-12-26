@@ -152,3 +152,48 @@ fn delayed_video_track_uses_requested_audio_length_and_file_seek_time() -> Resul
     }
     Ok(())
 }
+
+#[test]
+fn audition_is_bounded_cancellable_and_does_not_write_into_the_media_folder() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let movie = multitrack::create(dir.path())?;
+    let before = std::fs::read(&movie)?;
+    let entries = || std::fs::read_dir(dir.path()).unwrap().count();
+    let count = entries();
+    let stop = &AtomicBool::new(false);
+    let out = tempfile::tempdir()?;
+    for (track, start, length, want) in [
+        (1, 0., 0., 8.),
+        (2, 2., 0., 8.),
+        (2, 1., 3., 3.),
+        (2, 8., 8., 4.),
+    ] {
+        let clip = media::preview_input(&movie, track, start, length, stop)?;
+        assert!(clip.starts_with(b"OggS"));
+        let target = out.path().join("preview.ogg");
+        std::fs::write(&target, clip)?;
+        let measured = media::decode_duration(&target, stop)?;
+        assert!(
+            (measured - want).abs() < 0.05,
+            "{track} {start} {length} {measured}"
+        );
+    }
+    for (track, start, length) in [
+        (0, 0., 0.),
+        (3, 0., 0.),
+        (2, 30., 0.),
+        (2, -1., 0.),
+        (2, 0., 2.),
+    ] {
+        assert!(media::preview_input(&movie, track, start, length, stop).is_err());
+    }
+    assert!(
+        media::preview_input(&movie, 2, 0., 0., &AtomicBool::new(true))
+            .unwrap_err()
+            .to_string()
+            .contains("取消")
+    );
+    assert_eq!(std::fs::read(movie)?, before);
+    assert_eq!(entries(), count);
+    Ok(())
+}

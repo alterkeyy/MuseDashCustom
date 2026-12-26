@@ -15,9 +15,11 @@ export function importPlan(
     error = "请填写有效的开始时间。";
   else if (length !== 0 && !(length >= 3 && length <= 1200))
     error = "长度应为 3 至 1,200 秒，或填 0 到曲末。";
-  else if (bpm !== 0 && !(bpm >= 40 && bpm <= 300))
+  const canListen = !error;
+  if (canListen && bpm !== 0 && !(bpm >= 40 && bpm <= 300))
     error = "手动速度应为 40 至 300 BPM，或填 0 自动分析。";
-  else if (bpm !== 0 && stem !== "mix") error = "使用分轨时请关闭手动铺拍。";
+  else if (canListen && bpm !== 0 && stem !== "mix")
+    error = "使用分轨时请关闭手动铺拍。";
   const first = stream?.start ?? 0;
   const begin = Math.max(start, first);
   const end = stream?.duration ? first + stream.duration : reported;
@@ -29,5 +31,5 @@ export function importPlan(
     left === undefined ? length || null : Math.min(length || left, left);
   const tooLong = clip !== null && clip > 1200.01;
   const tooShort = clip !== null && clip < 2.99;
-  return { error, begin, clip, tooLong, tooShort };
+  return { error, begin, clip, tooLong, tooShort, canListen };
 }

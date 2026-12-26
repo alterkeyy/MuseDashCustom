@@ -159,6 +159,8 @@ export async function probeForImport(path: string): Promise<Probe> {
 }
 export const sound = (preview: Settings | null = null) =>
   invoke<ArrayBuffer>("audio", { preview });
+export const inputSound = (path: string, { track, start, length }: Options) =>
+  invoke<ArrayBuffer>("input_audio", { path, track, start, length });
 export const practiceSound = (settings: Settings, spec: Practice) =>
   invoke<ArrayBuffer>("practice_audio", { settings, spec });
 export const audition = (ticket: number, alternate: boolean) =>

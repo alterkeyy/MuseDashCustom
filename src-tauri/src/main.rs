@@ -83,6 +83,20 @@ async fn audio(state: State<'_, Shared>, preview: Option<Settings>) -> Result<Re
 }
 
 #[tauri::command]
+async fn input_audio(
+    state: State<'_, Shared>,
+    path: std::path::PathBuf,
+    track: u16,
+    start: f64,
+    length: f64,
+) -> Result<Response, String> {
+    dispatch(state.inner().clone(), move |_, stop| {
+        studio::media::preview_input(&path, track, start, length, stop).map(Response::new)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn practice_audio(
     state: State<'_, Shared>,
     spec: studio::document::practice::Practice,
@@ -145,6 +159,7 @@ fn main() {
             timing,
             audio,
             trial_audio,
+            input_audio,
             practice_audio,
             cancel,
             batch,

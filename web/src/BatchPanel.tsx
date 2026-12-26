@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { basename, type Song, type Probe, type Options } from "./model";
-import { ImportForm } from "./ImportForm";
+import { ImportForm, type InputAudio } from "./ImportForm";
 import { Numeric } from "./Numeric";
 import { HintButton } from "./HintButton";
 import type { BatchResult, QueueActions } from "./useBatch";
@@ -218,11 +218,13 @@ export function BatchSetup({
 }
 
 export function BatchResults({
+  inputAudio,
   result,
   queue,
   pack,
 }: {
   result: BatchResult;
+  inputAudio: InputAudio;
   queue: QueueActions;
   pack: (files: string[]) => void;
 }) {
@@ -244,6 +246,7 @@ export function BatchResults({
     return (
       <ImportForm
         batch
+        inputAudio={inputAudio}
         path={row.input}
         info={info}
         issue={row.status === "failed" ? row.error : undefined}

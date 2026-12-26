@@ -108,3 +108,37 @@
     margin-top: -4px;
   }
 }
+
+.input-listen {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: var(--field);
+}
+.input-listen .trial-audio {
+  padding: 0;
+  border: none;
+}
+.input-listen p {
+  margin-top: 6px;
+}
+@media (max-height: 680px) {
+  .modal:is([data-panel="batch"], [data-panel="import"]):has(.import-fields) {
+    width: min(684px, 94vw);
+    max-height: calc(100vh - 18px);
+  }
+  .input-listen {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) minmax(155px, 36%);
+    gap: 12px;
+    padding-block: 5px;
+  }
+  .input-listen .trial-audio input {
+    min-width: 54px;
+    margin-inline: 0;
+  }
+  .input-listen p {
+    margin: 0;
+  }
+}

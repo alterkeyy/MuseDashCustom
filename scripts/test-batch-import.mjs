@@ -99,6 +99,14 @@ await withStudio(
       "manual BPM hidden at minimum size",
     );
     await screenshot("match-retry");
+    await click(".input-listen button");
+    await until(
+      () =>
+        js(
+          'const a=document.querySelector(".input-listen audio"); return a && !a.paused&&a.currentTime>0.09&&Math.abs(a.duration-6)<0.08',
+        ),
+      "preview one failed batch row",
+    );
     await click(apply);
     await rows("done,done");
     assert.equal(

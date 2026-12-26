@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowRight, FileMusic, Scissors } from "lucide-react";
 import { basename, clock, defaults, type Options, type Probe } from "./model";
+import { TrialAudio } from "./TrialAudio";
 import { Numeric } from "./Numeric";
 import { importPlan } from "./importPlan";
 import "./ImportForm.css";
 
+export type InputAudio = {
+  volume: number;
+  listen: (path: string, options: Options) => Promise<ArrayBuffer | undefined>;
+};
+
 export function ImportForm({
+  inputAudio,
   path,
   info,
   issue,
@@ -14,6 +21,7 @@ export function ImportForm({
   submit,
   close,
 }: {
+  inputAudio: InputAudio;
   path: string;
   info: Probe;
   issue?: string;
@@ -23,9 +31,11 @@ export function ImportForm({
   close: () => void;
 }) {
   const [options, set] = useState(initial);
+  const [previewId, resetPreview] = useState(0);
   const stream = info.track_info?.[options.track - 1];
   const {
     begin,
+    canListen,
     clip,
     tooShort,
     tooLong,
@@ -114,7 +124,7 @@ export function ImportForm({
         <div className="pair">
           <Numeric
             strict
-            name="文件起点 · 秒"
+            name="从文件第几秒开始"
             value={options.start}
             min={0}
             max={1e12 - 1}
@@ -158,6 +168,29 @@ export function ImportForm({
             <span>原曲导入时长为 3 秒至 20 分钟</span>
           )}
         </div>
+        {!missing && (
+          <div className="input-listen">
+            <TrialAudio
+              key={[
+                previewId,
+                path,
+                options.track,
+                options.start,
+                options.length,
+              ].join("/")}
+              name="所选音轨"
+              first={null}
+              disabled={unavailable || !canListen}
+              length={clip && clip > 0 ? Math.min(clip, 8) : 8}
+              volume={inputAudio.volume}
+              load={() => inputAudio.listen(path, options)}
+            />
+            <p>
+              {inputAudio.volume === 0 && "主音量已静音。"}
+              试听原声最多 8 秒，不启动分轨。
+            </p>
+          </div>
+        )}
         <div className="pair">
           {batch ? (
             <div className="batch-local">
@@ -234,7 +267,10 @@ export function ImportForm({
           className="primary"
           disabled={!!error}
           data-action="import"
-          onClick={() => submit(options)}
+          onClick={() => {
+            resetPreview((n) => n + 1);
+            submit(options);
+          }}
         >
           {batch ? "仅重试本曲" : issue ? "重新导入" : "分析并制谱"}
           <ArrowRight />

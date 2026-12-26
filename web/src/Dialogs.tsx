@@ -1,3 +1,4 @@
+import type { InputAudio } from "./ImportForm";
 import type { PracticeActions } from "./practice";
 import type { PreviewAlignment } from "./AlignPanel";
 import { PreferencesPanel } from "./PreferencesPanel";
@@ -121,6 +122,7 @@ function Sheet({
 export function Dialogs({
   queue,
   playTrial,
+  inputAudio,
   previewChart,
   previewRecording,
   acceptChart,
@@ -144,6 +146,7 @@ export function Dialogs({
   popup: Popup;
   queue: QueueActions;
   playTrial: Audition;
+  inputAudio: InputAudio;
   previewRecording: (take: Take) => Promise<RecordedTrial | undefined>;
   previewChart: (choice: Choice) => Promise<Trial | undefined>;
   acceptChart: (ticket: number, time: number) => void;
@@ -247,6 +250,7 @@ export function Dialogs({
         "导入音视频",
         <Suspense fallback={<p>准备导入设置…</p>}>
           <ImportForm
+            inputAudio={inputAudio}
             path={path}
             info={info}
             issue={popup.issue}
@@ -538,6 +542,7 @@ export function Dialogs({
         "批量制谱 · 结果与重试",
         <Suspense fallback={<p>读取结果…</p>}>
           <BatchResults
+            inputAudio={inputAudio}
             key={popup.result.id}
             result={popup.result}
             queue={queue}

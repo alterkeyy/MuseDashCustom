@@ -369,9 +369,12 @@ test("import ranges stay editable when metadata is absent, rounded or disagrees 
     device: "auto",
   };
   assert.equal(importPlan(mix, null).clip, null);
+  assert.ok(importPlan({ ...mix, manual_bpm: 10 }, null).canListen);
+  assert.ok(!importPlan({ ...mix, start: -1 }, null).canListen);
   assert.equal(importPlan(mix, NaN).clip, null);
   assert.deepEqual(importPlan(mix, 1215), {
     begin: 15,
+    canListen: true,
     clip: 1200,
     tooLong: false,
     tooShort: false,
@@ -663,6 +666,7 @@ test("delayed and partial soundtracks use file time for start and samples for le
   const info = { start: 2.5, duration: 5, title: "short", artist: "" };
   assert.deepEqual(importPlan(clip, 12, info), {
     begin: 2.5,
+    canListen: true,
     clip: 3,
     error: "",
     tooLong: false,

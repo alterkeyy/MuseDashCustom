@@ -98,11 +98,67 @@ pub(crate) fn ffmpeg() -> Command {
     ]);
     cmd
 }
-pub fn convert(src: &Path, dir: &Path, opt: &Import, stop: &AtomicBool) -> Result<Tags> {
+
+fn local_input(src: &Path, opt: &Import, stop: &AtomicBool) -> Result<PathBuf> {
     opt.check()?;
     checkpoint(stop)?;
     let src = src.canonicalize().context("找不到输入文件")?;
     ensure!(src.is_file(), "请选择本地媒体文件");
+    Ok(src)
+}
+
+fn select_audio(src: &Path, opt: &Import, limit: f64) -> Command {
+    let length = if opt.length > 0. {
+        opt.length.min(limit)
+    } else {
+        limit
+    };
+    let mut cmd = ffmpeg();
+    cmd.args(["-abort_on", "empty_output"]);
+    if opt.start > 0. {
+        cmd.arg("-ss").arg(opt.start.to_string());
+    }
+    cmd.arg("-i")
+        .arg(src)
+        .arg("-map")
+        .arg(format!("0:a:{}", opt.track - 1))
+        // Seek on the input timeline, but count the requested duration in
+        // decoded audio. A video can start seconds before this audio stream.
+        .args(["-map_metadata", "-1", "-af", "asetpts=N/SR/TB", "-t"])
+        .arg(length.to_string())
+        .args(["-ac", "2", "-ar", "44100", "-c:a", "libvorbis", "-q:a", "5"]);
+    cmd
+}
+
+/// Audition an input stream before import. Only FFmpeg is involved, even when
+/// the eventual analysis requests a stem. No session files are touched.
+pub fn preview_input(
+    src: &Path,
+    track: u16,
+    start: f64,
+    length: f64,
+    stop: &AtomicBool,
+) -> Result<Vec<u8>> {
+    let opt = Import {
+        track,
+        start,
+        length,
+        ..Default::default()
+    };
+    let src = local_input(src, &opt, stop)?;
+    let mut cmd = select_audio(&src, &opt, 8.);
+    cmd.args(["-f", "ogg", "pipe:1"]);
+    match run(cmd, 30, stop) {
+        Ok(bytes) => Ok(bytes),
+        Err(error) => {
+            checkpoint(stop)?;
+            Err(error.context("无法试听，请检查音轨和截取起点"))
+        }
+    }
+}
+
+pub fn convert(src: &Path, dir: &Path, opt: &Import, stop: &AtomicBool) -> Result<Tags> {
+    let src = local_input(src, opt, stop)?;
     let tags = match probe_track(&src, opt.track, stop) {
         Ok(tags) => {
             ensure!(
@@ -122,23 +178,12 @@ pub fn convert(src: &Path, dir: &Path, opt: &Import, stop: &AtomicBool) -> Resul
         tags.tracks.is_empty() || opt.track as usize <= tags.tracks.len(),
         "音轨序号超出范围"
     );
-    let mut cmd = ffmpeg();
-    if opt.start > 0. {
-        cmd.arg("-ss").arg(opt.start.to_string());
-    }
-    cmd.arg("-i")
-        .arg(src)
-        .arg("-map")
-        .arg(format!("0:a:{}", opt.track - 1))
-        // Seek on the input timeline, but count the requested duration in
-        // decoded audio. A video can start seconds before this audio stream.
-        .args(["-map_metadata", "-1", "-af", "asetpts=N/SR/TB", "-t"])
-        .arg(if opt.length > 0. { opt.length } else { 1201. }.to_string())
-        .args(["-ac", "2", "-ar", "44100", "-c:a", "libvorbis", "-q:a", "5"])
-        .arg(dir.join("music.ogg"));
+    let mut cmd = select_audio(&src, opt, 1201.);
+    cmd.arg(dir.join("music.ogg"));
     run(cmd, 600, stop)?;
     Ok(tags)
 }
+
 pub fn extract_cover(src: &Path, index: u64, dir: &Path, stop: &AtomicBool) -> Result<Vec<u8>> {
     ensure!(probe(src, stop)?.cover == Some(index), "未找到内嵌封面");
     let target = dir.join("attached.bin");
