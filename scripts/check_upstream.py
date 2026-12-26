@@ -127,15 +127,43 @@ def stage(upstream, work, *, pack=False):
     )
 
 
-def compare(path, result, limit_ms):
-    from musedashcustom.album import validate
+def native_call(binary, *args):
+    return json.loads(
+        subprocess.check_output(
+            [binary, *args, "--json"], timeout=300, stdin=subprocess.DEVNULL
+        )
+    )
+
+
+def native_charts(binary, path, member):
+    # Extract only levels that were stored in the pack, excluding the
+    # auto-filled tabs the editor creates for a single-difficulty album.
+    with tempfile.TemporaryDirectory(prefix="studio-check-") as tmp:
+        project = Path(tmp) / "readback.mdc"
+        flags = ["--member=" + member] if member else []
+        native_call(binary, "generate", path.resolve(), *flags, "-o", project)
+        with zipfile.ZipFile(project) as archive:
+            data = json.loads(archive.read("project.json"))
+    return {
+        int(i): [tuple(note) for note in data["charts"][str(i)]]
+        for i in data["settings"]["levels"]
+    }
+
+
+def compare(path, result, limit_ms, *, native=None, member=None):
     from musedashcustom.gameplay import groups
 
-    parsed = {}
-    validate(path, parsed=parsed)
-    if set(map(int, result)) != set(parsed):
+    if native:
+        parsed = native_charts(native, path, member)
+    else:
+        from musedashcustom.album import validate
+
+        stored = {}
+        validate(path, parsed=stored)
+        parsed = {level: notes for level, (notes, _) in stored.items()}
+    if set(result) != {str(level) for level in parsed}:
         raise ValueError("难度数量不一致")
-    for level, (notes, _) in parsed.items():
+    for level, notes in parsed.items():
         chart = result[str(level)]
         music = [n for n in chart["raw"] if n["Tone"] == "15" and n["Value"] == "10"]
         if (
@@ -145,6 +173,8 @@ def compare(path, result, limit_ms):
         ):
             raise ValueError("音乐事件错误")
         origin = music[0]["Time"]
+        if not math.isfinite(origin):
+            raise ValueError("无效音乐起点")
         expected = []
         for obj in groups(notes):
             hold = obj[0][2] in ("0F", "0G")
@@ -165,7 +195,7 @@ def compare(path, result, limit_ms):
                 raise ValueError(f"音符映射不一致 {a[:2]} / {b[:2]}")
             worst = max(worst, 1000 * abs(a[2] - b[2]), 1000 * abs(a[3] - b[3]))
         print(
-            f"{path.name} · {level} · raw={len(notes)} processed={len(actual)} max_delta_ms={worst:.4f}"
+            f"{member or path.name} · {level} · raw={len(notes)} processed={len(actual)} max_delta_ms={worst:.4f}"
         )
         if worst > limit_ms:
             raise ValueError(f"时间偏差超过 {limit_ms} ms")
@@ -176,47 +206,62 @@ def main():
     parser.add_argument("upstream", type=Path)
     parser.add_argument("albums", type=Path, nargs="+")
     parser.add_argument("--limit-ms", type=float, default=3.0)
+    parser.add_argument(
+        "--native", type=Path, help="使用指定的 Rust mdc 回读，支持 python3 -S"
+    )
     args = parser.parse_args()
+    native = args.native.resolve(strict=True) if args.native else None
     if not 0 < args.limit_ms < 1000:
         parser.error("limit-ms 应介于 0 与 1000 之间")
-    for path, result in probe(args.upstream, args.albums):
+    for path, result in probe(args.upstream, args.albums, native=native):
         if path.suffix.lower() == ".mdp":
-            compare_pack(path, result, args.limit_ms)
+            compare_pack(path, result, args.limit_ms, native=native)
         else:
-            compare(path, result, args.limit_ms)
+            compare(path, result, args.limit_ms, native=native)
 
 
-def compare_pack(path, result, limit_ms):
-    from musedashcustom.packs import inspect_pack, transfer, MAX_ALBUM
+def compare_pack(path, result, limit_ms, *, native=None):
+    if native:
+        info = native_call(native, "probe", path.resolve())
+        title, color, members = info["title"], info["color"], info["members"]
+    else:
+        from musedashcustom.packs import inspect_pack, transfer, MAX_ALBUM
 
-    data = inspect_pack(path)
-    if (
-        result["Title"] != data["pack"]["title"]
-        or result["TitleColorHex"] != data["pack"]["titleColorHex"]
-    ):
+        data = inspect_pack(path)
+        title, color = data["pack"]["title"], data["pack"]["titleColorHex"]
+        members = [row["file"] for row in data["albums"]]
+    if result["Title"] != title or result["TitleColorHex"] != color:
         raise ValueError("曲包元数据不一致")
-    print(f"{path.name} · {result['Title']} · {len(result['items'])} tracks")
-    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(path) as z:
-        for member, observed in zip(data["albums"], result["items"], strict=True):
-            if observed["key"] != f"album_{member['file'][:-4]}_{result['Title']}":
-                raise ValueError("登记名称不一致")
-            inner = Path(tmp) / "check.mdm"
-            with z.open(member["file"]) as src, inner.open("wb") as out:
-                transfer(src, out, MAX_ALBUM)
-            compare(inner, observed["levels"], limit_ms)
+    print(f"{path.name} · {title} · {len(result['items'])} tracks")
+    for member, observed in zip(members, result["items"], strict=True):
+        if observed["key"] != f"album_{member[:-4]}_{title}":
+            raise ValueError("登记名称不一致")
+        if native:
+            compare(path, observed["levels"], limit_ms, native=native, member=member)
+        else:
+            with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(path) as z:
+                inner = Path(tmp) / "check.mdm"
+                with z.open(member) as src, inner.open("wb") as out:
+                    transfer(src, out, MAX_ALBUM)
+                compare(inner, observed["levels"], limit_ms)
 
 
-def probe(upstream, albums):
-    from musedashcustom.album import validate
-
-    from musedashcustom.packs import inspect_pack
-
+def probe(upstream, albums, *, native=None):
     pack = False
     for path in albums:
-        if path.suffix.lower() == ".mdp":
-            pack = True
+        is_pack = path.suffix.lower() == ".mdp"
+        pack |= is_pack
+        if native:
+            if path.suffix.lower() not in {".mdm", ".mdp"}:
+                raise ValueError("原生对照只接受 MDM 或 MDP")
+            native_call(native, "check", path.resolve(), "--deep")
+        elif is_pack:
+            from musedashcustom.packs import inspect_pack
+
             inspect_pack(path)
         else:
+            from musedashcustom.album import validate
+
             validate(path)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)

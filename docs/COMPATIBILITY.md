@@ -54,6 +54,12 @@
 
 ## 与上游 C# 方法交叉验证
 
+Native Studio 的 Linux 任务在相同的 MDM、练习谱和双曲 MDP 上运行下方命令。把 `/path/to/CustomAlbums` 替换为固定提交的只读源码。验证器先让 Rust 深检，逐一转为临时 MDC，再按导出难度核对，排除编辑器自动补编的档位。使用 Python 标准库及仓库内的纯 Python 分组规则，无需安装旧版 GUI、NumPy 和 Pillow。移除 `--native` 和 `-S` 则由安装了旧版依赖的 Python 读取，便于独立复核。
+
+```bash
+python3 -S scripts/check_upstream.py --native src-tauri/target/release/mdc /path/to/CustomAlbums Orbit.mdm Practice.mdm Test.mdp
+```
+
 需要 Python 项目依赖、.NET 8 SDK 或可构建 net8.0 的 SDK、.NET 8 运行时和上游指定提交的本地源码。使用已信任的源目录。
 
 ```bash

@@ -47,9 +47,29 @@ jobs:
           "$mdc" generate Orbit.mdc -o Orbit.mdm
           "$mdc" check --deep Orbit.mdm
           "$mdc" guide Orbit.mdc --level 3 -o guide.ogg
-          "$mdc" pack Orbit.mdm -o Test.mdp --title Studio
+          "$mdc" practice Orbit.mdc --level 3 --range 3.1 9.25 --speed 83 --gap-ms 547 --repeats 4 -o Practice.mdm
+          "$mdc" check --deep Practice.mdm
+          "$mdc" pack Orbit.mdm Practice.mdm -o Test.mdp --title Studio
           "$mdc" check --deep Test.mdp
           git diff --exit-code -- package-lock.json src-tauri/Cargo.lock
+      - name: Fetch reviewed CustomAlbums parser sources
+        if: runner.os == 'Linux'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: MDMods/CustomAlbums
+          ref: 6db6c3f0c8843cd50b20a686b2bb0a084d2073d5
+          path: .ci-customalbums
+          persist-credentials: false
+      - name: Set up the offline C# parser
+        if: runner.os == 'Linux'
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compare Rust readback to the pinned CustomAlbums methods
+        if: runner.os == 'Linux'
+        run: |
+          python3 -S scripts/check_upstream.py --native src-tauri/target/release/mdc \
+            .ci-customalbums Orbit.mdm Practice.mdm Test.mdp
       - name: Run real WebKitGTK window against the release build
         if: runner.os == 'Linux'
         run: |
