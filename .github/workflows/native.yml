@@ -56,6 +56,7 @@ jobs:
           npm run test:drafts
           npm run test:tools
           npm run test:files
+          npm run test:import
           npm run test:layout
           npm run test:timeline
           npm run test:review

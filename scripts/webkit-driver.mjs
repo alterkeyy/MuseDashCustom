@@ -184,6 +184,7 @@ export async function withStudio(run, { prepare, ready = ".editor" } = {}) {
         [
           "button.open",
           ".modal .wide",
+          '[data-tool="import"]',
           '[data-action="batch-add"]',
           '[data-action="folder"]',
         ].includes(selector)

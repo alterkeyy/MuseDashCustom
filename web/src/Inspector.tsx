@@ -1,3 +1,4 @@
+import { Numeric } from "./Numeric";
 import type { Target } from "./Variation";
 import { styles, features } from "./recipe";
 import { DensityControls } from "./DensityControls";
@@ -51,47 +52,6 @@ type Props = {
   clipboard: boolean;
   shift: (offset: number) => void;
 };
-export function Numeric({
-  name,
-  value,
-  min,
-  max,
-  onChange,
-  step = 1,
-}: {
-  name: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (n: number) => void;
-  step?: number;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const normalize = (v: number) =>
-    bound(step === 1 ? Math.round(v) : Math.round(v * 1000) / 1000, min, max);
-  return (
-    <label>
-      {name}
-      <input
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        value={draft ?? value}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          if (Number.isFinite(e.target.valueAsNumber))
-            onChange(normalize(e.target.valueAsNumber));
-        }}
-        onBlur={(e) => {
-          if (Number.isFinite(e.target.valueAsNumber))
-            onChange(normalize(e.target.valueAsNumber));
-          setDraft(null);
-        }}
-      />
-    </label>
-  );
-}
 function Offset({
   value,
   apply,

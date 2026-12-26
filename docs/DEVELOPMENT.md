@@ -37,6 +37,8 @@ Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用
 
 用 `npm run test:variation` 验证单档和选区试编、无变化提示、取消、过期预览、确认和一次撤销。Rust 的 `variation.rs` 在原曲上计算候选，`protection.rs` 以原组优先处理保护区和选区边界。桌面只传回预览摘要和局部缩略图，完整候选由当前会话持有。应用时按预览序号消费一次，其他前台请求取消旧候选。后台时间网格计算不影响预览。
 
+用 `npm run test:import` 验证初次导入错误、截取范围和手动 BPM 校验、选项保留、改选第二音轨及 MDM 深度回读。用例只在私有测试目录模拟 ffprobe 不可用，再手填音轨导入。分轨只检查选项，不调用模型。
+
 用 `npm run test:batch` 在私有目录测试三项批次、停止、重试、同名保护及打包。GTK 驱动只在 Xvfb 会话中运行，测试窗口的 HOME 和 XDG 各目录指向独立临时目录。Rust `Queue` 持有上次任务及参数，重试必须引用最新批次编号，不能指定已完成的行。
 
 用 `npm run test:drop` 验证 GTK 的真实 URI 拖放事件。该 Linux 测试额外依赖系统 `/usr/bin/python3`、PyGObject 和 GTK 3 类型库。拖放源只提供这次测试新生成的临时文件。单份打开、多份单曲打包、混合媒体入队以及拖入过程中弹出工具菜单分别验收。

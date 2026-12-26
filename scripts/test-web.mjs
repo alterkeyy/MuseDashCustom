@@ -356,3 +356,54 @@ test("independent density is restored by value and uniform mode clears the overr
     undefined,
   );
 });
+
+import { importPlan } from "../web/src/importPlan.ts";
+
+test("import ranges stay editable when metadata is absent, rounded or disagrees with the media", () => {
+  const mix = {
+    start: 15,
+    length: 0,
+    track: 1,
+    manual_bpm: 0,
+    stem: "mix",
+    device: "auto",
+  };
+  assert.equal(importPlan(mix, null).clip, null);
+  assert.equal(importPlan(mix, NaN).clip, null);
+  assert.deepEqual(importPlan(mix, 1215), {
+    clip: 1200,
+    tooLong: false,
+    tooShort: false,
+    error: "",
+  });
+  assert.equal(importPlan(mix, 1216).tooLong, true);
+  assert.equal(importPlan({ ...mix, length: 30 }, 1216).clip, 30);
+  assert.equal(importPlan({ ...mix, length: 30 }, 33.5).clip, 18.5);
+  assert.equal(importPlan(mix, 14.5).tooShort, true);
+  assert.equal(importPlan(mix, 14.5).error, "");
+  for (const patch of [
+    { track: 0 },
+    { track: 1.5 },
+    { start: Infinity },
+    { start: -1 },
+    { start: NaN },
+    { length: 2.999 },
+    { length: 1200.1 },
+    { length: NaN },
+    { manual_bpm: 39.999 },
+    { manual_bpm: 301 },
+    { manual_bpm: 120, stem: "drums" },
+  ]) {
+    assert.ok(importPlan({ ...mix, ...patch }, 100).error);
+  }
+  for (const patch of [
+    { track: 2 },
+    { start: 0, length: 3 },
+    { length: 1200 },
+    { manual_bpm: 40 },
+    { manual_bpm: 300 },
+    { stem: "drums" },
+  ]) {
+    assert.equal(importPlan({ ...mix, ...patch }, 100).error, "");
+  }
+});

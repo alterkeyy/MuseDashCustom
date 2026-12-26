@@ -92,7 +92,12 @@ function App() {
     if (popup?.kind === "preview") URL.revokeObjectURL(popup.url);
     show(null);
   };
-  async function run(name: string, work: () => Promise<void>, delayMs = 0) {
+  async function run(
+    name: string,
+    work: () => Promise<void>,
+    delayMs = 0,
+    onFailure?: (message: string) => void,
+  ) {
     if (active.current) return false;
     active.current = true;
     // The lock starts immediately. A quick gesture does not need to blur
@@ -109,7 +114,9 @@ function App() {
       return true;
     } catch (e) {
       const message = String(e);
-      if (!song) setFailure(message);
+      if (message.includes("任务已取消")) toast.info("任务已取消");
+      else if (onFailure) onFailure(message);
+      else if (!song) setFailure(message);
       else toast.error(message, { duration: 6500 });
       return false;
     } finally {
@@ -186,7 +193,10 @@ function App() {
     else next();
   }
   async function load(path: string | null, member?: string, options?: Options) {
+    if (active.current) return;
     const wasPlaying = !player.paused;
+    const media = path && !/\.md[cmp]$/i.test(path);
+    let issue = "";
     player.pause();
     const success = await run(
       path ? "读取音频与谱面" : "准备 Orbit 示例",
@@ -223,23 +233,38 @@ function App() {
           toast.error("无法装载试听音频 · " + e);
         }
       },
+      0,
+      media
+        ? (message) => {
+            issue = message;
+          }
+        : undefined,
     );
     if (!success && wasPlaying) player.play().catch(() => {});
+    if (!issue || !path) return;
+    if (popup?.kind === "import" && popup.path === path) {
+      show({ ...popup, issue });
+    } else {
+      await showImport(path, issue);
+    }
+  }
+  async function showImport(path: string, issue?: string) {
+    await run("读取文件信息", async () => {
+      let info: Probe;
+      try {
+        info = await rpc<Probe>({ type: "probe", path });
+      } catch (e) {
+        if (/\.mdp$/i.test(path) || String(e).includes("任务已取消")) throw e;
+        info = {};
+      }
+      show({ kind: "import", path, info, issue });
+    });
   }
   function openFile(path: string, advanced = false) {
     protect(() => {
       if (/\.mdp$/i.test(path) || (advanced && !/\.md[cm]$/i.test(path))) {
-        run("读取文件信息", async () => {
-          let info: Probe;
-          try {
-            info = await rpc<Probe>({ type: "probe", path });
-          } catch (e) {
-            if (/\.mdp$/i.test(path)) throw e;
-            info = {};
-          }
-          show({ kind: "import", path, info });
-        });
-      } else load(path);
+        void showImport(path);
+      } else void load(path);
     });
   }
   async function open(advanced = false) {

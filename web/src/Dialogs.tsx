@@ -6,12 +6,10 @@ import type { Capacity } from "./useTiming";
 import { Variation, type Choice, type Target, type Trial } from "./Variation";
 import { Preflight } from "./Preflight";
 import { Toolbox, Shortcuts } from "./Toolbox";
-import { Numeric } from "./Inspector";
 import { DiagnosticReport, type Diagnostics } from "./Diagnostics";
 import {
   basename,
   clock,
-  defaults,
   currentGrid,
   levels,
   type Grid,
@@ -22,6 +20,9 @@ import {
 } from "./model";
 
 import type { BatchResult, QueueActions } from "./useBatch";
+const ImportForm = lazy(() =>
+  import("./ImportForm").then((m) => ({ default: m.ImportForm })),
+);
 const BatchSetup = lazy(() =>
   import("./BatchPanel").then((m) => ({ default: m.BatchSetup })),
 );
@@ -31,7 +32,7 @@ const BatchResults = lazy(() =>
 export type Popup =
   | { kind: "batchSetup"; files: string[] }
   | { kind: "trial"; target: Target }
-  | { kind: "import"; path: string; info: Probe }
+  | { kind: "import"; path: string; info: Probe; issue?: string }
   | { kind: "check"; report: Report }
   | { kind: "limits"; capacity: Capacity }
   | { kind: "grid" }
@@ -138,7 +139,6 @@ export function Dialogs({
   recovery: string;
   tool: (id: string) => void;
 }) {
-  const [options, set] = useState(defaults);
   const [title, setTitle] = useState("我的曲包"),
     [color, setColor] = useState("#b9a7ff");
   const [files, setFiles] = useState(popup.kind === "pack" ? popup.files : []);
@@ -219,81 +219,15 @@ export function Dialogs({
         );
       return sheet(
         "导入音视频",
-        <>
-          <p>{basename(path)}</p>
-          <label>
-            音轨
-            <select
-              onChange={(e) => set({ ...options, track: +e.target.value })}
-            >
-              {(info.tracks?.length ? info.tracks : ["首条音轨"]).map(
-                (track, i) => (
-                  <option key={i} value={i + 1}>
-                    {track}
-                  </option>
-                ),
-              )}
-            </select>
-          </label>
-          <div className="pair">
-            <Numeric
-              name="从第几秒截取"
-              value={options.start}
-              min={0}
-              max={999999}
-              step={0.1}
-              onChange={(n) => set({ ...options, start: n })}
-            />
-            <Numeric
-              name="长度 · 秒，0 到结尾"
-              value={options.length}
-              min={0}
-              max={1200}
-              step={0.1}
-              onChange={(n) => set({ ...options, length: n })}
-            />
-          </div>
-          <label>
-            分析音源
-            <select
-              value={options.stem}
-              onChange={(e) =>
-                set({ ...options, stem: e.target.value, manual_bpm: 0 })
-              }
-            >
-              <option value="mix">原曲 · 本地分析</option>
-              <option value="drums">Demucs · 鼓组</option>
-              <option value="bass">Demucs · 贝斯</option>
-              <option value="vocals">Demucs · 人声</option>
-              <option value="other">Demucs · 其他</option>
-            </select>
-          </label>
-          {options.stem === "mix" ? (
-            <Numeric
-              name="手动铺拍 BPM · 0 自动识别"
-              value={options.manual_bpm}
-              min={0}
-              max={300}
-              step={0.1}
-              onChange={(n) => set({ ...options, manual_bpm: n })}
-            />
-          ) : (
-            <p>
-              需另装 Demucs 和 htdemucs
-              模型。首次使用可能下载权重。分轨仅用于分析。
-            </p>
-          )}
-          <p>支持 3 秒到 20 分钟的本地片段。弱节拍曲目可指定 40–300 BPM。</p>
-          <footer>
-            <button onClick={close}>取消</button>
-            <button
-              className="primary"
-              onClick={() => load(path, undefined, options)}
-            >
-              分析并制谱 <ArrowRight />
-            </button>
-          </footer>
-        </>,
+        <Suspense fallback={<p>准备导入设置…</p>}>
+          <ImportForm
+            path={path}
+            info={info}
+            issue={popup.issue}
+            submit={(options) => load(path, undefined, options)}
+            close={close}
+          />
+        </Suspense>,
       );
     }
     case "preview":
