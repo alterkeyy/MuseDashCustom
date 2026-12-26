@@ -40,6 +40,6 @@
 
 ## 回归入口
 
-- 改 BMS 编码或播放时钟时，用 scripts/check_upstream.py 和 docs/COMPATIBILITY.md 指定的已核对源码复测。上游源码仅存在临时目录中。
+- 改 BMS 编码或播放时钟时，用 scripts/check_upstream.py 和 docs/COMPATIBILITY.md 指定的已核对源码复测。上游源码仅存在临时目录中。原生回读使用 `python3 -S scripts/check_upstream.py --native /path/to/mdc /path/to/CustomAlbums ...`，核对原始档位，不把补编档计入。
 - 大改音频分析时比较 scripts/measure_onsets.py。涉及容器、回读和裁剪时按需跑 scripts/media_matrix.py --full。长曲与 UI 基准见 docs/PERFORMANCE.md。
 - 本地打包用 npm run release:native -- dist/新目录。历史 Python 交付用 scripts/release.py，均默认不附历史。确认 BUILD.json 指向预期提交并校验 SHA256SUMS。不要直接覆盖旧交付目录。

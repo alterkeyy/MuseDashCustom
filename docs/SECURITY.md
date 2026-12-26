@@ -8,6 +8,12 @@
 - 对分轨素材只在用户明确选择时启动 Demucs。模型下载由该工具管理。工程和恢复副本含整首音频，建议放在私有目录。日志和报错可能包含本机路径，分享前请检查。
 - 开发分支已执行包含开发依赖的 `npm audit`，此次结果未报告漏洞。依赖审计不能替代对系统 WebView、音视频解码器和第三方程序的更新。
 
+### 原生持续审计
+
+2026-12-26 通过独立缓存执行 [cargo-audit 0.23.0](https://docs.rs/crate/cargo-audit/0.23.0) 联网审计。数据库为 [bc59f0e](https://github.com/RustSec/advisory-db/tree/bc59f0e1a3b483937cc168f612e1fee83e0216ec)，共 1,691 份公告。Cargo.lock 中 428 条依赖未命中公告或警告，未传忽略参数，也未关闭撤回检查。包含开发依赖的 npm audit 同次复测报告 0 项。以上仅代表该次扫描。
+
+Native Studio 独立运行 RustSec 作业，两个平台的前端检查均包含开发依赖。可在本机执行 `cargo audit --file src-tauri/Cargo.lock` 和 `npm audit --audit-level=high` 复核。联网仅用于开发依赖检查，离线应用不会运行这些命令。旧版 Python 工作流仍独立运行完整审计。
+
 ### 中断与依赖复核
 
 在 Linux CLI 进程上使用 SIGINT 和 SIGTERM 中断真实转码，验证退出码为 130，已有同名文件保持原文且私有临时目录为空。处理程序只设置取消标志，媒体任务回收和提交检查由原有路径处理。Windows 控制台中断仍待实体终端验证。加入 [ctrlc](https://docs.rs/ctrlc/3.5.4/ctrlc/) 后，同一 RustSec 快照的 428 条依赖未命中漏洞或警告。
