@@ -128,7 +128,13 @@ fn autocorrelation_bpm(weights: &[f64], stop: &AtomicBool) -> Result<f64> {
     Ok(60. * RATE as f64 / HOP as f64 / period)
 }
 
-fn aligned_period(times: &[f64], period: f64, balanced: bool) -> Option<f64> {
+struct BeatFit {
+    seconds: f64,
+    // Integer beat position and the corresponding original onset index.
+    aligned: Vec<(f64, usize)>,
+}
+
+fn aligned_period(times: &[f64], period: f64, balanced: bool) -> Option<BeatFit> {
     if times.len() < 12 {
         return None;
     }
@@ -143,11 +149,11 @@ fn aligned_period(times: &[f64], period: f64, balanced: bool) -> Option<f64> {
     let offset = z.arg() / TAU;
     let mut parity = [0; 2];
     let mut fit = Vec::new();
-    for (&t, p) in times.iter().zip(phases) {
+    for (i, p) in phases.into_iter().enumerate() {
         let index = (p - offset).round();
         if (p - offset - index).abs() < if balanced { 0.1 } else { 0.08 } {
             parity[(index as usize) % 2] += 1;
-            fit.push((index, t));
+            fit.push((index, i));
         }
     }
     let n = fit.len() as f64;
@@ -163,7 +169,15 @@ fn aligned_period(times: &[f64], period: f64, balanced: bool) -> Option<f64> {
     if den == 0. {
         return None;
     }
-    Some(fit.iter().map(|v| (v.0 - mean) * v.1).sum::<f64>() / den)
+    let seconds = fit
+        .iter()
+        .map(|&(beat, i)| (beat - mean) * times[i])
+        .sum::<f64>()
+        / den;
+    Some(BeatFit {
+        seconds,
+        aligned: fit,
+    })
 }
 
 fn tempo(events: &[Event], weights: &[f64], stop: &AtomicBool) -> Result<f64> {
@@ -178,18 +192,28 @@ fn tempo(events: &[Event], weights: &[f64], stop: &AtomicBool) -> Result<f64> {
             .collect();
         let fraction = regular.len() as f64 / gaps.len() as f64;
         let stable = if fraction >= 0.8 {
-            Some(regular.iter().sum::<f64>() / regular.len() as f64)
+            Some((regular.iter().sum::<f64>() / regular.len() as f64, None))
         } else if fraction >= 0.48 && times.len() >= 16 {
             aligned_period(&times, percentile(regular, 0.5), false)
+                .map(|fit| (fit.seconds, Some(fit.aligned)))
         } else {
             None
         };
-        if let Some(p) = stable {
+        if let Some((p, aligned)) = stable {
             let mut bpm = 60. / p;
             if bpm >= 140. && events.len() >= 16 {
                 let mut sides = [Vec::new(), Vec::new()];
-                for &(t, s, _) in events {
-                    sides[((t - times[0]) / p).round() as usize % 2].push(s);
+                if let Some(aligned) = aligned {
+                    // Only compare strengths of actual fitted beats. Rounding
+                    // rejected echoes to a nearby kick dilutes the strong side
+                    // and can make a weak eighth-note pulse look like a beat.
+                    for (beat, i) in aligned {
+                        sides[beat as usize % 2].push(events[i].1);
+                    }
+                } else {
+                    for &(t, s, _) in events {
+                        sides[((t - times[0]) / p).round() as usize % 2].push(s);
+                    }
                 }
                 if sides.iter().all(|s| s.len() >= 6) {
                     sides.sort_by(|a, b| {
@@ -229,8 +253,8 @@ fn tempo(events: &[Event], weights: &[f64], stop: &AtomicBool) -> Result<f64> {
     for block in strong
         .chunk_by(|a, b| ((a - strong[0]) / range).floor() == ((b - strong[0]) / range).floor())
     {
-        if let Some(p) = aligned_period(block, 30. / bpm, true) {
-            let fast = 60. / p;
+        if let Some(fit) = aligned_period(block, 30. / bpm, true) {
+            let fast = 60. / fit.seconds;
             if (fast / bpm - 2.).abs() < 0.02 {
                 votes.push(fast);
                 support += block.len();
@@ -506,6 +530,38 @@ mod tests {
             percentile(new, 0.5)
         );
     }
+    // A quiet echo after every other kick creates extra, off-grid events.
+    // It must not change the strong/weak pattern of the fitted beats.
+    #[test]
+    fn offbeat_echoes_do_not_double_the_estimate_or_halve_a_fast_pulse() -> Result<()> {
+        let stop = AtomicBool::new(false);
+        for bpm in [73.41, 80.63, 87.90, 92.22] {
+            let step = 30. / bpm;
+            for (weak, want) in [(0.22, bpm), (0.91, bpm * 2.)] {
+                for echo in [0.069, 0.083, 0.098] {
+                    let mut hits = Vec::new();
+                    for i in 0..36 {
+                        let t = 0.34 + f64::from(i) * step;
+                        hits.push((
+                            t,
+                            if i % 2 == 0 { 1. } else { weak },
+                            if i % 2 == 0 { 12 } else { 11 },
+                        ));
+                        if i % 4 == 0 {
+                            hits.push((t + echo, 0.086, 11));
+                        }
+                    }
+                    let observed = tempo(&hits, &[0.; 1000], &stop)?;
+                    assert!(
+                        (observed - want).abs() < 0.01,
+                        "echo={echo}, wanted {want} vs {observed}"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn synthetic() {
         for bpm in [73., 95., 120., 137.5, 160., 184.] {

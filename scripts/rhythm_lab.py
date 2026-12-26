@@ -2,6 +2,7 @@
 
 import argparse
 import math
+from itertools import groupby
 import sys
 from pathlib import Path
 
@@ -22,6 +23,7 @@ STYLES = (
     "triple",
 )
 TEMPOS = (73, 83.5, 95, 108, 120, 131, 147.5, 153, 160, 168, 175, 184)
+HOLDOUT = (75, 81, 87.25, 92, 103, 111, 118, 126.5, 139, 150, 163, 173, 181)
 
 
 def song(style, bpm, seed, beats=56):
@@ -98,17 +100,21 @@ def measure(seed, tempos=TEMPOS, analyzer=analyze):
     print("Within 2%", right, "/", total)
 
 
-def randomized(seed, analyzer=analyze):
+def randomized_cases(seed):
     rng = np.random.default_rng(seed)
-    total = 0
     for style in STYLES:
-        misses = []
         for _ in range(32):
             bpm = round(float(rng.uniform(70, 187.5)), 2)
             sound_seed = int(rng.integers(10**8))
-            estimated, _ = analyzer(
-                song(style, bpm, sound_seed, beats=int(rng.integers(22, 89)))
-            )
+            yield style, bpm, sound_seed, int(rng.integers(22, 89))
+
+
+def randomized(seed, analyzer=analyze):
+    total = 0
+    for style, cases in groupby(randomized_cases(seed), key=lambda case: case[0]):
+        misses = []
+        for _, bpm, sound_seed, beats in cases:
+            estimated, _ = analyzer(song(style, bpm, sound_seed, beats=beats))
             if abs(estimated / bpm - 1) > 0.02:
                 misses.append((bpm, estimated))
         total += len(misses)
@@ -131,7 +137,7 @@ if __name__ == "__main__":
     elif args.holdout:
         measure(
             args.seed,
-            (75, 81, 87.25, 92, 103, 111, 118, 126.5, 139, 150, 163, 173, 181),
+            HOLDOUT,
             analyzer,
         )
     else:

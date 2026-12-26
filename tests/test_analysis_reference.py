@@ -31,3 +31,31 @@ def test_native_analysis_checks_bpm_and_complete_rows(tmp_path, monkeypatch, var
         native_analyzer(new, old)(pcm)
     assert payloads == [pcm.astype("<f4").tobytes()] * 2
     assert native_analyzer(old, old)(pcm) == rows
+
+
+def test_tempo_comparison_does_not_hide_regressions_behind_improvements(monkeypatch):
+    from scripts import compare_tempo as review
+
+    monkeypatch.setattr(review, "song", lambda style, bpm, seed, n: bpm)
+    cases = [("first", 80, 0, 32), ("second", 160, 0, 32)]
+    hits = [[1.2, 1, 12]]
+
+    def old(_):
+        return 160, hits
+
+    def new(_):
+        return 80, hits
+
+    report = review.compare(cases, old, new)
+    assert report == dict(count=2, before=1, after=1, changed=2, regressions=1)
+    with pytest.raises(ValueError, match="Onsets"):
+        review.compare(cases, old, lambda bpm: (bpm, [[1.1, 1, 12]]))
+
+
+def test_tempo_case_lists_keep_the_seeded_regression():
+    from scripts.compare_tempo import fixed_cases, randomized_cases
+
+    assert len(list(fixed_cases())) == 200
+    cases = list(randomized_cases(42))
+    assert len(cases) == 256
+    assert ("backbeat", 80.63, 68072809, 82) in cases
