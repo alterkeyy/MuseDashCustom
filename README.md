@@ -31,6 +31,8 @@ Linux 桌面已实测。Windows 包来自交叉编译，Windows 桌面实机、�
 - **保留满意的段落。** 在定位页点击「保护选区」。下次自动重制会保留本档区内的手改音符、留白和跨界长按。
 - **控制不同难度的手感。** 在制谱页分别设置三档密度。导出前点密度图、最密两秒或同轨最短间隔，可回到对应位置检查。
 - **处理多首歌。** 拖入多个音视频或工程建立批次，自动编号可避开同名文件。可暂停、单独重试，或只将成功项打包。
+- **调整外观和按键。** 用 Ctrl+, 打开偏好设置。可选浅色、深色或跟随系统，调整初始视野、吸附和双轨键位。
+- **检查音量。** 在音频页测量选段，定位峰值并对比建议增益下的试听。只有应用后才改变导出音量。
 - **查找功能。** Ctrl+K 可搜索命令。工具里提供离线运行环境检查。命令行可用 `mdc doctor --json`。
 
 ## 软件截图
@@ -42,6 +44,8 @@ Linux 桌面已实测。Windows 包来自交叉编译，Windows 桌面实机、�
 | [![在上下轨时间尺上选择 A/B 片段](docs/images/studio-06/interval.png)](docs/images/studio-06/interval.png) | [![比较原谱和试编的上下轨、数量和击打提示](docs/images/studio-06/variation.png)](docs/images/studio-06/variation.png) |
 | **F / J 跟拍录入** | **比较录入结果** |
 | [![跟随原曲用 F 和 J 输入双轨按键](docs/images/studio-06/recording.png)](docs/images/studio-06/recording.png) | [![长按中穿插点按和双押的录入结果](docs/images/studio-06/record-review.png)](docs/images/studio-06/record-review.png) |
+| **浅色时间轴** | **本机偏好** |
+| [![浅色主题下的双轨编辑与波形](docs/images/studio-06/editor-day.png)](docs/images/studio-06/editor-day.png) | [![主题、时间轴和键位设置](docs/images/studio-06/preferences.png)](docs/images/studio-06/preferences.png) |
 | **导出前检查** | **紧凑窗口** |
 | [![三档密度、同轨间隔和曲中休息区间](docs/images/studio-06/review.png)](docs/images/studio-06/review.png) | [![800 × 580 窗口中的播放条和双轨时间轴](docs/images/studio-06/compact.png)](docs/images/studio-06/compact.png) |
 

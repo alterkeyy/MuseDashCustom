@@ -39,6 +39,8 @@ Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用
 
 用 `npm run test:recording` 在专用 Xvfb 中验证选区跟拍。WebKitWebDriver 在交叠按键时可能丢失第一键的松开事件，测试通过 xdotool 向隔离窗口发送真实的 F/J 按下与松开。检查失焦、慢放、长按中穿插点按、双押、提前停止、试听及整段撤销。仅使用虚拟输出，不检验实际听觉延迟。
 
+用 `npm run test:preferences` 检查主题预览和取消、重载后保留、局部存储失败、键位交换以及最小窗口。用 `npm run test:tools` 检查首次载入失败后仍可保存。前端测试还会检查主题中常见文字与背景组合的对比度，按照 [WCAG 对比度说明](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)将目标设为至少 4.5。它不能代替屏幕阅读器、显示设备和完整界面的验收。
+
 用 `npm run test:recovery` 检查恢复副本。测试保留真实的 60 秒空闲计时，再验证手动更新、外部覆盖、最小窗口的暂停提示、取消与重新选址。连续 5 分钟上限和不重置编辑时刻的逻辑还会在 `npm run test:web` 中独立测量。
 
 用 `npm run test:import` 验证初次导入错误、截取范围和手动 BPM 校验、选项保留、改选第二音轨及 MDM 深度回读。用例只在私有测试目录模拟 ffprobe 不可用，再手填音轨导入。分轨只检查选项，不调用模型。
