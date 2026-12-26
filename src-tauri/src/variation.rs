@@ -127,9 +127,22 @@ impl Choice {
             doc.prepare_holds(&cfg, stop)?;
         }
         let chart = doc.planned_chart(&cfg, self.level, window)?;
+        Plan::compare(doc, self.level, chart, area, stop)
+    }
+}
+
+impl Plan {
+    /// Preview, audition and application share precisely the same chart.
+    pub(crate) fn compare(
+        doc: &Document,
+        level: u8,
+        chart: Chart,
+        area: Option<(f64, f64)>,
+        stop: &AtomicBool,
+    ) -> Result<Self> {
         ensure!(!chart.is_empty(), "没有可用的音符，原谱已保留");
         media::checkpoint(stop)?;
-        let original = doc.project.charts.get(&self.level).context("难度不存在")?;
+        let original = doc.project.charts.get(&level).context("难度不存在")?;
         let before = gestures(original)?;
         let after = gestures(&chart)?;
         let diff = delta(&before, &after);
@@ -153,7 +166,7 @@ impl Choice {
         let (old, old_clip) = excerpt(&before);
         let (new, new_clip) = excerpt(&after);
         let report = json!({
-            "level": self.level,"area":[from,to],
+            "level": level,"area":[from,to],
             "before":metrics(&before,area),"after":metrics(&after,area),
             "delta":{"added":diff.added,"removed":diff.removed,"modified":diff.modified,"first":diff.first},
             "sample":{"start":start,"end":end,"before":old,"after":new,"limited":old_clip||new_clip}

@@ -257,6 +257,26 @@ impl Session {
         doc.audition(chart, plan.excerpt, stop)
     }
 
+    fn stage(&mut self, level: u8, plan: crate::variation::Plan) -> Result<Value> {
+        let mut report = plan.report;
+        report["ticket"] = Value::Null;
+        if plan.changed {
+            let ticket = self
+                .sequence
+                .checked_add(1)
+                .context("预览已过期，请重新打开工作室")?;
+            self.sequence = ticket;
+            self.staged = Some(StagedChart {
+                ticket,
+                level,
+                chart: plan.chart,
+                excerpt: plan.excerpt,
+            });
+            report["ticket"] = ticket.into();
+        }
+        Ok(report)
+    }
+
     pub fn run(&mut self, request: Request, stop: &AtomicBool) -> Result<Value> {
         media::checkpoint(stop)?;
         if !matches!(&request, Request::AcceptChart { .. }) {
@@ -286,23 +306,7 @@ impl Session {
                 let doc = active?;
                 verify_recipe(doc, &settings, false)?;
                 let plan = choice.preview(doc, stop)?;
-                let mut report = plan.report;
-                report["ticket"] = Value::Null;
-                if plan.changed {
-                    let ticket = self
-                        .sequence
-                        .checked_add(1)
-                        .context("预览已过期，请重新打开工作室")?;
-                    self.sequence = ticket;
-                    self.staged = Some(StagedChart {
-                        ticket,
-                        level: choice.level,
-                        chart: plan.chart,
-                        excerpt: plan.excerpt,
-                    });
-                    report["ticket"] = ticket.into();
-                }
-                Ok(report)
+                self.stage(choice.level, plan)
             }
             Request::AcceptChart { ticket } => {
                 let doc = active?;
