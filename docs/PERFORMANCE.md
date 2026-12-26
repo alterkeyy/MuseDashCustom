@@ -75,6 +75,12 @@ python3 scripts/rhythm_lab.py --native ./new --compare ./old --randomized
 python3 scripts/compare_tempo.py ./old ./new --seeds 42 111 307 1691 30281 583040 3 2077 91823 471 876054 317827
 ```
 
+### 按需响度测量
+
+在同一份 180 秒 MDC 上运行 `mdc generate input.mdc --dry-run --json`，再加入 `--target-lufs -16`。使用 732edf6 优化构建，预热一次后各取三次中位数。普通预检耗时 0.479 秒，主进程峰值 7.05 MiB。附加测量耗时合计 1.633 秒，主进程峰值 9.43 MiB。两种模式均未写入导出目标。
+
+工作室使用 [ebur128](https://docs.rs/ebur128/0.1.11/ebur128/struct.EbuR128.html) 分块处理 FFmpeg 流出的 44.1 kHz 双声道数据。未经过单声道节拍分析通道。峰值位置精度为 100 毫秒。以 Orbit 第 1 至 9 秒为例，目标 −16 LUFS 时受峰值限制，建议 +2.1 dB，预计 −16.97 LUFS。实际导出后解包 `music.ogg`，使用独立的 FFmpeg `ebur128=peak=true:framelog=verbose` 复核，整段为 −16.9 LUFS。不同编码器和测量实现的结果可能有差异。
+
 ## 开发版 · 已打开工程的预检和编辑
 
 在 Linux x86-64、i5-10300H 与 Rust 1.92 release 构建上，使用同一个 180 秒 MDC（三档谱面、大师 511 个逻辑操作）。由 Orbit 循环生成，未设置手工变速表。每次先预热一次，连续预检 100 次，只计 Rust 处理请求和 JSON 序列化，不包含首次打开、音频解码、WebView 或显示延迟。
