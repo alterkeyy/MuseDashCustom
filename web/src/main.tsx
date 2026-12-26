@@ -1,3 +1,4 @@
+import { useRecovery } from "./useRecovery";
 import type { Take, RecordedTrial } from "./take";
 import { useEffect, useRef, useState } from "react";
 import { Provider as TooltipProvider } from "@radix-ui/react-tooltip";
@@ -59,8 +60,6 @@ function App() {
   const [looping, setLooping] = useState(true);
   const toggleLoop = () => setLooping((prev) => !prev);
   const [clipboard, setClipboard] = useState(false);
-  const [recovery, setRecovery] = useState("");
-  const lastSnapshot = useRef<Song | null>(null);
   const [failure, setFailure] = useState("");
   const active = useRef(false),
     baseline = useRef<Settings | null>(null),
@@ -140,35 +139,15 @@ function App() {
       description: "在音频页将结束秒数设为 0 可恢复至曲末。",
     });
   }
-  async function snapshot(path: string, overwrite: boolean) {
-    if (!song) return;
-    const done = await run("更新恢复副本", async () => {
-      await rpc({
-        type: "write",
-        path,
-        settings: song.settings,
-        markers: song.markers,
-        recovery: true,
-        overwrite,
-      });
-      lastSnapshot.current = song;
-    });
-    setRecovery(done ? path : "");
-    if (done && !overwrite) toast.success("已启用恢复副本 · " + basename(path));
+  const backup = useRecovery(song, locked, active, run);
+  const recovery = backup.path;
+  async function enableRecovery() {
+    if (!song || active.current) return;
+    const path = await pick(() =>
+      destination(song.settings.title + "-recovery", "mdc"),
+    );
+    if (path && stillCurrent()) await backup.enable(path);
   }
-  useEffect(() => {
-    if (!recovery || !song || !dirty || locked || lastSnapshot.current === song)
-      return;
-    let timer = window.setTimeout(capture, 60000);
-    function capture() {
-      if (active.current) {
-        timer = window.setTimeout(capture, 500);
-        return;
-      }
-      void snapshot(recovery, true);
-    }
-    return () => window.clearTimeout(timer);
-  }, [song, dirty, recovery, locked]);
   function update(fields: Partial<Song>) {
     setSong((prev) => (prev ? { ...prev, ...fields } : prev));
     setDirty(true);
@@ -208,8 +187,7 @@ function App() {
           member,
           options,
         });
-        setRecovery("");
-        lastSnapshot.current = null;
+        backup.clear();
         setClipboard(false);
         setLooping(true);
         onTab(next.settings.unapplied ? "制谱" : "歌曲");
@@ -539,15 +517,9 @@ function App() {
     }
     if (id === "import") open(true);
     if (id === "recover" && song) {
-      if (recovery) {
-        setRecovery("");
-        toast.info("已停止自动保存，已有恢复文件会保留");
-        return;
-      }
-      const path = await pick(() =>
-        destination(song.settings.title + "-recovery", "mdc"),
-      );
-      if (path && stillCurrent()) await snapshot(path, false);
+      if (backup.copy) await backup.stop();
+      else await enableRecovery();
+      return;
     }
     if (id === "demo") protect(() => load(null));
     if (id === "guide" && song?.settings.unapplied) {
@@ -775,10 +747,50 @@ function App() {
             本地工作室
           </span>
           <span className="filename">{song?.source ?? "Orbit · 示例工程"}</span>
-          {recovery && (
-            <span className="recover" title={recovery}>
-              恢复副本已开启
-            </span>
+          {backup.copy && (
+            <button
+              className="text recover"
+              disabled={locked || (!backup.copy.paused && !backup.pending)}
+              data-state={
+                backup.copy.paused
+                  ? "paused"
+                  : backup.pending
+                    ? "pending"
+                    : "current"
+              }
+              title={
+                basename(recovery) +
+                " · 上次更新 " +
+                new Date(backup.copy.time).toLocaleTimeString("zh-CN", {
+                  hour12: false,
+                })
+              }
+              aria-label={
+                backup.copy.paused
+                  ? "恢复已暂停，选择新副本"
+                  : backup.pending
+                    ? "立即更新恢复副本"
+                    : "恢复副本已更新"
+              }
+              onClick={() =>
+                backup.copy?.paused ? enableRecovery() : backup.update()
+              }
+            >
+              {backup.copy.paused
+                ? "恢复已暂停 · 另存"
+                : backup.pending
+                  ? "副本待更新 · 立即保存"
+                  : "副本已更新"}
+              {!backup.copy.paused && !backup.pending && (
+                <time>
+                  {new Date(backup.copy.time).toLocaleTimeString("zh-CN", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: false,
+                  })}
+                </time>
+              )}
+            </button>
           )}
           <span
             className="state"
@@ -840,7 +852,13 @@ function App() {
       )}
       {busy && <Busy name={busy} progress={progress} />}
       {dragging && !locked && <DropOverlay action={dragging} dirty={dirty} />}
-      <Toaster theme="dark" position="bottom-center" closeButton richColors />
+      <Toaster
+        theme="dark"
+        position="bottom-center"
+        offset={48}
+        closeButton
+        richColors
+      />
     </>
   );
 }

@@ -39,6 +39,8 @@ Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用
 
 用 `npm run test:recording` 在专用 Xvfb 中验证选区跟拍。WebKitWebDriver 在交叠按键时可能丢失第一键的松开事件，测试通过 xdotool 向隔离窗口发送真实的 F/J 按下与松开。检查失焦、慢放、长按中穿插点按、双押、提前停止、试听及整段撤销。仅使用虚拟输出，不检验实际听觉延迟。
 
+用 `npm run test:recovery` 检查恢复副本。测试保留真实的 60 秒空闲计时，再验证手动更新、外部覆盖、最小窗口的暂停提示、取消与重新选址。连续 5 分钟上限和不重置编辑时刻的逻辑还会在 `npm run test:web` 中独立测量。
+
 用 `npm run test:import` 验证初次导入错误、截取范围和手动 BPM 校验、选项保留、改选第二音轨及 MDM 深度回读。用例只在私有测试目录模拟 ffprobe 不可用，再手填音轨导入。分轨只检查选项，不调用模型。
 
 用 `npm run test:batch` 在私有目录测试三项批次、停止、重试、同名保护及打包。GTK 驱动只在 Xvfb 会话中运行，测试窗口的 HOME 和 XDG 各目录指向独立临时目录。Rust `Queue` 持有上次任务及参数，重试必须引用最新批次编号，不能指定已完成的行。

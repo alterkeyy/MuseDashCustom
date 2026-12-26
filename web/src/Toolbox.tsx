@@ -108,7 +108,9 @@ export function Toolbox({
       {
         id: "recover",
         name: recovery ? "关闭恢复副本" : "启用恢复副本",
-        detail: recovery ? basename(recovery) : "停止编辑 60 秒后更新副本",
+        detail: recovery
+          ? basename(recovery)
+          : "空闲 60 秒或连续编辑 5 分钟后更新",
         icon: ShieldCheck,
         aliases: "备份 自动保存 huifu recovery backup",
       },

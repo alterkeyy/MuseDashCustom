@@ -347,6 +347,27 @@ kbd {
   font-size: 12px;
   min-height: 24px;
 }
+.status button.recover {
+  margin-left: 0;
+  padding-inline: 6px;
+  color: var(--air);
+  opacity: 1;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.status button.recover[data-state="pending"] {
+  color: var(--accent);
+}
+.status button.recover[data-state="paused"] {
+  color: #ffb785;
+}
+.status .recover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--line);
+}
+.status .recover:not(:disabled):hover {
+  border-color: currentColor;
+}
 .workbench {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(290px, 26vw, 372px);
@@ -953,9 +974,8 @@ label.tick {
   .status {
     gap: 12px;
   }
-  .recover {
-    font-size: 11px;
-    color: var(--air);
+  .status .recover time {
+    display: none;
   }
   .count,
   .studio {
@@ -998,7 +1018,7 @@ label.tick {
   .commandbar {
     gap: 6px;
   }
-  .status button {
+  .status button:not(.recover) {
     display: none;
   }
   .commandbar button {

@@ -451,3 +451,43 @@ test("empty and premature recordings do not become destructive replacements", ()
   assert.ok(take.down(12, "KeyJ", 3000));
   assert.equal(partial.strokes.length, 1);
 });
+
+import { changed, saveDelay, trackChanges } from "../web/src/recovery.ts";
+
+test("recovery inactivity follows edits, stays bounded during continuous work and cannot go negative", () => {
+  let period = trackChanges(null, 1, 1500);
+  assert.equal(saveDelay(period, 1500), 60_000);
+  assert.equal(trackChanges(period, 1, 33000), period);
+  assert.equal(saveDelay(period, 33000), 28_500);
+  for (let t = 50_000; t <= 300_000; t += 50_000)
+    period = trackChanges(period, t, t);
+  assert.equal(saveDelay(period, 300000), 1500);
+  assert.equal(saveDelay(period, 340000), 0);
+  const next = trackChanges(null, 200, 380000);
+  assert.equal(saveDelay(next, 380000), 60000);
+});
+test("a main-file rename alone needs no recovery write, a saved edit still does", () => {
+  const prev = {
+    settings: {},
+    charts: {},
+    grids: {},
+    markers: {},
+    cover: "png",
+    source: "a.mdc",
+  };
+  assert.equal(changed(prev, { ...prev, source: "b.mdc" }), false);
+  for (const key of [
+    "settings",
+    "charts",
+    "grids",
+    "markers",
+    "protected_ranges",
+    "cover",
+  ]) {
+    assert.equal(
+      changed(prev, { ...prev, [key]: key === "cover" ? "replaced" : {} }),
+      true,
+      key,
+    );
+  }
+});

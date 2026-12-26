@@ -33,6 +33,7 @@ pub enum Request {
         ticket: u64,
     },
     Doctor,
+    ForgetRecovery,
     Open {
         path: Option<PathBuf>,
         member: Option<String>,
@@ -330,6 +331,10 @@ impl Session {
                 let impact = self.history.accept_chart(doc, plan.level, plan.chart)?;
                 snapshot(doc, &self.history, impact)
             }
+            Request::ForgetRecovery => {
+                self.recovery = None;
+                Ok(Value::Null)
+            }
             Request::Doctor => Ok(serde_json::to_value(crate::diagnostics::diagnose(stop)?)?),
             Request::Open {
                 path,
@@ -456,6 +461,14 @@ impl Session {
                     result
                 };
                 if !recovery {
+                    if let Some((managed, _)) = &self.recovery {
+                        let same = managed == &path
+                            || matches!(
+                                (fs::canonicalize(managed),fs::canonicalize(&path)),
+                                (Ok(a),Ok(b)) if a==b
+                            );
+                        ensure!(!same, "请另选文件，避免覆盖当前恢复副本");
+                    }
                     return self.prompt.write(&path, overwrite, save);
                 }
                 ensure!(extension(&path) == "mdc", "恢复副本必须是工程文件");
@@ -544,6 +557,34 @@ mod tests {
         assert_eq!(report["overflow"]["suggested_end"], 998.997);
         assert_eq!(report["overflow"]["levels"]["3"]["first_overflow"], 999.);
         assert_eq!(session.document.as_ref().unwrap().project.settings.end, 0.);
+        Ok(())
+    }
+
+    #[test]
+    fn disabling_recovery_revokes_writes_and_reserved_paths() -> Result<()> {
+        let mut session = Session::default();
+        let stop = &AtomicBool::new(false);
+        let mut run = |value| session.run(serde_json::from_value(value)?, stop);
+        let doc = run(json!({"type":"open","path":null}))?;
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("private.mdc");
+        let mut write = json!({"type":"write","recovery":true,"overwrite":false,"path":file,
+             "settings":doc["settings"],"markers":doc["markers"]});
+        run(write.clone())?;
+        let original = fs::read(&file)?;
+        let mut manual = write.clone();
+        manual["recovery"] = false.into();
+        assert!(run(manual.clone()).is_err());
+        let child = dir.path().join("sub");
+        fs::create_dir(&child)?;
+        manual["path"] = json!(child.join("../private.mdc"));
+        assert!(run(manual.clone()).is_err());
+        run(json!({"type":"forgetRecovery"}))?;
+        write["overwrite"] = true.into();
+        write["settings"]["title"] = "unexpected".into();
+        assert!(run(write).is_err());
+        assert_eq!(run(manual)?["confirm_overwrite"], true);
+        assert_eq!(fs::read(&file)?, original);
         Ok(())
     }
 
