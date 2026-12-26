@@ -31,6 +31,15 @@ python3 scripts/playtest_kit.py --binary src-tauri/target/release/mdc --product 
 
 ## 实窗和回归测试
 
+交付复测分两层。用第一条命令核对原有 8 种格式及 6 种信号处理组合。第二条只用 Python 标准库、可信的本地 mdc、ffprobe、FFmpeg 和内置 Orbit，复核真实视频流、音轨编号、截取、内嵌封面与文件摘要。
+
+```sh
+python3 scripts/media_matrix.py --full --native src-tauri/target/release/mdc
+python3 -S scripts/media_extra.py --binary src-tauri/target/release/mdc
+```
+
+补充检查覆盖 MP4、WebM、MKV、MOV、TS、FLV 视频，以及 ALAC、AC3 六声道、WMA、AAC、8 kHz ADPCM、192 kHz PCM 和带 PNG 封面的 MP3 与 M4A。使用 `--formats mp4 webm` 可选择子集。生成测试文件需要本机 FFmpeg 对应编码器（例如 libx264 和 libvpx）。没有相应编码器会得到失败记录，需区分测试素材生成失败与应用导入失败。两个脚本都不扫描个人曲库。
+
 Rust 单元测试使用合成样本，`src-tauri/tests/workflow.rs` 实际调用 FFmpeg 并校验 ZIP、OGG、MDC、MDM 和 MDP。更改事件编码还需执行 [固定源码解析回归](COMPATIBILITY.md)。Linux 桌面测试需要 Xvfb 与 WebKitWebDriver，运行 `npm run test:desktop`，切勿把自动输入脚本指向个人桌面。
 
 运行 `npm run test:startup` 会在独立临时目录复制已构建的 Linux 工作室，放入两个不可执行的测试文件，核对环境故障提示、检查结果隐私、移除测试遮挡后的重试以及示例重新打开。不会改动主机的 FFmpeg 安装。
