@@ -80,10 +80,18 @@ function App() {
     if (popup?.kind === "preview") URL.revokeObjectURL(popup.url);
     show(null);
   };
-  async function run(name: string, work: () => Promise<void>) {
+  async function run(name: string, work: () => Promise<void>, delayMs = 0) {
     if (active.current) return false;
     active.current = true;
-    label(name);
+    // The lock starts immediately. A quick gesture does not need to blur
+    // the focused control or composite an invisible full-window overlay.
+    let indicatorShown = false;
+    const indicate = () => {
+      indicatorShown = true;
+      label(name);
+    };
+    const timer = delayMs ? window.setTimeout(indicate, delayMs) : null;
+    if (timer === null) indicate();
     try {
       await work();
       return true;
@@ -93,8 +101,9 @@ function App() {
       toast.error(message, { duration: 6500 });
       return false;
     } finally {
+      if (timer !== null) window.clearTimeout(timer);
       active.current = false;
-      label("");
+      if (indicatorShown) label("");
     }
   }
   const { view, capacity } = useTiming(song, level, !!busy);
@@ -129,8 +138,15 @@ function App() {
   useEffect(() => {
     if (!recovery || !song || !dirty || locked || lastSnapshot.current === song)
       return;
-    const timer = setTimeout(() => snapshot(recovery, true), 60000);
-    return () => clearTimeout(timer);
+    let timer = window.setTimeout(capture, 60000);
+    function capture() {
+      if (active.current) {
+        timer = window.setTimeout(capture, 500);
+        return;
+      }
+      void snapshot(recovery, true);
+    }
+    return () => window.clearTimeout(timer);
   }, [song, dirty, recovery, locked]);
   function update(fields: Partial<Song>) {
     setSong((prev) => (prev ? { ...prev, ...fields } : prev));
@@ -155,6 +171,7 @@ function App() {
     player.currentTime = time;
   }
   function protect(next: () => void) {
+    if (active.current) return;
     if (dirty) show({ kind: "discard", next });
     else next();
   }
@@ -213,21 +230,28 @@ function App() {
     if (path) openFile(path, advanced);
   }
   async function edit(edit: object) {
-    return run("更新谱面", async () => {
-      const data = mergeEdit(
-        song!,
-        await rpc<EditResult>({ type: "edit", edit }),
-      );
-      if (data.settings) {
-        baseline.current = data.settings;
-        data.settings = { ...song!.settings, ...generation(data.settings) };
-      } else if (data.offset !== song!.settings.offset) {
-        data.settings = { ...song!.settings, offset: data.offset };
-        if (baseline.current)
-          baseline.current = { ...baseline.current, offset: data.offset };
-      }
-      update(data);
-    });
+    return run(
+      "更新谱面",
+      async () => {
+        const reply = await rpc<EditResult>({ type: "edit", edit });
+        if (reply.settings) baseline.current = reply.settings;
+        else if (baseline.current && baseline.current.offset !== reply.offset) {
+          baseline.current = { ...baseline.current, offset: reply.offset };
+        }
+        setSong((prev) => {
+          if (!prev) return prev;
+          const data = mergeEdit(prev, reply);
+          const settings = data.settings
+            ? { ...prev.settings, ...generation(data.settings) }
+            : data.offset !== prev.settings.offset
+              ? { ...prev.settings, offset: data.offset }
+              : prev.settings;
+          return { ...prev, ...data, settings };
+        });
+        setDirty(true);
+      },
+      120,
+    );
   }
   function section(op: string) {
     if (!song) return;
@@ -401,7 +425,7 @@ function App() {
       });
     });
     const drop = getCurrentWebview().onDragDropEvent(({ payload }) => {
-      if (current.current.locked) return;
+      if (active.current || current.current.locked) return;
       if (payload.type === "enter") drag(true);
       if (payload.type === "leave") drag(false);
       if (payload.type === "drop") {
@@ -422,7 +446,7 @@ function App() {
   }, []);
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
-      if (locked || !(e.ctrlKey || e.metaKey)) return;
+      if (active.current || locked || !(e.ctrlKey || e.metaKey)) return;
       if (e.code === "KeyO") open();
       else if (e.code === "KeyS") write("mdc");
       else if (e.code === "KeyE") inspect();
