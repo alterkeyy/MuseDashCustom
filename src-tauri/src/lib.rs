@@ -15,5 +15,6 @@ pub mod phrase;
 pub mod protection;
 pub mod recording;
 pub mod session;
+mod snap;
 pub mod variation;
 pub mod workload;

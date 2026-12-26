@@ -3,8 +3,9 @@
 use crate::{
     document::Document,
     media,
-    model::{sort, Chart, Grid, Note, Settings},
+    model::{sort, Chart, Note, Settings},
     protection::{self, Mode, Window},
+    snap::Snap,
     variation::Plan,
 };
 use anyhow::{ensure, Result};
@@ -35,35 +36,6 @@ pub struct Take {
     holds: bool,
 }
 
-// Match the editor grid, including the crop origin and manual tempo changes.
-// For an early stroke, a negative half step ties towards the later beat.
-struct Snap(Vec<(f64, f64)>);
-impl Snap {
-    fn new(origin: f64, grid: &Grid, divisions: u8) -> Self {
-        if divisions == 0 {
-            return Self(vec![]);
-        }
-        let step = |tempo: f64| 60. / (tempo * f64::from(divisions));
-        let (mut time, mut bar, mut bpm) = (origin, 1, grid.bpm);
-        let mut segments = vec![(time, step(bpm))];
-        for &(at, next) in &grid.changes {
-            time += f64::from(at - bar) * 240. / bpm;
-            bar = at;
-            bpm = f64::from(next);
-            segments.push((time, step(bpm)));
-        }
-        Self(segments)
-    }
-    fn nearest(&self, t: f64) -> f64 {
-        if self.0.is_empty() {
-            return t;
-        }
-        let index = self.0.partition_point(|&(at, _)| at <= t).saturating_sub(1);
-        let (origin, step) = self.0[index];
-        origin + ((t - origin) / step + 0.5).floor() * step
-    }
-}
-
 struct Candidates {
     notes: Chart,
     // A double consumes two keys but is one logical gesture.
@@ -80,7 +52,7 @@ impl Take {
             "请在选区内录入 1 至 16,383 次按键"
         );
         ensure!(
-            matches!(self.snap, 0 | 1 | 2 | 3 | 4 | 8) && (-250..=250).contains(&self.adjust_ms),
+            Snap::valid(self.snap) && (-250..=250).contains(&self.adjust_ms),
             "录入吸附或补偿无效"
         );
         // Key releases may arrive in a different order from the presses.
@@ -207,7 +179,7 @@ impl Take {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::groups;
+    use crate::model::{groups, Grid};
     use serde_json::json;
 
     fn take(strokes: serde_json::Value) -> Take {
@@ -216,29 +188,6 @@ mod tests {
             "holds":true,"strokes":strokes
         }))
         .unwrap()
-    }
-
-    #[test]
-    fn snap_follows_crop_and_tempo_changes() {
-        let map = Snap::new(
-            0.125,
-            &Grid {
-                origin: 0.125,
-                bpm: 120.,
-                changes: vec![(2, 150), (3, 60)],
-            },
-            2,
-        );
-        for (raw, want) in [
-            (0., 0.125),
-            (0.353, 0.375),
-            (2.121, 2.125),
-            (2.301, 2.325),
-            (3.715, 3.725),
-            (4.15, 4.225),
-        ] {
-            assert!((map.nearest(raw) - want).abs() < 1e-8, "{raw}");
-        }
     }
 
     #[test]
@@ -281,7 +230,7 @@ mod tests {
             [5500, 11, 6000]
         ]));
         t.validate(6., 0)?;
-        let result = t.candidates(&Snap(vec![]), &AtomicBool::new(false))?;
+        let result = t.candidates(&Snap::default(), &AtomicBool::new(false))?;
         assert_eq!(result.pairs, 1);
         assert_eq!(result.skipped, 2);
         assert_eq!(groups(&result.notes)?.len(), 7);
@@ -291,7 +240,9 @@ mod tests {
         assert_eq!(result.notes[5], Note::new(3., 11, "0F"));
         assert_eq!(result.notes[8], Note::new(3.8, 12, "01"));
         assert!((result.notes.last().unwrap().0 - 5.999).abs() < 1e-7);
-        assert!(t.candidates(&Snap(vec![]), &AtomicBool::new(true)).is_err());
+        assert!(t
+            .candidates(&Snap::default(), &AtomicBool::new(true))
+            .is_err());
         Ok(())
     }
 
@@ -306,7 +257,10 @@ mod tests {
         t.adjust_ms = -60;
         t.holds = false;
         t.validate(6., 0)?;
-        let c = t.candidates(&Snap(vec![(0., 0.5)]), &AtomicBool::new(false))?;
+        let c = t.candidates(
+            &Snap::new(0., &Grid::fixed(120.), 1),
+            &AtomicBool::new(false),
+        )?;
         assert_eq!(c.skipped, 2);
         assert_eq!(
             c.notes,
