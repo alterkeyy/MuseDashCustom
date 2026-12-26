@@ -130,6 +130,15 @@ export function Toolbox({
       });
     file.push(
       {
+        id: "record",
+        name: "选区跟拍",
+        detail: hasRegion
+          ? "按 F / J 录入，试听后再应用"
+          : "先到定位页设置 A/B 录入区间",
+        icon: Keyboard,
+        aliases: "键盘 打谱 手动 录入 跟拍 fenqu genpai record live",
+      },
+      {
         id: "trial",
         name: "试编当前难度",
         detail: levels[level - 1] + " · 先比较，再应用到单档",
@@ -285,6 +294,7 @@ const shortcuts: [string, [string, string][]][] = [
   [
     "音符编辑",
     [
+      ["F / J", "选区跟拍时录入空中 / 地面音符"],
       ["Shift + ← →", "微调 10 毫秒"],
       ["Delete", "删除整组"],
       ["Ctrl + Z / Y", "撤销或重做"],

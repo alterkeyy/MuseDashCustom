@@ -1,0 +1,169 @@
+.capture-body > audio {
+  display: none;
+}
+.take-console {
+  display: grid;
+  gap: 14px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  padding: 16px;
+  border-radius: 12px;
+}
+.take-meter,
+.take-rules,
+.take-results {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.take-meter {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.take-meter strong {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--accent);
+  min-width: 126px;
+}
+.take-meter span {
+  min-width: 126px;
+  text-align: right;
+}
+.take-meter time {
+  font: 600 19px var(--mono);
+  color: var(--ink);
+}
+.take-console[data-phase="live"] strong {
+  color: var(--ground);
+}
+.take-console[data-phase="lead"] strong {
+  color: var(--air);
+}
+.take-console progress {
+  appearance: none;
+  border: 0;
+  border-radius: 4px;
+  background: var(--line);
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+}
+.take-console progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.take-console progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.take-console .lane-pad {
+  min-height: 86px;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  user-select: none;
+  touch-action: none;
+  opacity: 1;
+  transition: background-color 90ms ease;
+  color: var(--air);
+  border-color: #28565c;
+  background: #163039;
+}
+.take-console .lane-pad[data-lane="12"] {
+  color: var(--ground);
+  border-color: #6a4441;
+  background: #362833;
+}
+.lane-pad kbd {
+  color: inherit;
+  font: 600 21px var(--mono);
+  border: 1px solid;
+  border-bottom-width: 3px;
+  background: var(--field);
+  padding: 7px 13px;
+  border-radius: 8px;
+  margin-right: 5px;
+}
+.take-console .lane-pad[aria-pressed="true"] {
+  color: var(--ink);
+  background: #20776e;
+  border-color: var(--air);
+  transition: none;
+}
+.take-console .lane-pad[data-lane="12"][aria-pressed="true"] {
+  background: #9d493b;
+  border-color: var(--ground);
+}
+.take-rules {
+  justify-content: space-between;
+  gap: 8px;
+}
+.take-config label {
+  min-width: 0;
+}
+.capture-body p.take-warning,
+.capture-body .take-results p {
+  color: #ffc492;
+}
+.take-results {
+  padding: 11px 14px;
+  color: var(--muted);
+  background: var(--field);
+  border-radius: 9px;
+  font-size: 13px;
+  gap: 5px 15px;
+}
+.take-results strong {
+  color: var(--air);
+}
+.take-results > p {
+  flex-basis: 100%;
+}
+button.stop-take {
+  color: var(--ground);
+  border-color: #884e49;
+}
+@media (max-width: 600px) {
+  .take-meter {
+    gap: 7px;
+  }
+  .take-meter span,
+  .take-meter strong {
+    min-width: 0;
+  }
+  .take-meter time {
+    font-size: 15px;
+  }
+  .take-console .lane-pad {
+    gap: 6px;
+  }
+  .take-config {
+    gap: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .take-console .lane-pad {
+    transition: none;
+  }
+}
+.take-settings {
+  display: grid;
+  gap: 14px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.take-settings:disabled {
+  opacity: 0.64;
+}
+.take-console[data-phase="live"] .lane-pad:focus-visible {
+  outline-offset: 3px;
+}

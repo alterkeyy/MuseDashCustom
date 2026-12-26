@@ -1447,3 +1447,16 @@ label.density-slider {
 .protection-list .icon {
   flex: none;
 }
+.inspector .record-region {
+  color: var(--air);
+  background: #193039;
+  border: 1px solid #2b5c63;
+}
+.inspector .record-region:not(:disabled):hover {
+  background: #1e454b;
+}
+.inspector .record-region kbd {
+  border-color: #386165;
+  color: var(--air);
+  margin-left: 3px;
+}

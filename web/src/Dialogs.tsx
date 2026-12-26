@@ -1,3 +1,4 @@
+import type { Take, RecordedTrial } from "./take";
 import type { Audition } from "./TrialAudio";
 import * as Dialog from "@radix-ui/react-dialog";
 import { lazy, Suspense, useState, type ReactNode } from "react";
@@ -20,6 +21,9 @@ import {
 } from "./model";
 
 import type { BatchResult, QueueActions } from "./useBatch";
+const Recording = lazy(() =>
+  import("./Recording").then((m) => ({ default: m.Recording })),
+);
 const ImportForm = lazy(() =>
   import("./ImportForm").then((m) => ({ default: m.ImportForm })),
 );
@@ -32,6 +36,7 @@ const BatchResults = lazy(() =>
 export type Popup =
   | { kind: "batchSetup"; files: string[] }
   | { kind: "trial"; target: Target }
+  | { kind: "record"; src: string; a: number; b: number }
   | { kind: "import"; path: string; info: Probe; issue?: string }
   | { kind: "check"; report: Report }
   | { kind: "limits"; capacity: Capacity }
@@ -100,6 +105,7 @@ export function Dialogs({
   queue,
   playTrial,
   previewChart,
+  previewRecording,
   acceptChart,
   popup,
   pickAlbums,
@@ -121,6 +127,7 @@ export function Dialogs({
   popup: Popup;
   queue: QueueActions;
   playTrial: Audition;
+  previewRecording: (take: Take) => Promise<RecordedTrial | undefined>;
   previewChart: (choice: Choice) => Promise<Trial | undefined>;
   acceptChart: (ticket: number, time: number) => void;
   pickAlbums: () => Promise<string[] | null>;
@@ -414,6 +421,28 @@ export function Dialogs({
         </>,
       );
     }
+    case "record":
+      return sheet(
+        "选区跟拍",
+        <Suspense fallback={<p>准备跟拍…</p>}>
+          <Recording
+            level={level}
+            src={popup.src}
+            a={popup.a}
+            b={popup.b}
+            guards={
+              (song?.protected_ranges?.[level] ?? []).filter(
+                ([start, end]) => start < popup.b && end > popup.a,
+              ).length
+            }
+            audition={playTrial}
+            volume={volume}
+            preview={previewRecording}
+            accept={acceptChart}
+            close={close}
+          />
+        </Suspense>,
+      );
     case "trial":
       return sheet(
         popup.target.kind === "region" ? "试编选区" : "试编当前难度",

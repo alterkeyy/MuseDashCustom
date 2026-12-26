@@ -1,3 +1,4 @@
+import type { Take, RecordedTrial } from "./take";
 import { useEffect, useRef, useState } from "react";
 import { Provider as TooltipProvider } from "@radix-ui/react-tooltip";
 import { HintButton } from "./HintButton";
@@ -284,6 +285,44 @@ function App() {
     player.pause();
     show({ kind: "trial", target });
   }
+  function record() {
+    if (!song || active.current) return;
+    const { a, b } = song.markers;
+    if (a === null || b === null) {
+      onTab("定位");
+      toast.info("在时间尺上按住 Shift 拖选录入区间，或设置 A/B 点");
+      return;
+    }
+    if (song.settings.unapplied) {
+      onTab("制谱");
+      toast.warning("请先应用或还原制谱参数，再开始跟拍");
+      return;
+    }
+    if (
+      song.protected_ranges?.[level]?.some(([from, to]) => from <= a && to >= b)
+    ) {
+      toast.warning("该区间已受保护，请选择其他片段");
+      return;
+    }
+    if (!url.current || !player.hasAttribute("src")) {
+      toast.error("本曲试听音频尚未就绪");
+      return;
+    }
+    player.pause();
+    show({ kind: "record", a, b, src: url.current });
+  }
+  async function previewRecording(take: Take) {
+    if (!song) return;
+    let report: RecordedTrial | undefined;
+    await run("校验录入片段", async () => {
+      report = await rpc<RecordedTrial>({
+        type: "previewRecording",
+        settings: song.settings,
+        take,
+      });
+    });
+    return report;
+  }
   async function previewChart(choice: Choice) {
     if (!song) return;
     let report: Trial | undefined;
@@ -474,6 +513,7 @@ function App() {
     if (id === "keys") return show({ kind: "keys" });
     if (id === "open") return open();
     if (song) {
+      if (id === "record") return record();
       if (id === "trial") return tryChart({ kind: "level" });
       if (
         id === "trial-region" &&
@@ -678,6 +718,7 @@ function App() {
               cover={() => cover("file")}
             />
             <Inspector
+              record={record}
               tryChart={tryChart}
               level={level}
               selectRegion={selectRegion}
@@ -772,6 +813,7 @@ function App() {
           queue={queue}
           playTrial={playTrial}
           previewChart={previewChart}
+          previewRecording={previewRecording}
           acceptChart={acceptChart}
           pickAlbums={() => pick(albums)}
           blocked={picking || !!busy}

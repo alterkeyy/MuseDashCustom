@@ -407,3 +407,47 @@ test("import ranges stay editable when metadata is absent, rounded or disagrees 
     assert.equal(importPlan({ ...mix, ...patch }, 100).error, "");
   }
 });
+
+import { KeyTake, keyLane } from "../web/src/take.ts";
+
+test("armed keys use the media clock, own each press and stop at B", () => {
+  const take = new KeyTake({ a: 3000, b: 5500 });
+  assert.equal(keyLane("KeyF"), 11);
+  assert.equal(keyLane("KeyJ"), 12);
+  assert.equal(keyLane("Space"), undefined);
+  assert.equal(take.down(11, "KeyF", 2999.5), false);
+  assert.ok(take.down(11, "KeyF", 3000.9));
+  assert.ok(!take.down(11, "KeyF", 3050));
+  assert.ok(!take.down(11, "pointer1", 3055));
+  assert.ok(!take.up(11, "pointer1", 3070));
+  assert.ok(take.pressed(11));
+  assert.ok(take.down(12, "pointer2", 3320));
+  assert.ok(take.up(12, "pointer2", 3392.7));
+  assert.ok(take.up(11, "KeyF", 3600));
+  assert.ok(!take.down(11, "KeyF", 3500));
+  assert.ok(take.down(12, "KeyJ", 5200));
+  assert.ok(!take.down(11, "KeyF", 5500));
+  assert.deepEqual(take.finish(5550), {
+    a: 3000,
+    b: 5500,
+    strokes: [
+      [3000, 11, 3600],
+      [3320, 12, 3392],
+      [5200, 12, 5500],
+    ],
+  });
+  assert.equal(take.pressed(12), false);
+});
+
+test("empty and premature recordings do not become destructive replacements", () => {
+  const take = new KeyTake({ a: 1200, b: 8200 });
+  assert.equal(take.finish(2300), null);
+  assert.ok(!take.down(11, "KeyF", NaN));
+  assert.ok(take.down(11, "KeyF", 1210));
+  assert.equal(take.finish(1420), null);
+  assert.ok(!take.up(11, "KeyF", Infinity));
+  const partial = take.finish(2876.6);
+  assert.deepEqual(partial, { a: 1200, b: 2876, strokes: [[1210, 11, 2876]] });
+  assert.ok(take.down(12, "KeyJ", 3000));
+  assert.equal(partial.strokes.length, 1);
+});

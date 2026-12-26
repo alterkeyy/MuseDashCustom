@@ -180,13 +180,6 @@ export function Variation({
   const [style, setStyle] = useState(settings.style);
   const [focus, setFocus] = useState("current");
   const [trial, show] = useState<Trial>();
-  const oldCursor = useRef<SVGPathElement>(null);
-  const newCursor = useRef<SVGPathElement>(null);
-  const follow = useCallback((fraction: number) => {
-    const transform = "translate(" + sampleX(fraction) + ",0)";
-    oldCursor.current?.setAttribute("transform", transform);
-    newCursor.current?.setAttribute("transform", transform);
-  }, []);
   const locks = song.protected_ranges?.[level] ?? [];
   const local = target.kind === "region";
   async function generate() {
@@ -201,7 +194,6 @@ export function Variation({
       }),
     );
   }
-  const sample = trial?.sample;
   return (
     <>
       <div className="trial-body">
@@ -276,62 +268,14 @@ export function Variation({
             />
           </label>
         </div>
-        {trial && sample ? (
-          <>
-            <div className="delta">
-              {trial.ticket === null ? (
-                <span>编排没有变化，可调整风格或密度再试。</span>
-              ) : (
-                <>
-                  <span>
-                    新增 <strong>{trial.delta.added}</strong>
-                  </span>
-                  <span>
-                    替换 <strong>{trial.delta.modified}</strong>
-                  </span>
-                  <span>
-                    移除 <strong>{trial.delta.removed}</strong>
-                  </span>
-                </>
-              )}
-              <span>
-                片段 {clock(sample.start)} – {clock(sample.end)}
-              </span>
-            </div>
-            <ShortChart
-              {...sample}
-              cursor={oldCursor}
-              notes={sample.before}
-              counts={trial.before}
-              title="原谱"
-            />
-            <ShortChart
-              {...sample}
-              cursor={newCursor}
-              notes={sample.after}
-              counts={trial.after}
-              title="试编"
-            />
-            {trial.ticket !== null && (
-              <TrialAudio
-                key={trial.ticket}
-                follow={follow}
-                ticket={trial.ticket}
-                length={sample.end - sample.start}
-                volume={volume}
-                load={audition}
-              />
-            )}
-            <p>
-              {trial.ticket !== null &&
-                (volume === 0
-                  ? "主音量已静音。"
-                  : "试听使用原曲和编辑时刻的击打提示。")}
-              数量按{local ? "所选区间" : "当前整档"}统计，缩略图展示
-              {trial.ticket ? "首次变化附近" : "开头"}最多 8 秒的编辑谱面。
-              {sample.limited && "每排仅显示前 128 组。"}
-            </p>
-          </>
+        {trial ? (
+          <TrialComparison
+            trial={trial}
+            local={local}
+            audition={audition}
+            volume={volume}
+            name="试编"
+          />
         ) : (
           <div className="trial-empty">
             <GitCompareArrows aria-hidden />
@@ -370,6 +314,91 @@ export function Variation({
           {local ? "应用到选区" : "应用到本档"}
         </button>
       </footer>
+    </>
+  );
+}
+
+export function TrialComparison({
+  trial,
+  local,
+  audition,
+  volume,
+  name,
+}: {
+  trial: Trial;
+  local: boolean;
+  audition: Audition;
+  volume: number;
+  name: "试编" | "录入";
+}) {
+  const oldCursor = useRef<SVGPathElement>(null);
+  const newCursor = useRef<SVGPathElement>(null);
+  const follow = useCallback((fraction: number) => {
+    const transform = "translate(" + sampleX(fraction) + ",0)";
+    oldCursor.current?.setAttribute("transform", transform);
+    newCursor.current?.setAttribute("transform", transform);
+  }, []);
+  const { sample } = trial;
+  return (
+    <>
+      <div className="delta">
+        {trial.ticket === null ? (
+          <span>
+            {name === "试编"
+              ? "编排没有变化，可调整风格或密度再试。"
+              : "录入结果与原谱一致。"}
+          </span>
+        ) : (
+          <>
+            <span>
+              新增 <strong>{trial.delta.added}</strong>
+            </span>
+            <span>
+              替换 <strong>{trial.delta.modified}</strong>
+            </span>
+            <span>
+              移除 <strong>{trial.delta.removed}</strong>
+            </span>
+          </>
+        )}
+        <span>
+          片段 {clock(sample.start)} – {clock(sample.end)}
+        </span>
+      </div>
+      <ShortChart
+        {...sample}
+        cursor={oldCursor}
+        notes={sample.before}
+        counts={trial.before}
+        title="原谱"
+      />
+      <ShortChart
+        {...sample}
+        cursor={newCursor}
+        notes={sample.after}
+        counts={trial.after}
+        title={name}
+      />
+      {trial.ticket !== null && (
+        <TrialAudio
+          name={name}
+          key={trial.ticket}
+          follow={follow}
+          ticket={trial.ticket}
+          length={sample.end - sample.start}
+          volume={volume}
+          load={audition}
+        />
+      )}
+      <p>
+        {trial.ticket !== null &&
+          (volume === 0
+            ? "主音量已静音。"
+            : "试听使用原曲和编辑时刻的击打提示。")}
+        数量按{local ? "所选区间" : "当前整档"}统计，缩略图展示
+        {trial.ticket ? "首次变化附近" : "开头"}最多 8 秒的编辑谱面。
+        {sample.limited && "每排仅显示前 128 组。"}
+      </p>
     </>
   );
 }

@@ -12,12 +12,14 @@ export type Audition = (
 // At most two short excerpts belong to one review. Keep a single player so
 // switching takes or closing the dialog cannot leave a second clip playing.
 export function TrialAudio({
+  name,
   ticket,
   follow,
   volume,
   length,
   load,
 }: {
+  name: "录入" | "试编";
   ticket: number;
   follow: (fraction: number) => void;
   volume: number;
@@ -98,12 +100,12 @@ export function TrialAudio({
     <div
       className="trial-audio"
       role="group"
-      aria-label="原谱和试编击打对比试听"
+      aria-label={"原谱和" + name + "击打对比试听"}
     >
       <Headphones aria-hidden />
       {([false, true] as const).map((alt) => {
         const active = alt === side && playing;
-        const title = alt ? "试编" : "原谱";
+        const title = alt ? name : "原谱";
         return (
           <button
             key={title}
