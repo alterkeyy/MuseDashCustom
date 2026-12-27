@@ -10,6 +10,7 @@ fn options() -> Alignment {
         strength: 100,
         tolerance_ms: 40,
         shift_ms: 0,
+        anchor_ms: None,
     }
 }
 fn align(
@@ -168,4 +169,15 @@ fn conflicts_revert_both_endpoints_and_propagate_backwards_once() -> Result<()> 
     )
     .is_err());
     Ok(())
+}
+
+#[test]
+fn custom_anchor_cannot_escape_selection_or_survive_disabled_snap() {
+    let mut edit = options();
+    edit.anchor_ms = Some(edit.b);
+    assert!(edit.validate(9., 0).is_err());
+    edit.anchor_ms = Some(edit.a);
+    assert!(edit.validate(9., 0).is_ok());
+    edit.snap = 0;
+    assert!(edit.validate(9., 0).is_err());
 }

@@ -111,6 +111,8 @@ enum Action {
         tolerance_ms: u16,
         #[arg(long,allow_negative_numbers=true,default_value_t=0,value_parser=clap::value_parser!(i16).range(-250..=250),help="吸附前平移，负值提前")]
         shift_ms: i16,
+        #[arg(long, help = "原曲中的局部首拍位置（毫秒），仅影响所在变速段")]
+        anchor_ms: Option<u32>,
     },
     /// 在 MDC 内添加或解除单个难度的自动编排保护区
     Protect {
@@ -651,6 +653,7 @@ fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
             strength,
             tolerance_ms,
             shift_ms,
+            anchor_ms,
             ..
         } => {
             let (a, b) = region_points(&range)?;
@@ -662,6 +665,7 @@ fn execute(cli: Cli, stop: &AtomicBool) -> Result<()> {
                 strength,
                 tolerance_ms,
                 shift_ms,
+                anchor_ms,
             };
             review_edit(&input, output, cli.overwrite, level, stop, |doc| {
                 edit.preview(doc, &doc.project.settings, stop)

@@ -34,6 +34,8 @@ struct Delta {
     added: usize,
     removed: usize,
     modified: usize,
+    lanes: usize,
+    holds: usize,
 }
 
 // Both lists are in ascending logical onset order. A double or a hold counts
@@ -45,6 +47,8 @@ fn delta(before: &[Gesture], after: &[Gesture]) -> Delta {
         added: 0,
         removed: 0,
         modified: 0,
+        lanes: 0,
+        holds: 0,
     };
     while a < before.len() && b < after.len() {
         let (left, right) = (&before[a], &after[b]);
@@ -62,6 +66,10 @@ fn delta(before: &[Gesture], after: &[Gesture]) -> Delta {
             }
             Ordering::Equal => {
                 diff.modified += usize::from(left != right);
+                diff.lanes += usize::from(left.1 != right.1);
+                diff.holds += usize::from(
+                    (left.2 == "0F" || right.2 == "0F") && (left.2 != right.2 || left.3 != right.3),
+                );
                 a += 1;
                 b += 1;
             }
@@ -168,7 +176,7 @@ impl Plan {
         let report = json!({
             "level": level,"area":[from,to],
             "before":metrics(&before,area),"after":metrics(&after,area),
-            "delta":{"added":diff.added,"removed":diff.removed,"modified":diff.modified,"first":diff.first},
+            "delta":{"added":diff.added,"removed":diff.removed,"modified":diff.modified,"lanes":diff.lanes,"holds":diff.holds,"first":diff.first},
             "sample":{"start":start,"end":end,"before":old,"after":new,"limited":old_clip||new_clip}
         });
         media::checkpoint(stop)?;
@@ -192,6 +200,7 @@ mod tests {
         let one = [note(0.), note(1.), note(2.)];
         let two = [note(0.), note(0.5), Gesture(1., 12, "0F".into(), 1.6)];
         let d = delta(&one, &two);
+        assert_eq!((d.lanes, d.holds), (1, 1));
         assert_eq!(
             (d.added, d.removed, d.modified, d.first),
             (1, 1, 1, Some(0.5))

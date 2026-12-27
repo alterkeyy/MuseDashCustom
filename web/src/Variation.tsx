@@ -39,6 +39,8 @@ export type Trial = {
   delta: {
     added: number;
     modified: number;
+    lanes: number;
+    holds: number;
     removed: number;
     first: number | null;
   };
@@ -371,6 +373,9 @@ export function TrialComparison({
               </span>
               <span>
                 移除 <strong>{trial.delta.removed}</strong>
+              </span>
+              <span>
+                换轨 {trial.delta.lanes} · 长按变化 {trial.delta.holds}
               </span>
             </>
           ))}

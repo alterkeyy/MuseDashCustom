@@ -22,6 +22,8 @@ pub struct Alignment {
     pub strength: u8,
     pub tolerance_ms: u16,
     pub shift_ms: i16,
+    #[serde(default)]
+    pub anchor_ms: Option<u32>,
 }
 
 #[derive(Serialize, Default, Debug)]
@@ -65,6 +67,12 @@ impl Alignment {
             (-250..=250).contains(&self.shift_ms),
             "区间平移应在 ±250 毫秒内"
         );
+        if let Some(anchor) = self.anchor_ms {
+            ensure!(
+                self.snap > 0 && (self.a..self.b).contains(&anchor),
+                "局部首拍必须位于选区内且启用吸附"
+            );
+        }
         Window::selected(self.a, self.b, duration, offset)
     }
 
@@ -170,7 +178,7 @@ impl Alignment {
                 .unwrap_or_default(),
         };
         let grid = doc.grid(settings, self.level, end);
-        let clock = Snap::new(settings.start, &grid, self.snap);
+        let clock = Snap::new(settings.start, &grid, self.snap).anchored(self.anchor_ms);
         let (chart, stats) = self.apply(original, &clock, bounds, stop)?;
         let area = Some((f64::from(self.a) / 1000., f64::from(self.b) / 1000.));
         let mut plan = Plan::compare(doc, self.level, chart, area, stop)?;

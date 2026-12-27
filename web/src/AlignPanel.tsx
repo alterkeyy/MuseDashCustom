@@ -13,6 +13,7 @@ type Params = {
   strength: number;
   toleranceMs: number;
   shiftMs: number;
+  anchorMs?: number;
 };
 export type AlignedTrial = Trial & {
   alignment: {
@@ -88,7 +89,12 @@ export function AlignPanel({
             <select
               aria-label="校准网格"
               value={snap}
-              onChange={(e) => patch({ snap: +e.target.value })}
+              onChange={(e) =>
+                patch({
+                  snap: +e.target.value,
+                  anchorMs: +e.target.value ? params.anchorMs : undefined,
+                })
+              }
             >
               {subdivisions.map((n) => (
                 <option key={n} value={n}>
@@ -126,6 +132,30 @@ export function AlignPanel({
               disabled={!snap}
             />
           </label>
+        </div>
+        <div className="anchor-line">
+          <label className="tick">
+            <input
+              type="checkbox"
+              disabled={!snap}
+              checked={params.anchorMs !== undefined}
+              onChange={(e) =>
+                patch({ anchorMs: e.target.checked ? a : undefined })
+              }
+            />
+            指定局部首拍
+          </label>
+          {params.anchorMs !== undefined ? (
+            <Numeric
+              name="原曲位置 · 毫秒"
+              min={a}
+              max={b - 1}
+              value={params.anchorMs}
+              onChange={(anchorMs) => patch({ anchorMs })}
+            />
+          ) : (
+            <span>以选区内的一拍为基准，其他变速段保持原网格</span>
+          )}
         </div>
         <p>
           先平移，负值提前。
