@@ -2,13 +2,24 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from musedashcustom.audio import analyze, RATE
 import numpy as np
+
+# Mono f32 input of src-tauri/examples/measure_onsets.rs (dsp::RATE).
+RATE = 11_025
+EXAMPLE = Path(
+    os.environ.get(
+        "MDC_MEASURE_ONSETS",
+        Path(__file__).resolve().parents[1]
+        / "src-tauri/target/release/examples"
+        / ("measure_onsets.exe" if sys.platform == "win32" else "measure_onsets"),
+    )
+)
+BUILD = "cargo build --manifest-path src-tauri/Cargo.toml --release --locked --no-default-features --example measure_onsets"
 
 
 def sample(bpm, mode):
@@ -40,18 +51,14 @@ def sample(bpm, mode):
     return audio, targets
 
 
-def metrics(analyzer=analyze):
+def metrics(analyzer):
     for mode in ("click", "bass", "note", "soft", "noise", "chord", "mixed"):
         errors = []
         eventcounts = []
         tempos = []
         for bpm in (77, 95, 120, 137.5, 160, 178):
             pcm, targets = sample(bpm, mode)
-            try:
-                speed, events = analyzer(pcm)
-            except ValueError:
-                print("fail", mode, bpm)
-                continue
+            speed, events = analyzer(pcm)
             times = np.array([t for t, _, _ in events])
             eventcounts.append(len(times) - len(targets))
             tempos.append(speed)
@@ -81,7 +88,7 @@ def native_analyzer(binary: Path, reference: Path | None = None):
 
     def invoke(program, payload):
         result = subprocess.run(
-            [program], input=payload, stdout=subprocess.PIPE, check=True, timeout=60
+            [program], input=payload, capture_output=True, check=True, timeout=60
         )
         return json.loads(result.stdout)
 
@@ -109,7 +116,10 @@ def native_analyzer(binary: Path, reference: Path | None = None):
 
 def analysis_args(parser):
     parser.add_argument(
-        "--native", type=Path, help="Rust measure_onsets example binary"
+        "--native",
+        type=Path,
+        default=EXAMPLE,
+        help="Rust measure_onsets example binary",
     )
     parser.add_argument(
         "--compare",
@@ -117,9 +127,11 @@ def analysis_args(parser):
         help="require identical output from this reference binary",
     )
     args = parser.parse_args()
-    if args.compare and not args.native:
-        parser.error("--compare requires --native")
-    return args, native_analyzer(args.native, args.compare) if args.native else analyze
+    if not args.native.is_file():
+        parser.error(f"找不到 {args.native}，请先运行 {BUILD}")
+    if args.compare and not args.compare.is_file():
+        parser.error(f"找不到对照程序 {args.compare}")
+    return args, native_analyzer(args.native, args.compare)
 
 
 if __name__ == "__main__":

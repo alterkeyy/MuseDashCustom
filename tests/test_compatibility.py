@@ -1,6 +1,6 @@
 from pathlib import Path
 import pytest
-from scripts.check_upstream import stage, compare
+from scripts.check_upstream import stage, compare, processed_notes
 
 
 def test_unreviewed_source_cannot_be_compiled(tmp_path):
@@ -11,10 +11,10 @@ def test_unreviewed_source_cannot_be_compiled(tmp_path):
 
 
 def test_comparison_detects_lane_and_length_errors(monkeypatch):
-    def reference(path, parsed):
-        parsed[1] = ([(0.0, 11, "0F"), (0.5, 12, "04"), (1.0, 11, "0F")], [])
+    def reference(*_):
+        return {1: [(0.0, 11, "0F"), (0.5, 12, "04"), (1.0, 11, "0F")]}
 
-    monkeypatch.setattr("musedashcustom.album.validate", reference)
+    monkeypatch.setattr("scripts.check_upstream.native_charts", reference)
     record = dict(Code="0F", Lane=1, Time=2, Hold=1)
     observed = {
         "1": dict(
@@ -22,13 +22,13 @@ def test_comparison_detects_lane_and_length_errors(monkeypatch):
             notes=[dict(Code="10"), record, dict(Code="04", Lane=0, Time=2.5, Hold=0)],
         )
     }
-    compare(Path("a.mdm"), observed, 3)
+    compare(Path("a.mdm"), observed, 3, native="local")
     record["Lane"] = 0
     with pytest.raises(ValueError, match="音符映射"):
-        compare(Path("a.mdm"), observed, 3)
+        compare(Path("a.mdm"), observed, 3, native="local")
     record.update(Lane=1, Hold=0.9)
     with pytest.raises(ValueError, match="时间偏差"):
-        compare(Path("a.mdm"), observed, 3)
+        compare(Path("a.mdm"), observed, 3, native="local")
 
 
 def test_native_reader_filters_supplements_and_preserves_chords(tmp_path, monkeypatch):
@@ -83,3 +83,27 @@ def test_native_pack_cross_checks_registration_order(monkeypatch):
     observed["items"] = []
     with pytest.raises(ValueError, match="shorter"):
         compare_pack(Path("tracks.mdp"), observed, 3, native="local")
+
+
+@pytest.mark.parametrize(
+    "notes",
+    [
+        [(1, 11, "0G")],
+        [(1, 11, "0E")],
+        [(1, 12, "0F"), (2, 12, "01"), (3, 12, "0F")],
+        [(1, 11, "0G"), (2, 12, "01"), (3, 11, "0G")],
+        [(1, 11, "01"), (0, 12, "01")],
+        [(float("nan"), 12, "01")],
+        [(0, 10, "01")],
+        [(0, 11, "99")],
+    ],
+)
+def test_invalid_readback_is_not_silently_compared(notes):
+    with pytest.raises(ValueError):
+        list(processed_notes(notes))
+
+
+def test_mash_is_one_gesture_with_duration():
+    assert list(processed_notes([(1, 11, "0G"), (2.5, 11, "0G")])) == [
+        ("0G", 11, 1, 1.5)
+    ]

@@ -1,5 +1,7 @@
+import argparse
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -59,3 +61,39 @@ def test_tempo_case_lists_keep_the_seeded_regression():
     cases = list(randomized_cases(42))
     assert len(cases) == 256
     assert ("backbeat", 80.63, 68072809, 82) in cases
+
+
+def test_synthetic_inputs_match_native_pcm_contract():
+    from scripts.measure_onsets import RATE, sample
+    from scripts.rhythm_lab import song
+
+    pcm, targets = sample(120, "click")
+    assert RATE == 11_025
+    assert pcm.dtype == np.float32 and len(pcm) == RATE * 30
+    np.testing.assert_allclose(np.diff(targets), 0.5)
+    np.testing.assert_array_equal(song("rock", 83.5, 42), song("rock", 83.5, 42))
+
+
+def test_default_and_explicit_native_paths(tmp_path, monkeypatch, capsys):
+    from scripts import measure_onsets as lab
+
+    candidate = tmp_path / "candidate"
+    reference = tmp_path / "reference"
+    monkeypatch.setattr(lab, "EXAMPLE", candidate)
+    monkeypatch.setattr(sys, "argv", ["measure_onsets.py"])
+    with pytest.raises(SystemExit) as err:
+        lab.analysis_args(argparse.ArgumentParser())
+    assert err.value.code == 2
+    assert lab.BUILD in capsys.readouterr().err
+
+    candidate.touch()
+    reference.touch()
+    args, _ = lab.analysis_args(argparse.ArgumentParser())
+    assert args.native == candidate and args.compare is None
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["measure_onsets.py", "--native", str(reference), "--compare", str(candidate)],
+    )
+    args, _ = lab.analysis_args(argparse.ArgumentParser())
+    assert (args.native, args.compare) == (reference, candidate)

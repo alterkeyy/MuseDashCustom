@@ -1,8 +1,11 @@
+import subprocess
+
 import numpy as np
 import pytest
 
-from musedashcustom.audio import RATE, analyze
-from scripts.measure_onsets import sample
+from scripts.measure_onsets import BUILD, EXAMPLE, RATE, native_analyzer, sample
+
+pytestmark = pytest.mark.skipif(not EXAMPLE.is_file(), reason=f"请先运行 {BUILD}")
 
 
 @pytest.mark.parametrize(
@@ -11,7 +14,7 @@ from scripts.measure_onsets import sample
 @pytest.mark.parametrize("bpm", [77, 137.5, 160])
 def test_onset_alignment_and_beat_octave(mode, bpm):
     pcm, targets = sample(bpm, mode)
-    estimate, events = analyze(pcm)
+    estimate, events = native_analyzer(EXAMPLE)(pcm)
     times = np.array([t for t, _, _ in events])
     error = np.abs(times[:, None] - targets).min(axis=0)
     assert estimate == pytest.approx(bpm, abs=0.3)
@@ -23,5 +26,6 @@ def test_onset_alignment_and_beat_octave(mode, bpm):
 @pytest.mark.parametrize("frequency", [50, 110, 220, 440, 1000, 2000])
 def test_sustained_unmodulated_sine_is_not_a_song(frequency):
     pcm = np.sin(2 * np.pi * frequency * np.arange(8 * RATE) / RATE).astype(np.float32)
-    with pytest.raises(ValueError, match="单音"):
-        analyze(pcm)
+    with pytest.raises(subprocess.CalledProcessError) as exc:
+        native_analyzer(EXAMPLE)(pcm)
+    assert "单音" in exc.value.stderr.decode()

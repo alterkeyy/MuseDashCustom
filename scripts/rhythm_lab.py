@@ -9,8 +9,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from musedashcustom.audio import RATE, analyze
-from scripts.measure_onsets import analysis_args
+from scripts.measure_onsets import RATE, analysis_args
 
 STYLES = (
     "quarter",
@@ -77,7 +76,7 @@ def song(style, bpm, seed, beats=56):
     return audio / np.max(np.abs(audio))
 
 
-def measure(seed, tempos=TEMPOS, analyzer=analyze):
+def measure(seed, tempos=TEMPOS, *, analyzer):
     total = 0
     right = 0
     for style in STYLES:
@@ -109,7 +108,7 @@ def randomized_cases(seed):
             yield style, bpm, sound_seed, int(rng.integers(22, 89))
 
 
-def randomized(seed, analyzer=analyze):
+def randomized(seed, analyzer):
     total = 0
     for style, cases in groupby(randomized_cases(seed), key=lambda case: case[0]):
         misses = []
@@ -135,10 +134,6 @@ if __name__ == "__main__":
     if args.randomized:
         randomized(args.seed, analyzer)
     elif args.holdout:
-        measure(
-            args.seed,
-            HOLDOUT,
-            analyzer,
-        )
+        measure(args.seed, HOLDOUT, analyzer=analyzer)
     else:
         measure(args.seed, analyzer=analyzer)

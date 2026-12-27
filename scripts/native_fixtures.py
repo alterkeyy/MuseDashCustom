@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from musedashcustom.demo import synthesize
+from examples.orbit import synthesize
 
 
 def dense_project(source: Path, dest: Path):
