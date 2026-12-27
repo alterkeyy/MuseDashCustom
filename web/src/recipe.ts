@@ -61,6 +61,7 @@ export function pendingRecipe(
 
 export const styles: Record<string, string> = {
   phrases: "乐句编排",
+  structure:"段落呼应",
   balanced: "均衡",
   mirror: "镜像",
   alternate: "上下交替",

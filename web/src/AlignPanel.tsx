@@ -30,6 +30,7 @@ export type PreviewAlignment = (
   params: Params,
 ) => Promise<AlignedTrial | undefined>;
 type Props = {
+  suggested?: number | null;
   a: number;
   b: number;
   level: number;
@@ -41,6 +42,7 @@ type Props = {
 };
 
 export function AlignPanel({
+  suggested,
   a,
   b,
   level,
@@ -140,7 +142,9 @@ export function AlignPanel({
               disabled={!snap}
               checked={params.anchorMs !== undefined}
               onChange={(e) =>
-                patch({ anchorMs: e.target.checked ? a : undefined })
+                patch({
+                  anchorMs: e.target.checked ? (suggested ?? a) : undefined,
+                })
               }
             />
             指定局部首拍
@@ -154,7 +158,11 @@ export function AlignPanel({
               onChange={(anchorMs) => patch({ anchorMs })}
             />
           ) : (
-            <span>以选区内的一拍为基准，其他变速段保持原网格</span>
+            <span>
+              {suggested != null
+                ? "建议用强起音 " + clock(suggested / 1000) + " 作为基准"
+                : "以选区内的一拍为基准，其他变速段保持原网格"}
+            </span>
           )}
         </div>
         <p>

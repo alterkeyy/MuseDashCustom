@@ -110,6 +110,8 @@ pub fn compose(
         &manual
     };
     let hits = select(src, cfg, level, duration);
+    let sections =
+        (cfg.style == "structure").then(|| crate::structure::analyze(src, cfg, duration));
     let has = |key: &str| {
         cfg.features.iter().any(|f| f == key) || cfg.special && matches!(key, "holds" | "gears")
     };
@@ -144,8 +146,13 @@ pub fn compose(
         match cfg.style.as_str() {
             "alternate" => lane = 12 - (i % 2) as u8,
             "mirror" => lane = 23 - lane,
-            "phrases" => {
-                lane = patterns[(t / beat / 8.) as usize % 4][i % 4];
+            "structure" | "phrases" => {
+                lane = if let Some(rows) = &sections {
+                    let section = &rows[((t / beat / 8.) as usize).min(rows.len() - 1)];
+                    crate::structure::lane(section, t / beat, level)
+                } else {
+                    patterns[(t / beat / 8.) as usize % 4][i % 4]
+                };
                 if notes.last().is_some_and(|n| n.1 == lane) {
                     streak += 1;
                 } else {

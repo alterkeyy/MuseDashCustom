@@ -148,7 +148,7 @@ impl Settings {
         ensure!(
             matches!(
                 self.style.as_str(),
-                "phrases" | "balanced" | "mirror" | "alternate" | "treble" | "bass"
+                "structure" | "phrases" | "balanced" | "mirror" | "alternate" | "treble" | "bass"
             ) && self.features.iter().all(|k| FEATURES.contains(&k.as_str())),
             "未知分轨风格或玩法"
         );

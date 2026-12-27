@@ -491,6 +491,10 @@ export function Dialogs({
         "选区节拍校准",
         <Suspense fallback={<p>准备选区…</p>}>
           <AlignPanel
+            suggested={
+              song?.sections.find((s) => s.a === popup.a && s.b === popup.b)
+                ?.anchor
+            }
             {...popup}
             level={level}
             audition={playTrial}

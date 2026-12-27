@@ -1,9 +1,10 @@
-import type { Note, Snapshot } from "./model";
+import type { Note, Snapshot, SongSection } from "./model";
 
 export type EditResult = Pick<Snapshot, "history" | "offset"> &
   Partial<
     Pick<Snapshot, "settings" | "charts" | "grids" | "protected_ranges">
   > & {
+    sections?: SongSection[];
     note?: {
       level: number;
       remove: number | null;

@@ -4,6 +4,7 @@ import type { Target } from "./Variation";
 import { styles, features } from "./recipe";
 import { DensityControls } from "./DensityControls";
 import { Protections } from "./Protections";
+import { Sections } from "./Sections";
 import { Bookmarks } from "./Bookmarks";
 import * as Tabs from "@radix-ui/react-tabs";
 import {
@@ -657,6 +658,7 @@ export function Inspector({
           </div>
           <p>可切换难度再粘贴。区间不能截断长按或连打，冲突时保留已有音符。</p>
         </section>
+        <Sections rows={song.sections} select={selectRegion} marker={m.a} />
         <Protections
           level={level}
           spans={spans}
