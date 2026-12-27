@@ -3,7 +3,7 @@ use crate::{dsp::percentile, model::*};
 use anyhow::{ensure, Result};
 
 pub struct Phrase {
-    duration: f64,
+    pub(crate) duration: f64,
     notes: Chart,
 }
 

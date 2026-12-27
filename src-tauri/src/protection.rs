@@ -64,13 +64,22 @@ impl Project {
     pub fn with_protection(&self, level: u8, a: u32, b: u32, duration: f64) -> Result<Vec<Window>> {
         ensure!((1..=3).contains(&level), "请选择有效难度");
         let requested = Window::selected(a, b, duration, self.settings.offset)?;
+        let merged = self.extended(level, &[requested])?;
+        ensure!(
+            self.protected_ranges.get(&level) != Some(&merged),
+            "这段时间已有保护"
+        );
+        Ok(merged)
+    }
+
+    pub(crate) fn extended(&self, level: u8, windows: &[Window]) -> Result<Vec<Window>> {
         let existing = self
             .protected_ranges
             .get(&level)
             .map(Vec::as_slice)
             .unwrap_or_default();
         let mut ordered = existing.to_vec();
-        ordered.push(requested);
+        ordered.extend_from_slice(windows);
         ordered.sort_unstable();
         let mut merged: Vec<Window> = vec![];
         for range in ordered {
@@ -80,7 +89,6 @@ impl Project {
                 merged.push(range);
             }
         }
-        ensure!(existing != merged, "这段时间已有保护");
         ensure!(merged.len() <= MAX_RANGES, "每个难度最多保留 256 个保护区");
         Ok(merged)
     }

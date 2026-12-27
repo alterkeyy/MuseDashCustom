@@ -85,6 +85,7 @@ await withStudio(
       keys: "DK",
       reverse: true,
       reduceMotion: true,
+      protectEdits: true,
       snap: 3,
       span: 4,
     });

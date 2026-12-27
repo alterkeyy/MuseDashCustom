@@ -8,6 +8,7 @@ export const themes = ["dark", "light", "system"] as const;
 export type Preferences = {
   theme: (typeof themes)[number];
   reduceMotion: boolean;
+  protectEdits: boolean;
   keys: (typeof bindings)[number];
   reverse: boolean;
   snap: (typeof subdivisions)[number];
@@ -16,6 +17,7 @@ export type Preferences = {
 export const defaults: Preferences = {
   theme: "dark",
   reduceMotion: false,
+  protectEdits: true,
   keys: "FJ",
   reverse: false,
   snap: 4,
@@ -32,6 +34,7 @@ export function restorePreferences(raw: string | null): Preferences {
       theme: themes.find((item) => item === p.theme) ?? defaults.theme,
       keys: bindings.find((item) => item === p.keys) ?? defaults.keys,
       reverse: p.reverse === true,
+      protectEdits: p.protectEdits !== false,
       reduceMotion: p.reduceMotion === true,
       snap: subdivisions.find((item) => item === p.snap) ?? defaults.snap,
       span: spans.find((item) => item === p.span) ?? defaults.span,

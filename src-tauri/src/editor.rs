@@ -182,6 +182,7 @@ pub enum Edit {
 }
 
 enum Change {
+    Guarded(Box<Change>, Box<Change>),
     Protections(u8, Vec<Window>),
     Draft(bool),
     Point(u8, PointChange),
@@ -193,6 +194,7 @@ enum Change {
 impl Change {
     fn impact(&self) -> Impact {
         match self {
+            Self::Guarded(op, _) => op.impact(),
             Self::Protections(..) => Impact::Protections,
             Self::Draft(_) => Impact::Draft,
             Self::Point(level, point) => Impact::Note {
@@ -208,6 +210,7 @@ impl Change {
     }
     fn size(&self) -> usize {
         match self {
+            Self::Guarded(op, locks) => op.size() + locks.size(),
             Self::Protections(_, ranges) => ranges.len(),
             Self::Point(..) => 2,
             Self::Chart(_, c) => c.len(),
@@ -217,6 +220,10 @@ impl Change {
     }
     fn swap(&mut self, p: &mut Project, duration: f64) -> Result<()> {
         match self {
+            Self::Guarded(op, locks) => {
+                op.swap(p, duration)?;
+                locks.swap(p, duration)?;
+            }
             Self::Protections(level, protected) => {
                 let previous = p.protected_ranges.remove(level).unwrap_or_default();
                 if !protected.is_empty() {
@@ -295,8 +302,28 @@ impl History {
     }
     /// Report precisely the state affected by this step, including inverse edits.
     pub fn apply(&mut self, doc: &mut Document, edit: Edit, stop: &AtomicBool) -> Result<Impact> {
+        self.apply_mode(doc, edit, stop, false)
+    }
+    pub(crate) fn apply_mode(
+        &mut self,
+        doc: &mut Document,
+        edit: Edit,
+        stop: &AtomicBool,
+        guard: bool,
+    ) -> Result<Impact> {
         let p = &mut doc.project;
-        let change = match edit {
+        let region = match &edit {
+            Edit::Region { level, a, b, .. } => Some((*level, *a, *b)),
+            Edit::Paste { level, at } => self.clip.as_ref().map(|clip| {
+                (
+                    *level,
+                    (at * 1000.).round() as u32,
+                    ((at + clip.duration) * 1000.).round() as u32,
+                )
+            }),
+            _ => None,
+        };
+        let mut change = match edit {
             Edit::Protect { level, a, b } => {
                 let ranges = p.with_protection(level, a, b, doc.duration)?;
                 let mut c = Change::Protections(level, ranges);
@@ -392,6 +419,43 @@ impl History {
                 Change::Rebuild(charts, Box::new(original))
             }
         };
+        if guard {
+            let p = &mut doc.project;
+            // Validate the combined lock set before committing either half to history.
+            let mut windows = Vec::new();
+            let offset = p.settings.offset;
+            let level = if let Change::Point(level, point) = &change {
+                let limit = (doc.duration * 1000.).round() as i32;
+                for item in [&point.before, &point.after].into_iter().flatten() {
+                    let Gesture(t, _, _, end) = &item.value;
+                    let left = ((*t * 1000.).floor() as i32 - 125).clamp(0, limit - 250);
+                    let right = ((*end * 1000.).ceil() as i32 + 125).clamp(left + 250, limit);
+                    windows.push(Window(left - offset, right - offset));
+                }
+                Some(*level)
+            } else if let Some((level, a, b)) = region {
+                windows.push(Window(a as i32 - offset, b as i32 - offset));
+                Some(level)
+            } else {
+                None
+            };
+            if let Some(level) = level {
+                let merged = match p.extended(level, &windows) {
+                    Ok(merged) => merged,
+                    Err(err) => {
+                        change.swap(p, doc.duration)?;
+                        return Err(
+                            err.context("自动保护已达上限，编辑未生效。请合并保护区或关闭自动保护")
+                        );
+                    }
+                };
+                if p.protected_ranges.get(&level) != Some(&merged) {
+                    let mut locks = Change::Protections(level, merged);
+                    locks.swap(p, doc.duration)?;
+                    change = Change::Guarded(Box::new(change), Box::new(locks));
+                }
+            }
+        }
         self.future.clear();
         let impact = change.impact();
         self.push(change);

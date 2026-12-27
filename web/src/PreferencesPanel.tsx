@@ -67,6 +67,18 @@ export function PreferencesPanel({ close }: { close: () => void }) {
             />
             减少界面动效
           </label>
+          <label
+            className="tick"
+            title="绘制、移动、删除、镜像和粘贴时保护改动区域。已有保护可在定位页解除。"
+          >
+            <input
+              type="checkbox"
+              aria-label="自动保护手改"
+              checked={draft.protectEdits}
+              onChange={(e) => patch({ protectEdits: e.target.checked })}
+            />
+            自动保护手改音符与留白
+          </label>
         </section>
         <section>
           <h3>时间轴与录入</h3>

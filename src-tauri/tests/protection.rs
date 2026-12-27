@@ -188,3 +188,28 @@ fn cli_protection_applies_during_rebuild_and_follows_offset() -> Result<()> {
     assert!(!at("no.mdc").exists());
     Ok(())
 }
+
+#[test]
+fn manual_move_and_guard_are_one_history_unit() -> anyhow::Result<()> {
+    let mut s = Session::default();
+    let opened = send(&mut s, json!({"type":"open","path":null}))?;
+    let old = opened["charts"]["3"][0].clone();
+    let mut value = old.clone();
+    value[0] = json!(0.30);
+    value[3] = json!(0.30);
+    value[2] = json!("01");
+    let result = send(
+        &mut s,
+        json!({"type":"edit","guard":true,"edit":{"op":"note","level":3,"index":0,"value":value}}),
+    )?;
+    assert_eq!(result["protected_ranges"]["3"], json!([[0, 425]]));
+    let undo = edit(&mut s, json!({"op":"undo"}))?;
+    assert_eq!(undo["protected_ranges"], json!({}));
+    assert_eq!(undo["note"]["insert"]["value"], old);
+    let redo = edit(&mut s, json!({"op":"redo"}))?;
+    assert_eq!(redo["protected_ranges"], result["protected_ranges"]);
+    let settings = opened["settings"].clone();
+    let next = edit(&mut s, json!({"op":"regenerate","settings":settings}))?;
+    assert_eq!(next["charts"]["3"][0], value);
+    Ok(())
+}

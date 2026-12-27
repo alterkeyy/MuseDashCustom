@@ -790,3 +790,12 @@ test("a checksum comparison needs one complete hexadecimal digest", () => {
     remember(unavailable, { ...prior, checksum: "e".repeat(64) })[0].changed,
   );
 });
+
+test("edits are protected unless the user explicitly opts out", () => {
+  assert.equal(restorePreferences(null).protectEdits, true);
+  assert.equal(restorePreferences('{"theme":"light"}').protectEdits, true);
+  assert.equal(
+    restorePreferences('{"protectEdits":false}').protectEdits,
+    false,
+  );
+});

@@ -89,13 +89,18 @@ fn main() -> Result<()> {
             let index = count.checked_sub(1).context("empty chart")?;
             sample(args.rounds, || {
                 let deletion = send(Request::Edit {
+                    guard: true,
                     edit: Edit::Note {
                         level: 3,
                         index: Some(index),
                         value: None,
                     },
                 })?;
-                Ok(deletion + send(Request::Edit { edit: Edit::Undo })?)
+                Ok(deletion
+                    + send(Request::Edit {
+                        guard: true,
+                        edit: Edit::Undo,
+                    })?)
             })?
         }
     };

@@ -60,7 +60,7 @@ import { generation, initialRecipe, pendingRecipe } from "./recipe";
 import { DialogHost } from "./DialogHost";
 
 function App() {
-  const { scheme } = useAppearance();
+  const { scheme, preferences } = useAppearance();
   const [song, setSong] = useState<Song | null>(null),
     [level, setLevel] = useState(3);
   const [picking, setPicking] = useState(false);
@@ -265,7 +265,7 @@ function App() {
     if (path) current.current.openFile(path, advanced);
   }
   function edit(edit: object) {
-    return commit({ type: "edit", edit });
+    return commit({ type: "edit", edit, guard: preferences.protectEdits });
   }
   function tryChart(target: Target) {
     if (!song || active.current) return;

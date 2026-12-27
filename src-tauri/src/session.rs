@@ -76,6 +76,8 @@ pub enum Request {
         taps: Vec<f64>,
     },
     Edit {
+        #[serde(default)]
+        guard: bool,
         edit: Edit,
     },
     Cover {
@@ -166,7 +168,11 @@ fn snapshot(doc: &Document, history: &History, impact: Impact) -> Result<Value> 
     let mut result = json!({"history":history.available(),"offset":doc.project.settings.offset});
     if matches!(
         impact,
-        Impact::Protections | Impact::Rebuilt | Impact::AllCharts
+        Impact::Protections
+            | Impact::Rebuilt
+            | Impact::AllCharts
+            | Impact::Note { .. }
+            | Impact::Level(_)
     ) {
         result["protected_ranges"] = serde_json::to_value(doc.project.visible_protections())?;
     }
@@ -456,9 +462,9 @@ impl Session {
                 Ok(Value::Null)
             }
             Request::Tap { taps } => Ok(json!(crate::phrase::tap_tempo(&taps)?)),
-            Request::Edit { edit } => {
+            Request::Edit { edit, guard } => {
                 let doc = active?;
-                let impact = self.history.apply(doc, edit, stop)?;
+                let impact = self.history.apply_mode(doc, edit, stop, guard)?;
                 snapshot(doc, &self.history, impact)
             }
             Request::Cover { path, embedded } => {
