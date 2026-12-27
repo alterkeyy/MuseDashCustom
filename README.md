@@ -15,7 +15,7 @@ sudo pacman -U ./musedashcustom-bin-1.0.0-1-x86_64.pkg.tar.zst
 musedash-studio
 ```
 
-AUR 收录后也可执行 `yay -S musedashcustom-bin`，两种安装方式任选其一。
+使用 [AUR 配方](https://aur.archlinux.org/packages/musedashcustom-bin) 可执行 `yay -S musedashcustom-bin`，两种安装方式任选其一。
 
 **其他 Linux 发行版** 下载 [Linux x64 便携包](https://github.com/alterkeyy/MuseDashCustom/releases/download/v1.0.0/MuseDashCustom-1.0.0-linux-x64.tar.gz)，准备 GTK 3、WebKitGTK 4.1、GStreamer、FFmpeg 和 ffprobe。完整解压后启动。
 

@@ -2,7 +2,7 @@
 
 ## 原生工作室开发入口
 
-依赖、命令和交付步骤见 [Tauri 工作室](NATIVE.md#源码构建)，模块边界见 [架构](ARCHITECTURE.md)。先构建 `web/dist` 再做桌面目标检查，独立命令行不需要前端资源。提交 `Cargo.lock` 和 `package-lock.json`，不提交构建产物。Windows 和 Ubuntu 的构建工作流为 `.github/workflows/native.yml`，本地运行不代表托管 CI 已通过。
+依赖、命令和交付步骤见 [Tauri 工作室](NATIVE.md#源码构建)，模块边界见 [架构](ARCHITECTURE.md)。先构建 `web/dist` 再做桌面目标检查，独立命令行不需要前端资源。提交 `Cargo.lock` 和 `package-lock.json`，不提交构建产物。默认检查 Ubuntu，手动运行时可选 Windows。原生工作流为 `.github/workflows/native.yml`，本地运行不代表托管 CI 已通过。
 
 ## 校验版本与本地交付
 
@@ -11,7 +11,7 @@
 从干净提交打包。示例命令在仓库根目录执行，目标目录必须尚不存在。用 Python 3.11 以上的标准库校验完整目录，无需运行其中的程序。
 
 ```sh
-npm run release:native -- dist/checkpoint --history
+npm run release:native -- dist/checkpoint
 python3 scripts/verify_native.py dist/checkpoint --commit "$(git rev-parse HEAD)"
 ```
 
@@ -19,12 +19,27 @@ python3 scripts/verify_native.py dist/checkpoint --commit "$(git rev-parse HEAD)
 
 独立校验器对照内外两层 SHA-256 清单、源码版本及提交号、各平台示例、文件类型、压缩包成员和解压目录。它不解压用户文件，也不验证发布方身份。对外传递时仍需经可信渠道核对来源。原生打包脚本不会推送仓库、创建标签或发布 Release。
 
+## Arch Linux 交付
+
+Linux x64 发布脚本使用 GNU tar，映射 Rust 编译路径并从本地锁定依赖生成第三方许可清单。首次打包前先用 npm ci 和原生构建准备依赖。公开包不附 Git 历史。保持发布目录只含校验器认可的文件，Arch 包单独存放。以下命令用普通用户执行，示例中的交付目录已通过上一节的校验。
+
+```sh
+archive="$PWD/dist/checkpoint/MuseDashCustom-1.0.0-linux-x64.tar.gz"
+recipe="$PWD/dist/arch-1.0.0"
+bash packaging/arch/build.sh "$archive" "$recipe"
+bash packaging/arch/verify.sh --smoke "$recipe"/*.pkg.tar.zst
+```
+
+build.sh 通过 prepare.sh 生成配方，并离线调用 makepkg。公开二进制包的 .BUILDINFO 只保留打包工具与直接依赖的实际版本，不含整机软件列表。这是本机打包，未经过洁净 chroot。AUR 用户构建时使用各自的 makepkg 设置。
+
+verify.sh 可追加旧包绝对路径检查升级和回退。省略旧包时使用合成历史夹具。脚本使用隔离的 pacman 根目录，不执行系统钩子。只对可信的新包使用 --smoke。公开分发前检查归档属主、.BUILDINFO、.PKGINFO 和二进制中的本地路径。发布后从公开 URL 下载并复核 SHA-256。AUR 仓库仅提交 PKGBUILD、.SRCINFO 和配方 LICENSE。
+
 ## 实机验收套件
 
 先校验便携目录。用本次构建的可信 CLI 和工作区的 Python 3.11 以上环境运行下例。NumPy 只用于仓库自带的合成曲 Aurora。实际制谱、变速、打包与深检均由 Rust CLI 执行。不要把来历不明的可执行文件交给脚本。
 
 ```sh
-python3 scripts/playtest_kit.py --binary src-tauri/target/release/mdc --product dist/checkpoint/MuseDashCustom-0.6.0-alpha.2-linux-x64 --output dist/Playtest.zip
+python3 scripts/playtest_kit.py --binary src-tauri/target/release/mdc --product dist/checkpoint/MuseDashCustom-1.0.0-linux-x64 --output dist/Playtest.zip
 ```
 
 脚本从已校验的构建中复制 Orbit，生成 Aurora 的三档谱面并核对两处变速，再打包为原样嵌入两首单曲的 Studio-Sessions.mdp。按两平台生成 18 行待验收记录。脚本不读取 Steam 路径，不覆盖已有 ZIP。实际使用同一次构建的文件，独立重生成的 Vorbis 容器可能有不同摘要。
@@ -112,7 +127,7 @@ python -m build --wheel
 python -m PyInstaller --clean --noconfirm --onedir --name MuseDashCustom launch.py
 ```
 
-在目标操作系统分别执行打包。Windows 运行 dist/MuseDashCustom/MuseDashCustom.exe，Linux 运行 dist/MuseDashCustom/MuseDashCustom。分发整个目录，FFmpeg 和 ffprobe 需在 PATH 或可执行文件旁。Linux CI 另调用 scripts/appimage.sh。手动运行前需要 appimagetool 和已有的 PyInstaller 目录产物。GitHub Actions 配置位于 .github/workflows/verify.yml，运行两平台测试及打包后 CLI 冒烟检查。没有自动发布步骤。
+在目标操作系统分别执行打包。Windows 运行 dist/MuseDashCustom/MuseDashCustom.exe，Linux 运行 dist/MuseDashCustom/MuseDashCustom。分发整个目录，FFmpeg 和 ffprobe 需在 PATH 或可执行文件旁。Linux CI 另调用 scripts/appimage.sh。手动运行前需要 appimagetool 和已有的 PyInstaller 目录产物。GitHub Actions 配置位于 .github/workflows/verify.yml，默认运行 Linux 测试及打包后 CLI 冒烟检查。没有自动发布步骤。
 
 ## 本地 Git
 
@@ -148,7 +163,7 @@ gameplay.py 统一处理对象分组、双押、持续段、冲突检查、整�
 
 ### CI 检查范围
 
-verify.yml 在 Linux 的 Python 3.11、3.12、3.14 和 Windows 的 3.12 上执行校验，原生构建目标使用 3.12。保留已解析包名版本清单。Linux 3.12 任务向 pip-audit 提交第三方包名与版本检查公告，排除本地项目名。若网络或服务异常请单独检查任务日志，禁止把未完成的审计记为通过。
+verify.yml 在 Linux 的 Python 3.11、3.12、3.14 上执行校验，手动运行时可选 Windows 3.12，原生构建目标使用 3.12。保留已解析包名版本清单。Linux 3.12 任务向 pip-audit 提交第三方包名与版本检查公告，排除本地项目名。若网络或服务异常请单独检查任务日志，禁止把未完成的审计记为通过。
 
 Actions 固定到提交。CI 从 GitHub 获取连续构建发布中的 AppImage 工具和运行时，逐个核对 GitHub 提供的 SHA-256 后再调用。缺少摘要、下载不一致均会失败。该校验不提供跨时间版本锁定或独立签名保证。仅测试过资源校验器的本地模拟分支。
 

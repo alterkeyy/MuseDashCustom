@@ -4,7 +4,7 @@
 
 ## 运行
 
-Arch Linux 下载 [安装包](https://github.com/alterkeyy/MuseDashCustom/releases/download/v1.0.0/musedashcustom-bin-1.0.0-1-x86_64.pkg.tar.zst) 后执行 `sudo pacman -U ./musedashcustom-bin-1.0.0-1-x86_64.pkg.tar.zst`。AUR 收录后也可使用 `yay -S musedashcustom-bin`。安装后从应用菜单或用 `musedash-studio` 启动，示例在 `/usr/share/musedashcustom-bin/examples/`。先复制到可写目录再编辑。
+Arch Linux 下载 [安装包](https://github.com/alterkeyy/MuseDashCustom/releases/download/v1.0.0/musedashcustom-bin-1.0.0-1-x86_64.pkg.tar.zst) 后执行 `sudo pacman -U ./musedashcustom-bin-1.0.0-1-x86_64.pkg.tar.zst`。通过 [AUR](https://aur.archlinux.org/packages/musedashcustom-bin) 也可使用 `yay -S musedashcustom-bin`。安装后从应用菜单或用 `musedash-studio` 启动，示例在 `/usr/share/musedashcustom-bin/examples/`。先复制到可写目录再编辑。
 
 使用 [Linux 便携包](https://github.com/alterkeyy/MuseDashCustom/releases/download/v1.0.0/MuseDashCustom-1.0.0-linux-x64.tar.gz) 时，完整解压后在包目录执行 `./start.sh`。下文的 `./mdc` 和 `./musedash-studio` 适用于便携包，系统安装后请去掉 `./` 前缀。应用会优先使用可执行文件旁边的媒体工具，然后查询 PATH。请只在可信目录下运行。
 

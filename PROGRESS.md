@@ -1,6 +1,6 @@
 # 开发记录
 
-最新交付为 0.6.0-alpha.2，基于 dev/studio-performance-ui 的 35b1c63。见[交付复核](docs/VERIFICATION.md)和[待验收项](TODO.md)。交付工作区使用 .localgit，标准克隆直接使用 git。历史记录按开发顺序保留，最新进度在文末。
+本轮为 Linux x86-64 1.0.0，记录见文末。上一版 0.6.0-alpha.2 基于 dev/studio-performance-ui 的 35b1c63。见[交付复核](docs/VERIFICATION.md)和[待验收项](TODO.md)。交付工作区使用 .localgit，标准克隆直接使用 git。历史记录按开发顺序保留，最新进度在文末。
 
 ## 接管基线
 
@@ -296,3 +296,12 @@
 
 - 35b1c63 · Windows、Linux、源码和 Git 历史包已构建。恢复至含空格的独立目录后核对 Git 对象、源码、清单及样谱，均通过。Linux 窗口 22 个场景通过，额外覆盖 11 种高 DPI 尺寸。Windows 在 Wine 中完成 12 步验收。版本与已执行范围见[交付复核](docs/VERIFICATION.md)。
 - dc0b7ba · 增加可单独重跑的 14 组视频、音轨及嵌入封面测试，在现有交付程序上全部通过。后续提交仅涉及验收工具及记录。下一步按[路线图](ROADMAP.md)在 Windows 主机与 Linux / Proton 游戏环境核对相同的试玩套件。保持实测与解析器结果分开，保留旧版依赖审计。
+
+
+## 2026-12-27 · 1.0.0 Linux x86-64
+
+- 基线为 aa0e28d，MIT 许可 a8ddd3b，Linux 自动检查和按需 Windows 工作流 b8db4d4。版本与 Arch 模板 cf13674，隔离安装检查 b0b0c20。
+- 6a29d1d 让手改事件与保护范围一起撤销。ac5ed90 支持局部节拍锚点及换轨、长按差异。ba72e3b 和 0c95322 按起音识别重复乐句，段落建议跟随已应用的速度设置。
+- Orbit 和 Aurora 各按 40%、80%、100%、140%、180% 预检、导出并深检。十个包的 30 档公共字段一致。另查长按配对、变速和同轨冲突。旧版 Python 本机回归 271 项通过。
+- 20402d8、2f3eea0 和 1ff7322 加入许可、路径映射、Linux 交付检查和 Arch 元数据限制。离线生成 48 个 npm 依赖与 308 个 Cargo 依赖的声明，缺失 0 项。
+- 发布产物按标签提交、BUILD.json 和 SHA256SUMS 核验。下一步优先在 Linux / Proton 记录游戏判定与结算。本轮不做 Windows 验收。实体设备延迟、真实分轨和 20 首授权样本盲选仍待验证。

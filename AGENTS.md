@@ -17,6 +17,8 @@
 
 ## Tauri 2 与 Rust
 
+- 1.0 主交付为 Linux x86-64。Windows 通过手动工作流选择。段落分析、局部锚点和保护范围变更须复测 test:sections、test:alignment、test:variation 和 test:timeline。发布跑 npm run test:release、scripts/verify_native.py 和隔离的 packaging/arch/verify.sh。公开包需检查第三方许可、归档属主与编译路径。
+
 - 新桌面与 CLI 统一走 src-tauri/src 的 Rust 库。保持 CLI 在 --no-default-features 下可构建。运行时不得回调历史 Python 实现。FFmpeg 和可选分轨保留独立进程，避免阻塞界面线程。
 - 更改歌曲字段同步核对 model.rs、document.rs、session.rs、bin/mdc.rs、web/src/model.ts 与 Inspector。草稿、当前编排、恢复副本和已导出文件分别计状态。编辑按整组处理，平移不能丢失手改音符。
 - 制谱参数同时核对 Rust 的 Generation 和 web/src/recipe.ts。新增可选工程信息优先放在 project.json 顶层，旧版 Python 会拒绝 settings 中的未知键。重开与首次启动回归用 npm run test:drafts、npm run test:startup。
