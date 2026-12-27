@@ -95,6 +95,12 @@ try {
   const launcher = windows ? "start.cmd" : "start.sh";
   copyFileSync(launcher, join(product, launcher));
   copyFileSync("LICENSE", join(product, "LICENSE"));
+  if (!windows) {
+    copyFileSync("src-tauri/icons/icon.png", join(product, "icon.png"));
+    for (const file of ["musedash-studio.desktop", "musedash-studio.xml"]) {
+      copyFileSync(join("packaging/arch", file), join(product, file));
+    }
+  }
   const guideAssets = copyManual(product);
   const mdc = (...args) =>
     run(join(product, "mdc" + suffix), args, {

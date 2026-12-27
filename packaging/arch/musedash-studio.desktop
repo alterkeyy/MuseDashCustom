@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=MuseDashCustom Studio
+GenericName=Rhythm chart editor
+GenericName[zh_CN]=音游谱面编辑器
+Comment=Create and edit local CustomAlbums charts
+Comment[zh_CN]=将本地音乐或视频制成 CustomAlbums 谱包
+Icon=musedash-studio
+Exec=musedash-studio %F
+Terminal=false
+Categories=AudioVideo;Audio;AudioVideoEditing;
+Keywords=music;rhythm;chart;CustomAlbums;MuseDash;
+MimeType=application/x-musedash-project;application/x-musedash-album;application/x-musedash-pack;audio/mpeg;audio/flac;audio/ogg;audio/x-wav;video/mp4;video/x-matroska;
+Actions=Blank;
+
+[Desktop Action Blank]
+Name=Empty workspace
+Name[zh_CN]=打开空白工作室
+Exec=musedash-studio --blank

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-musedash-project">
+    <comment>MuseDashCustom project</comment>
+    <comment xml:lang="zh_CN">MuseDashCustom 工程</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mdc"/>
+  </mime-type>
+  <mime-type type="application/x-musedash-album">
+    <comment>CustomAlbums chart</comment>
+    <comment xml:lang="zh_CN">CustomAlbums 单曲</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mdm"/>
+  </mime-type>
+  <mime-type type="application/x-musedash-pack">
+    <comment>CustomAlbums collection</comment>
+    <comment xml:lang="zh_CN">CustomAlbums 曲包</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mdp"/>
+  </mime-type>
+</mime-info>
