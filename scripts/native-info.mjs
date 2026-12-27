@@ -17,6 +17,22 @@ import {
 import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// Cargo accepts unit separators so a workspace path may contain spaces.
+// The later, more specific mapping wins when the checkout is under HOME.
+export function releaseFlags(env, home, checkout) {
+  const flags = env.CARGO_ENCODED_RUSTFLAGS
+    ? env.CARGO_ENCODED_RUSTFLAGS.split("\x1f")
+    : (env.RUSTFLAGS || "").split(" ").filter(Boolean);
+  for (const [dir, name] of [
+    [home, "/build"],
+    [checkout, "/src"],
+  ]) {
+    if (!dir || dir.includes("\x1f")) throw Error("构建目录无法映射");
+    flags.push("--remap-path-prefix=" + dir + "=" + name);
+  }
+  return flags.join("\x1f");
+}
+
 export function checkVersions(pkg, lock, tauri, cargo) {
   const version = pkg.version;
   if (

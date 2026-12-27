@@ -1,0 +1,52 @@
+{
+  "alloc-stdlib@0.3.0": {
+    "spdx": "BSD-3-Clause",
+    "commit": "0a81fd6928ea3b33c8cd484aa4575d50ffb98012",
+    "file": "alloc-BSD-3-Clause.txt",
+    "source": "https://github.com/dropbox/rust-alloc-no-stdlib/blob/0a81fd6928ea3b33c8cd484aa4575d50ffb98012/LICENSE",
+    "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae"
+  },
+  "dasp_frame@0.11.0": {
+    "spdx": "MIT OR Apache-2.0",
+    "commit": "221b81038c528bf3fc364a8ab5cc4b2e52f7dbfc",
+    "file": "dasp-MIT.txt",
+    "source": "https://github.com/RustAudio/dasp/blob/221b81038c528bf3fc364a8ab5cc4b2e52f7dbfc/LICENSE-MIT",
+    "sha256": "b1d6df41ed3aa96806e74c729444d7c121d90e6660a6aed01d298e03fde475a0"
+  },
+  "dasp_sample@0.11.0": {
+    "spdx": "MIT OR Apache-2.0",
+    "commit": "97c3bb9b2363c0b46ac1633858bf1054fd02a980",
+    "file": "dasp-MIT.txt",
+    "source": "https://github.com/RustAudio/dasp/blob/97c3bb9b2363c0b46ac1633858bf1054fd02a980/LICENSE-MIT",
+    "sha256": "b1d6df41ed3aa96806e74c729444d7c121d90e6660a6aed01d298e03fde475a0"
+  },
+  "dlopen2@0.8.2": {
+    "spdx": "MIT",
+    "commit": "cc80e4a0a90d499b677fdf7743699b4b3a43a989",
+    "file": "dlopen2-MIT.txt",
+    "source": "https://github.com/OpenByteDev/dlopen2/blob/cc80e4a0a90d499b677fdf7743699b4b3a43a989/LICENSE",
+    "sha256": "39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2"
+  },
+  "dlopen2_derive@0.4.3": {
+    "spdx": "MIT",
+    "commit": "cc80e4a0a90d499b677fdf7743699b4b3a43a989",
+    "file": "dlopen2-MIT.txt",
+    "source": "https://github.com/OpenByteDev/dlopen2/blob/cc80e4a0a90d499b677fdf7743699b4b3a43a989/LICENSE",
+    "sha256": "39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2"
+  },
+  "libappindicator-sys@0.10.0": {
+    "spdx": "Apache-2.0 OR MIT",
+    "commit": "d9cfa26a20f9f1f91869d0253acd7d5adeda9999",
+    "file": "libappindicator-MIT.txt",
+    "source": "https://github.com/tauri-apps/libappindicator-rs/blob/d9cfa26a20f9f1f91869d0253acd7d5adeda9999/LICENSE-MIT",
+    "sha256": "eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b"
+  },
+  "selectors@0.41.0": {
+    "spdx": "MPL-2.0",
+    "commit": "34d25f741765a0bdb894f8271852e633299352d8",
+    "file": "MPL-2.0.txt",
+    "source": "https://www.mozilla.org/media/MPL/2.0/index.815ca599c9df.txt",
+    "reference": "https://github.com/servo/stylo/blob/34d25f741765a0bdb894f8271852e633299352d8/selectors/lib.rs",
+    "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+  }
+}

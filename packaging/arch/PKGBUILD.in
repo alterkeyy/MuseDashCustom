@@ -1,4 +1,6 @@
 # Maintainer: MuseDashCustom contributors <alterkeyy@users.noreply.github.com>
+# Issues: https://github.com/alterkeyy/MuseDashCustom/issues
+# SPDX-License-Identifier: MIT
 pkgname=musedashcustom-bin
 pkgver=@VERSION@
 pkgrel=1
@@ -17,7 +19,7 @@ sha256sums=('@SHA256@')
 package() {
     cd "MuseDashCustom-$pkgver-linux-x64"
     install -Dm755 -t "$pkgdir/usr/bin/" mdc musedash-studio
-    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/" LICENSE THIRD_PARTY_NOTICES.txt
     install -Dm644 musedash-studio.desktop "$pkgdir/usr/share/applications/musedash-studio.desktop"
     install -Dm644 musedash-studio.xml "$pkgdir/usr/share/mime/packages/musedash-studio.xml"
     install -Dm644 icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/musedash-studio.png"

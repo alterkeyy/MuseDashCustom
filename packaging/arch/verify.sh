@@ -104,6 +104,7 @@ new_files() {
     grep -Fq 'application/x-musedash-album:*.mdm' "$XDG_DATA_HOME/mime/globs2"
     grep -Fq 'application/x-musedash-pack:*.mdp' "$XDG_DATA_HOME/mime/globs2"
     [[ -s "$data/icons/hicolor/512x512/apps/musedash-studio.png" ]]
+    [[ -s "$data/licenses/$name/THIRD_PARTY_NOTICES.txt" ]]
     [[ -s "$data/licenses/$name/LICENSE" && -s "$data/doc/$name/README.md" ]]
     [[ -s "$data/$name/examples/Orbit.mdc" && -s "$data/$name/examples/Orbit.mdm" ]]
 }

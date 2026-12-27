@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import {
+  releaseFlags,
   checkVersions,
   checkBinaryVersion,
   checksums,
@@ -130,3 +131,19 @@ test(
     }
   },
 );
+
+test("remap build paths without splitting encoded compiler arguments", () => {
+  const base = [
+    "--remap-path-prefix=/tmp/user=/build",
+    "--remap-path-prefix=/tmp/user/a b=/src",
+  ];
+  for (const env of [
+    { RUSTFLAGS: "-C opt-level=3" },
+    { CARGO_ENCODED_RUSTFLAGS: "-C\x1fopt-level=3", RUSTFLAGS: "ignored" },
+  ])
+    assert.deepEqual(
+      releaseFlags(env, "/tmp/user", "/tmp/user/a b").split("\x1f"),
+      ["-C", "opt-level=3", ...base],
+    );
+  assert.throws(() => releaseFlags({}, "/tmp", "bad\x1fpath"));
+});

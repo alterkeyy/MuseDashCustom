@@ -1,14 +1,18 @@
 // Build and verify an offline handoff from a clean checkout. No publishing.
+import { homedir } from "node:os";
+import { writeNotices } from "./native-notices.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
   nativeInfo,
+  releaseFlags,
   checkBinaryVersion,
   checksums,
   copyManual,
 } from "./native-info.mjs";
 import {
   copyFileSync,
+  readFileSync,
   existsSync,
   mkdirSync,
   rmSync,
@@ -73,6 +77,14 @@ const clean = async () => {
     throw Error("目录已存在，请指定新的交付目录");
 };
 await clean();
+if (process.platform === "linux") {
+  process.env.CARGO_ENCODED_RUSTFLAGS = releaseFlags(
+    process.env,
+    homedir(),
+    root,
+  );
+  delete process.env.RUSTFLAGS;
+}
 await run(process.execPath, [
   "node_modules/@tauri-apps/cli/tauri.js",
   "build",
@@ -87,7 +99,13 @@ try {
   const suffix = windows ? ".exe" : "";
   for (const binary of ["musedash-studio", "mdc"]) {
     const file = binary + suffix;
-    copyFileSync(join(targetDirectory, "release", file), join(product, file));
+    const binary = join(product, file);
+    copyFileSync(join(targetDirectory, "release", file), binary);
+    if (process.platform === "linux") {
+      const data = readFileSync(binary);
+      if ([root, homedir()].some((dir) => data.includes(dir + "/")))
+        throw Error(file + " 仍包含本机构建路径");
+    }
   }
   const localLoader = join(targetDirectory, "release", "WebView2Loader.dll");
   if (windows && existsSync(localLoader))
@@ -95,6 +113,14 @@ try {
   const launcher = windows ? "start.cmd" : "start.sh";
   copyFileSync(launcher, join(product, launcher));
   copyFileSync("LICENSE", join(product, "LICENSE"));
+  if (target === "linux-x64") {
+    const notices = await writeNotices(
+      join(product, "THIRD_PARTY_NOTICES.txt"),
+    );
+    if (notices.missing.length)
+      throw Error("第三方许可正文缺失 " + notices.missing.join(", "));
+    console.log("第三方许可清单", notices);
+  }
   if (!windows) {
     copyFileSync("src-tauri/icons/icon.png", join(product, "icon.png"));
     for (const file of ["musedash-studio.desktop", "musedash-studio.xml"]) {
@@ -167,7 +193,11 @@ try {
   );
   checksums(product, guideAssets);
   const archive = join(stage, name + (windows ? ".zip" : ".tar.gz"));
-  const flags = windows ? ["-a", "-cf"] : ["-czf"];
+  const flags = windows
+    ? ["-a", "-cf"]
+    : process.platform === "linux"
+      ? ["--owner=0", "--group=0", "--numeric-owner", "-czf"]
+      : ["-czf"];
   await run("tar", [...flags, archive, "-C", stage, name]);
   await run("tar", ["-tf", archive]);
   await git(

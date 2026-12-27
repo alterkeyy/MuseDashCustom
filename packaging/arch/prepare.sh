@@ -10,4 +10,5 @@ digest=$(sha256sum < "$archive")
 mkdir -- "$destination"
 cd "$destination"
 sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/${digest%% *}/g" "$root/PKGBUILD.in" > PKGBUILD
+cp -- "$root/../../LICENSE" LICENSE
 makepkg --printsrcinfo > .SRCINFO
