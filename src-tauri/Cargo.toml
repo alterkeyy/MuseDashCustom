@@ -1,6 +1,7 @@
 [package]
 name = "musedash-studio"
 version = "0.6.0-alpha.2"
+license = "MIT"
 edition = "2021"
 rust-version = "1.92"
 default-run = "musedash-studio"

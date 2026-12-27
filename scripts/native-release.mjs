@@ -94,6 +94,7 @@ try {
     copyFileSync(localLoader, join(product, "WebView2Loader.dll"));
   const launcher = windows ? "start.cmd" : "start.sh";
   copyFileSync(launcher, join(product, launcher));
+  copyFileSync("LICENSE", join(product, "LICENSE"));
   const guideAssets = copyManual(product);
   const mdc = (...args) =>
     run(join(product, "mdc" + suffix), args, {
@@ -230,6 +231,7 @@ try {
         2,
       ) + "\n",
     );
+    copyFileSync("LICENSE", join(folder, "LICENSE"));
     copyManual(folder);
     checksums(folder, guideAssets);
     await run("zip", ["-q", "-r", winName + ".zip", winName], { cwd: stage });
