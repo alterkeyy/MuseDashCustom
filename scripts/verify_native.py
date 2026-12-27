@@ -209,6 +209,20 @@ def verify(folder: Path, expected=None, version=None):
             "musedash-studio" + suffix,
             "start.cmd" if windows else "start.sh",
         } | SAMPLES
+        # Pre-1.0 handoffs did not include distribution notices or XDG integration.
+        if target == "linux-x64" and not current.startswith("0."):
+            public_files = {
+                "LICENSE",
+                "THIRD_PARTY_NOTICES.txt",
+                "musedash-studio.desktop",
+                "musedash-studio.xml",
+                "icon.png",
+            }
+            require(
+                public_files <= files.keys()
+                and all((product / key).stat().st_size for key in public_files),
+                "Linux 交付缺少许可或桌面集成文件",
+            )
         if target == "x86_64-pc-windows-gnu":
             required.add("WebView2Loader.dll")
         require(required <= files.keys(), "便携包缺少程序、启动器、示例或加载器")

@@ -183,3 +183,22 @@ def test_cross_build_cannot_omit_an_example_on_one_platform(tmp_path):
     product(tmp_path, True)
     with pytest.raises(ValueError, match="不同平台"):
         verify(tmp_path)
+
+
+def test_linux_stable_requires_notices_and_desktop_integration(tmp_path, monkeypatch):
+    monkeypatch.setitem(globals(), "VERSION", "1.0.0")
+    sources(tmp_path)
+    folder, _ = product(tmp_path, False)
+    with pytest.raises(ValueError, match="许可"):
+        verify(tmp_path)
+    for name in [
+        "LICENSE",
+        "musedash-studio.desktop",
+        "musedash-studio.xml",
+        "icon.png",
+    ]:
+        (folder / name).write_bytes(b"example")
+    (folder / "THIRD_PARTY_NOTICES.txt").touch()
+    manifest(folder)
+    with pytest.raises(ValueError, match="许可"):
+        verify(tmp_path)
