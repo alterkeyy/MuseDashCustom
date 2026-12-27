@@ -1,35 +1,47 @@
-# MuseDashCustom Studio
+# MuseDashCustom Studio 1.0.0
 
-将本地音乐或视频制成 [MDMods/CustomAlbums](https://github.com/MDMods/CustomAlbums) 自制谱包，面向 Windows 和 Linux。桌面工作室采用 Tauri 2、React 与 TypeScript，制谱、编辑、校验和导出由桌面与命令行共享同一套 Rust 代码。默认在本地离线处理，制作谱面无需安装游戏或 Proton。
+将本地音乐或视频制成 [MDMods/CustomAlbums](https://github.com/MDMods/CustomAlbums) 自制谱包，本次正式版面向 Linux x86-64。桌面工作室采用 Tauri 2、React 与 TypeScript，制谱、编辑、校验和导出由桌面与命令行共享同一套 Rust 代码。默认在本地离线处理，制作谱面无需安装游戏或 Proton。
 
-[下载 0.5.0 试用版](https://github.com/alterkeyy/MuseDashCustom/releases/tag/v0.5.0) · [使用与构建](docs/NATIVE.md) · [软件截图](#软件截图) · [格式与游戏验收](docs/COMPATIBILITY.md)
-
-**当前开发分支为 0.6.0-alpha.2。** 下方下载仍对应 0.5.0。分档密度、局部试编、对照试听、选区跟拍、变速练习谱、保护区和批量重试可在[源码构建](#从源码构建)中使用。
+[1.0.0 正式版](https://github.com/alterkeyy/MuseDashCustom/releases/tag/v1.0.0) · [使用与构建](docs/NATIVE.md) · [软件截图](#软件截图) · [格式与游戏验收](docs/COMPATIBILITY.md) · [MIT 许可证](LICENSE)
 
 ![Orbit 大师谱的双轨时间轴、波形和歌曲设置](docs/images/studio-06/editor.png)
 
+## 安装
+
+**Arch Linux** 可从发布页下载 [Arch 安装包](https://github.com/alterkeyy/MuseDashCustom/releases/download/v1.0.0/musedashcustom-bin-1.0.0-1-x86_64.pkg.tar.zst)，在下载目录执行以下命令。
+
+```sh
+sudo pacman -U ./musedashcustom-bin-1.0.0-1-x86_64.pkg.tar.zst
+musedash-studio
+```
+
+AUR 收录后也可执行 `yay -S musedashcustom-bin`，两种安装方式任选其一。
+
+**其他 Linux 发行版** 下载 [Linux x64 便携包](https://github.com/alterkeyy/MuseDashCustom/releases/download/v1.0.0/MuseDashCustom-1.0.0-linux-x64.tar.gz)，准备 GTK 3、WebKitGTK 4.1、GStreamer、FFmpeg 和 ffprobe。完整解压后启动。
+
+```sh
+tar -xzf MuseDashCustom-1.0.0-linux-x64.tar.gz
+cd MuseDashCustom-1.0.0-linux-x64
+./start.sh
+```
+
+本轮未测试 Windows。真实游戏内判定、音响延迟和谱面盲选仍待验证。
+
 ## 先试一首
-
-下载对应平台的便携包，完整解压后启动。两版都需要安装 FFmpeg 和 ffprobe。
-
-| 平台 | 下载 | 启动方式 | 运行环境 |
-| --- | --- | --- | --- |
-| Windows x64 | [ZIP](https://github.com/alterkeyy/MuseDashCustom/releases/download/v0.5.0/MuseDashCustom-0.5.0-windows-x64.zip) | 双击 `start.cmd` | WebView2 Runtime |
-| Linux x64 | [tar.gz](https://github.com/alterkeyy/MuseDashCustom/releases/download/v0.5.0/MuseDashCustom-0.5.0-linux-x64.tar.gz) | 执行 `./start.sh` | WebKitGTK 4.1、GTK 3、GStreamer |
-
-Linux 桌面已实测。Windows 包来自交叉编译，Windows 桌面实机、音响延迟和游戏内判定仍待验证。
 
 1. 启动会生成 32 秒的 Orbit 示例。按空格播放，切换简单、困难和大师，点击波形跳转。
 2. 拖入本地歌曲或点「打开」。多音轨视频、长文件截取和手动 BPM 在「工具 → 高级导入」。
 3. 「歌曲」中调整曲名、作者、谱师、封面、场景和难度。「制谱」中设置密度、玩法和速度。用长按画笔在轨道上拖动即可画出持续段。
 4. 保存 `.mdc` 便于继续编辑。「导出 MDM」会先检查音符和裁剪。确认后把 `.mdm` 原样放入已装好 CustomAlbums 的游戏目录下的 `Custom_Albums`。多首歌曲可打包为 `.mdp`。
 
-## 开发版可以怎么改谱
+## 怎么改谱
 
+- **让重复段落互相呼应。** 在制谱风格中选「段落呼应」，参考起音和能量相似的乐段编排。用「试编选区」比较修改前后的换轨和长按变化。
+- **保留手改和留白。** 偏好设置中的「自动保护手改音符与留白」默认开启。想让某段重新参与自动制谱，可在定位页解除保护。
 - **直接打开文件。** 将本地文件交给 `musedash-studio`，或用 `--blank` 从空白窗口开始。多个文件按类型进入批量制谱或组包清单。
 - **只重做副歌。** 选好难度，按住 Shift 在时间尺上拖出 A/B，点击「试编选区」。换个风格或密度，听一遍原谱和试编的击打提示，再决定是否应用。Ctrl+Z 可整次撤销。
 - **自己打出一段节奏。** 设置 A/B 后打开「选区跟拍」，用 F 和 J 敲出空中与地面音符。支持慢放、长按、双押和节拍吸附，预览满意再应用。
-- **局部校时。** 对一段手录或自动生成的音符做小幅平移和网格吸附。界面会显示移动组数、最大变化和保留原因。
+- **局部校时。** 对一段手录或自动生成的音符做小幅平移和网格吸附。勾选「指定局部首拍」可单独校正所在变速段的网格。界面会显示移动组数、最大变化和保留原因。
 - **反复练一个难点。** 在导出前检查里点击某档的「练习最密段」，也可以手选 A/B 后点击「导出练习谱」。可将当前难度慢放、加速或重复最多 12 轮，每轮留出休息时间。变速会改变音高。[练习谱示例](docs/NATIVE.md#单独练习一段)
 - **保留满意的段落。** 在定位页点击「保护选区」。下次自动重制会保留本档区内的手改音符、留白和跨界长按。
 - **控制不同难度的手感。** 在制谱页分别设置三档密度。导出前点密度图、最密两秒或同轨最短间隔，可回到对应位置检查。
@@ -42,7 +54,9 @@ Linux 桌面已实测。Windows 包来自交叉编译，Windows 桌面实机、�
 
 ## 软件截图
 
-以下为 Linux 开发版的实际窗口，使用内置 Orbit 示例。点击截图查看原图。[旧版工作室界面](docs/images/native.png)保留供对照。
+![Orbit 选区的局部首拍与节拍校准](docs/images/studio-10/anchor.png)
+
+以下为 Linux 工作室的实际窗口，使用内置 Orbit 示例。点击截图查看原图。[旧版工作室界面](docs/images/native.png)保留供对照。
 
 | 时间尺选区 | 局部试编与对比试听 |
 | :---: | :---: |
@@ -79,4 +93,4 @@ cargo build --manifest-path src-tauri/Cargo.toml --locked --release --no-default
 
 保留 [0.4.1 使用说明](README-0.4.md) 和旧实现用于迁移与回归。当前程序的 CLI 选项以 `mdc --help` 为准。使用有权处理的本地素材。本项目与游戏及模组作者无隶属关系。
 
-[开发版报告](docs/STATUS-0.6.0-alpha.2.md) · [0.5.0 基线](docs/STATUS-0.5.0.md) · [发展路线图](ROADMAP.md) · [性能记录](docs/PERFORMANCE.md) · [开发记录](PROGRESS.md) · [更新日志](CHANGELOG.md)
+[0.6 开发报告](docs/STATUS-0.6.0-alpha.2.md) · [0.5.0 基线](docs/STATUS-0.5.0.md) · [发展路线图](ROADMAP.md) · [性能记录](docs/PERFORMANCE.md) · [开发记录](PROGRESS.md) · [更新日志](CHANGELOG.md)
