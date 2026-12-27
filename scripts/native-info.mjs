@@ -85,6 +85,19 @@ export async function nativeInfo() {
   };
 }
 
+export function copyExecutables(source, product, suffix, forbidden) {
+  for (const program of ["musedash-studio", "mdc"]) {
+    const file = program + suffix;
+    const input = join(source, file);
+    if (forbidden.length) {
+      const data = readFileSync(input);
+      if (forbidden.some((dir) => data.includes(dir + "/")))
+        throw Error(file + " 仍包含本机构建路径");
+    }
+    copyFileSync(input, join(product, file));
+  }
+}
+
 export function checkBinaryVersion(info, output) {
   if (output.trim() !== info.name + " " + info.version)
     throw Error("命令行版本不匹配，请检查实际构建产物");

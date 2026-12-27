@@ -9,10 +9,10 @@ import {
   checkBinaryVersion,
   checksums,
   copyManual,
+  copyExecutables,
 } from "./native-info.mjs";
 import {
   copyFileSync,
-  readFileSync,
   existsSync,
   mkdirSync,
   rmSync,
@@ -97,16 +97,12 @@ try {
   const product = join(stage, name);
   mkdirSync(product);
   const suffix = windows ? ".exe" : "";
-  for (const binary of ["musedash-studio", "mdc"]) {
-    const file = binary + suffix;
-    const binary = join(product, file);
-    copyFileSync(join(targetDirectory, "release", file), binary);
-    if (process.platform === "linux") {
-      const data = readFileSync(binary);
-      if ([root, homedir()].some((dir) => data.includes(dir + "/")))
-        throw Error(file + " 仍包含本机构建路径");
-    }
-  }
+  copyExecutables(
+    join(targetDirectory, "release"),
+    product,
+    suffix,
+    process.platform === "linux" ? [root, homedir()] : [],
+  );
   const localLoader = join(targetDirectory, "release", "WebView2Loader.dll");
   if (windows && existsSync(localLoader))
     copyFileSync(localLoader, join(product, "WebView2Loader.dll"));

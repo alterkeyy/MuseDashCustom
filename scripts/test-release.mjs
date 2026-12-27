@@ -16,6 +16,7 @@ import {
   checkBinaryVersion,
   checksums,
   copyManual,
+  copyExecutables,
   fileHash,
 } from "./native-info.mjs";
 
@@ -146,4 +147,21 @@ test("remap build paths without splitting encoded compiler arguments", () => {
       ["-C", "opt-level=3", ...base],
     );
   assert.throws(() => releaseFlags({}, "/tmp", "bad\x1fpath"));
+});
+
+test("stage both programs and reject embedded host paths in either one", (t) => {
+  const src = mkdtempSync(join(tmpdir(), "studio-stage-"));
+  t.after(() => rmSync(src, { recursive: true, force: true }));
+  const out = join(src, "out");
+  mkdirSync(out);
+  const programs = ["mdc", "musedash-studio"];
+  for (const file of programs) writeFileSync(join(src, file), file);
+  const publish = () => copyExecutables(src, out, "", [src]);
+  publish();
+  for (const file of programs) {
+    assert.equal(readFileSync(join(out, file), "utf8"), file);
+    writeFileSync(join(src, file), "\0" + src + "/a.rs");
+    assert.throws(publish, /本机构建路径/);
+    writeFileSync(join(src, file), file);
+  }
 });
