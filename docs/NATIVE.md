@@ -1,6 +1,6 @@
 # MuseDashCustom Studio 1.0.0
 
-本页随 Linux x86-64 正式版提供。项目采用 MIT 许可证。Windows 本轮未测试，游戏内实机验收和谱面盲选尚未完成。
+Linux x86-64 使用手册
 
 ## 运行
 
@@ -10,7 +10,7 @@ Arch Linux 下载 [安装包](https://github.com/alterkeyy/MuseDashCustom/releas
 
 - 准备带 libvorbis 编码器的 ffmpeg 和 ffprobe。命令行执行 `ffmpeg -version` 和 `ffprobe -version` 检查安装。桌面和 CLI 使用同一套本地工具。
 - Linux 桌面需要 GTK 3、WebKitGTK 4.1、GStreamer 以及 Ogg、Vorbis 插件。Arch 可安装 `webkit2gtk-4.1 gtk3 gst-plugins-base gst-plugins-good ffmpeg`。不同发行版的 glibc 版本可能不兼容，必要时从源码构建。
-- Windows 桌面使用 WebView2 Runtime，加载器 DLL 不含运行时。历史版本曾在隔离的 Wine 环境下验证命令行导入、制谱和回读。WebView2 窗口及实际出声仍待 Windows 主机确认。若视频或音频有多条音轨，从工具菜单进行高级导入。测试素材不需要联网。
+- Windows 桌面使用 WebView2 Runtime，加载器 DLL 不含运行时。1.0.0 只提供 Linux x86-64 安装包。
 - 不带参数启动时在临时目录生成 Orbit 示例。可直接编辑、保存、导出。程序不会修改游戏或 Steam 安装目录。CustomAlbums 的安装和游戏配置由用户管理。
 
 便携包里附有两份单曲。先试 `Orbit.mdm` 的三档编排，再打开 `Orbit-practice.mdm` 练习大师档的三轮变速片段。需要修改时使用完整工程 `Orbit.mdc`。校对音频 `Orbit-guide-3.ogg` 额外带击打提示，不用放进游戏目录。手册里的截图随包存放在 images 目录，可离线查看。
@@ -245,7 +245,7 @@ mdc check practice.mdm --deep
 
 - 预检会报告音符数量、持续段、双押、最密区间和裁掉的事件数。裁剪遇到跨界长按会整组排除，另一轨独立单点仍按时间保留。
 - 在同一窗口比较各档的密度。每档使用相同纵轴，按两秒分组，长曲缩略显示时保留每段的最高分箱。白线标出滑动两秒窗口的最密起点。点击图中位置可跳转，也可以聚焦密度图后用左右键移动两秒，回车定位。裁掉前奏时会换算回原曲时间。
-- 点击「最密 2 秒」「同轨最短」「最长间歇」或详情中的「最长快段」回到对应难度。详情显示长按与连打总时长、跨轨点按和两轨分布。数值来自量化后的谱面，定义见[预检数据](COMPATIBILITY.md#开发版预检数据)。
+- 点击「最密 2 秒」「同轨最短」「最长间歇」或详情中的「最长快段」回到对应难度。详情显示长按与连打总时长、跨轨点按和两轨分布。数值来自量化后的谱面，定义见[预检数据](COMPATIBILITY.md#预检数据)。
 - 分段变速支持手工编辑当前难度或自动估计。用十进制填写小节和 BPM，每行一组。手工表绑定当前起始 BPM 和裁剪起点，改变这两项后自动重估。启用固定人工铺拍时使用固定速度。
 - 校对音频根据实际编码后回读的 BMS 位置叠加提示音，支持长按释放和密集连打。校对文件独立于游戏用的 MDM。
 - 工具中的批量制谱逐个转换，失败不终止整个批次，不覆盖同名文件。可将成功曲目合为一份 MDP。多首现成 MDM 可一并拖入。MDP 最多 256 首，总输入 4 GiB。
@@ -329,7 +329,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D w
 
 Linux 桌面回归另需 WebKitWebDriver、xvfb-run、xauth、xdotool 和中文字体。先构建发布版，再执行 `npm run test:desktop`。脚本使用私有虚拟显示器，操作系统选择器和独立临时目录，输出截图路径与播放时动画回调间隔。它不测扬声器延迟。
 
-从干净提交执行 `npm run release:native -- dist/新目录`，写入当前平台桌面和 CLI、示例、校验文件、压缩包及源码。需要本地 Git 历史时加 `--history`。旧版 Python 的 `scripts/release.py` 仍单独维护。发布脚本只在本地打包。
+从干净提交执行 `npm run release:native -- dist/新目录`，写入当前平台桌面和 CLI、示例、校验文件、压缩包及源码。需要本地 Git 历史时加 `--history`。发布脚本只在本地打包。
 
 
 ### Linux 交叉构建 Windows x64

@@ -61,6 +61,20 @@ test("hash streams include a partial final block and the manifest excludes itsel
   }
 });
 
+test("the README and offline manual link to shipped files", (t) => {
+  const out = mkdtempSync(join(tmpdir(), "studio-manual-"));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  copyManual(out);
+  for (const dir of [".", out]) {
+    const body = readFileSync(join(dir, "README.md"), "utf8");
+    for (const [, href] of body.matchAll(/\]\(([^)]+)\)/g)) {
+      if (/^(?:https?:|#)/.test(href)) continue;
+      const file = join(dir, href.split("#")[0]);
+      assert.ok(readFileSync(file).length, file);
+    }
+  }
+});
+
 test("portable guide ships only reviewed relative screenshots and hashes their exact paths", () => {
   const root = mkdtempSync(join(tmpdir(), "studio-guide-"));
   try {
