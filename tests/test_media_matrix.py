@@ -69,3 +69,13 @@ def test_roundtrip_rejects_moved_notes_or_wrong_deep_counts(
     monkeypatch.setattr(matrix, "run", run)
     with pytest.raises(ValueError, match=error):
         matrix.native_roundtrip("mdc", tmp_path, "input.wav", [])
+
+
+def test_example_cannot_replace_existing_song(tmp_path):
+    from examples.orbit import synthesize
+
+    source = tmp_path / "Orbit.wav"
+    source.write_bytes(b"personal recording")
+    with pytest.raises(FileExistsError):
+        synthesize(source)
+    assert source.read_bytes() == b"personal recording"
