@@ -44,9 +44,18 @@ export type Snapshot = {
   history: [boolean, boolean];
   settings?: Settings;
 };
-export type SongSection={a:number;b:number;role:string;confidence:number;energy:number;motif:number;occurrence:number;anchor:number|null};
+export type SongSection = {
+  a: number;
+  b: number;
+  role: string;
+  confidence: number;
+  energy: number;
+  motif: number;
+  occurrence: number;
+  anchor: number | null;
+};
 export type Song = Snapshot & {
-  sections:SongSection[];
+  sections: SongSection[];
   // Immutable for this import, unrelated to the current export selection.
   album_levels?: number[];
   settings: Settings;

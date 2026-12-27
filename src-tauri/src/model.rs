@@ -103,7 +103,7 @@ impl Settings {
         }
     }
 
-    fn with_generation(&self, applied: &Generation) -> Self {
+    pub(crate) fn with_generation(&self, applied: &Generation) -> Self {
         Self {
             bpm: applied.bpm,
             density: applied.density,

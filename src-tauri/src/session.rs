@@ -192,11 +192,10 @@ fn snapshot(doc: &Document, history: &History, impact: Impact) -> Result<Value> 
         Impact::Grids => result["grids"] = serde_json::to_value(&doc.project.grids)?,
         Impact::Draft => result["settings"] = serde_json::to_value(&doc.project.settings)?,
         Impact::AllCharts | Impact::Rebuilt => {
-            result["sections"] = serde_json::to_value(crate::structure::analyze(
-                &doc.project.events,
-                &doc.project.settings,
+            result["sections"] = serde_json::to_value(crate::structure::sections_for_project(
+                &doc.project,
                 doc.duration,
-            ))?;
+            )?)?;
             for (level, chart) in &doc.project.charts {
                 result["charts"][level.to_string()] = serde_json::to_value(gestures(chart)?)?;
             }

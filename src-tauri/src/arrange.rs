@@ -102,6 +102,10 @@ pub fn compose(
 ) -> Result<Chart> {
     cfg.check()?;
     ensure!((1..=3).contains(&level), "难度无效");
+    ensure!(
+        (0.25..=1200.001).contains(&duration),
+        "编排时长超出可用范围"
+    );
     let manual;
     let src = if cfg.pulse == 0 {
         events

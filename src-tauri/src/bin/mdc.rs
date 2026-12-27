@@ -501,7 +501,7 @@ fn check_project(input: &Path, stop: &AtomicBool) -> Result<Value> {
         "density":doc.project.settings.density,
         "level_density":doc.project.settings.level_density,
         "protected_ranges":doc.project.visible_protections(),
-        "sections":studio::structure::analyze(&doc.project.events,&doc.project.settings,doc.duration),
+        "sections":studio::structure::sections_for_project(&doc.project,doc.duration)?,
         "duration_seconds":doc.duration,"events":doc.project.events.len()
     });
     match doc.capacity(&doc.project.settings) {

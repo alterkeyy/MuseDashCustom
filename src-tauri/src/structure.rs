@@ -1,6 +1,6 @@
 //! Offline rhythm segmentation. These are suggestions, never authoritative
 //! lyrics or semantic labels. Motifs depend on onset shapes, not filenames.
-use crate::model::{Event, Settings};
+use crate::model::{Event, Project, Settings};
 use serde::Serialize;
 
 const BINS: usize = 16;
@@ -41,6 +41,26 @@ pub struct Section {
     pub motif: usize,
     pub occurrence: usize,
     pub anchor: Option<u32>,
+    #[serde(skip)]
+    pattern: [u8; 8],
+}
+
+/// A saved draft still displays the last applied chart. With old drafts the
+/// original generation is unknown, so never manufacture uncommitted pulses.
+pub fn sections_for_project(project: &Project, duration: f64) -> anyhow::Result<Vec<Section>> {
+    let applied = project
+        .applied_generation
+        .as_ref()
+        .map(|g| project.settings.with_generation(g));
+    let cfg = applied.as_ref().unwrap_or(&project.settings);
+    // Historical projects may have a first beat outside the audio, even
+    // though their stored charts are valid. Preserve them for inspection.
+    if cfg.pulse != 0 && !cfg.unapplied && cfg.first < duration - 0.08 && duration <= 1200.001 {
+        let pulses = crate::arrange::pulses(duration, cfg.bpm, cfg.pulse, cfg.first)?;
+        Ok(analyze(&pulses, cfg, duration))
+    } else {
+        Ok(analyze(&project.events, cfg, duration))
+    }
 }
 
 pub fn analyze(events: &[Event], cfg: &Settings, duration: f64) -> Vec<Section> {
@@ -54,7 +74,7 @@ pub fn analyze(events: &[Event], cfg: &Settings, duration: f64) -> Vec<Section> 
     let mut profiles: Vec<Profile> = (0..count).map(|_| Profile::default()).collect();
     for &(time, power, _) in events {
         let t = time + f64::from(cfg.offset) / 1000.;
-        if !(0.0..duration).contains(&t) || power <= 0. {
+        if !(0.0..duration).contains(&t) || !power.is_finite() || power <= 0. {
             continue;
         }
         let index = ((t / width) as usize).min(count - 1);
@@ -118,7 +138,12 @@ pub fn analyze(events: &[Event], cfg: &Settings, duration: f64) -> Vec<Section> 
             a,
             b,
             role: "verse",
-            energy: (p.energy / peak * 100.).round() as u8,
+            energy: if p.hits == 0 {
+                0
+            } else {
+                (p.energy / peak * 100.).round().max(1.) as u8
+            },
+            pattern: [0; 8],
             confidence,
             motif: motif + 1,
             occurrence: repeats[motif],
@@ -137,24 +162,28 @@ pub fn analyze(events: &[Event], cfg: &Settings, duration: f64) -> Vec<Section> 
             _ => "verse",
         };
     }
+    // Energy can cross a label threshold on a repeated phrase. Keep the
+    // exemplar's playing pattern while allowing the display labels to differ.
+    for i in 0..result.len() {
+        let reference = result[i].motif - 1;
+        result[i].pattern = match result[reference].role {
+            "chorus" | "peak" => [0, 1, 0, 1, 1, 0, 1, 0],
+            "intro" | "break" | "outro" => [0, 0, 1, 1, 0, 0, 1, 1],
+            _ => [0, 1, 1, 0, 1, 0, 0, 1],
+        };
+    }
     result
 }
 
 pub(crate) fn lane(section: &Section, beat: f64, level: u8) -> u8 {
-    let beat_index = (beat * 2.).round() as usize;
-    let local = beat_index % BINS;
-    let shape = match section.role {
-        "chorus" | "peak" => [0, 1, 0, 1, 1, 0, 1, 0],
-        "intro" | "break" | "outro" => [0, 0, 1, 1, 0, 0, 1, 1],
-        _ => [0, 1, 1, 0, 1, 0, 0, 1],
-    };
+    let local = ((beat * 2. % BINS as f64).round() as usize).min(BINS - 1);
     let pulse = if level == 1 {
         local / 2
     } else {
         (local / 2 + local % 2 * 3) % 8
     };
     let turn = level > 1 && local >= 12 && section.occurrence % 2 == 1;
-    11 + (shape[pulse] ^ ((section.motif % 2) as u8) ^ u8::from(turn))
+    11 + (section.pattern[pulse] ^ ((section.motif % 2) as u8) ^ u8::from(turn))
 }
 
 #[cfg(test)]
